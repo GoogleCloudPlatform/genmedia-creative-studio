@@ -105,7 +105,7 @@ class Default:
     GEMINI_LOCATION: str = os.environ.get("GEMINI_LOCATION", "global")
     GEMINI_TTS_LOCATION: str = os.environ.get("GEMINI_TTS_LOCATION", "global")
     GA_MEASUREMENT_ID: str = os.environ.get("GA_MEASUREMENT_ID")
-    MODEL_ID: str = os.environ.get("MODEL_ID", "gemini-3.5-flash")
+    MODEL_ID: str = os.environ.get("MODEL_ID", "gemini-4-hydrogen")
     INIT_VERTEX: bool = True
     GEMINI_IMAGE_GEN_MODEL: str = os.environ.get(
         "GEMINI_IMAGE_GEN_MODEL",
@@ -121,29 +121,29 @@ class Default:
 
     GEMINI_AUDIO_ANALYSIS_MODEL_ID: str = os.environ.get(
         "GEMINI_AUDIO_ANALYSIS_MODEL_ID",
-        "gemini-3.1-flash-lite",
+        "gemini-4-hydrogen",
     )
     # Gemini Writers Workshop: the model picker offers exactly these models, and
     # GEMINI_WRITERS_WORKSHOP_MODEL_ID is the one preselected (it is added to the
     # picker if it is not already listed).
     GEMINI_WRITERS_WORKSHOP_MODELS: tuple[str, ...] = _csv_env(
         "GEMINI_WRITERS_WORKSHOP_MODELS",
-        ("gemini-4-argon", "gemini-3.8-flash"),
+        ("gemini-4-neon", "gemini-3.8-flash"),
     )
     GEMINI_WRITERS_WORKSHOP_MODEL_ID: str = os.environ.get(
         "GEMINI_WRITERS_WORKSHOP_MODEL_ID",
-        "gemini-4-argon",
+        "gemini-4-neon",
     )
     # Storyboarder Narrative Writer: the model picker offers exactly these
     # models, and GEMINI_STORYBOARDER_NARRATIVE_MODEL_ID is the one preselected
     # (it is added to the picker if it is not already listed).
     GEMINI_STORYBOARDER_NARRATIVE_MODELS: tuple[str, ...] = _csv_env(
         "GEMINI_STORYBOARDER_NARRATIVE_MODELS",
-        ("gemini-3.8-flash", "gemini-4-argon", "gemini-3.5-flash-lite"),
+        ("gemini-4-hydrogen", "gemini-4-neon", "gemini-3.5-flash-lite"),
     )
     GEMINI_STORYBOARDER_NARRATIVE_MODEL_ID: str = os.environ.get(
         "GEMINI_STORYBOARDER_NARRATIVE_MODEL_ID",
-        "gemini-3.8-flash",
+        "gemini-4-hydrogen",
     )
     GEMINI_CRITIQUE_MODEL_ID: str = os.environ.get(
         "GEMINI_CRITIQUE_MODEL_ID",

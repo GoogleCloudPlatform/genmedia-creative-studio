@@ -47,7 +47,7 @@ variable "api_base_url" {
 variable "model_id" {
   description = "Primary Gemini model ID to use for text and multimodal reasoning tasks"
   type        = string
-  default     = "gemini-3.5-flash"
+  default     = "gemini-4-hydrogen"
 }
 
 variable "gemini_location" {
@@ -59,7 +59,7 @@ variable "gemini_location" {
 variable "gemini_audio_analysis_model_id" {
   description = "Gemini model ID to use for audio analysis features"
   type        = string
-  default     = "gemini-3.1-flash-lite"
+  default     = "gemini-4-hydrogen"
 }
 
 variable "veo_model_id" {

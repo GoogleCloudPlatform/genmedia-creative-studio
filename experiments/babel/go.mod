@@ -10,7 +10,7 @@ require (
 	cloud.google.com/go/vertexai v0.19.0
 	github.com/schollz/progressbar/v3 v3.19.1
 	google.golang.org/api v0.317.0
-	google.golang.org/genai v1.79.1
+	google.golang.org/genai v1.80.0
 )
 
 require (

@@ -8,7 +8,6 @@
 # Example: issue-prefix: "myproject" creates issues like "myproject-1", "myproject-2", etc.
 # issue-prefix: ""
 issue-prefix: "gmcs"
-
 # Use no-db mode: load from JSONL, no SQLite, write back after each command
 # When true, bd will use .beads/issues.jsonl as the source of truth
 # instead of SQLite database
@@ -44,7 +43,6 @@ issue-prefix: "gmcs"
 # Can also use BEADS_SYNC_BRANCH env var for local override.
 # If not set, bd sync will require you to run 'bd config set sync.branch <branch>'.
 sync-branch: "beads-sync"
-
 # Multi-repo configuration (experimental - bd-307)
 # Allows hydrating from multiple repositories and routing writes to the correct JSONL
 # repos:
@@ -62,9 +60,8 @@ sync-branch: "beads-sync"
 # - github.org
 # - github.repo
 dolt:
-  server_mode: true
-  shared_server: true
-
+    server_mode: true
+    shared_server: true
 dolt.shared-server: true
-
-sync.remote: "git+ssh://git@github.com/GoogleCloudPlatform/genmedia-creative-studio.git"
+sync:
+    remote: "git+ssh://git@github.com/GoogleCloudPlatform/genmedia-creative-studio.git"

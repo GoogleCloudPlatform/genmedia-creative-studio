@@ -86,6 +86,8 @@ update_*.py
 
 # Beads / Dolt files (added by bd init)
 .beads-credential-key
+.beads/proxieddb/
+*.gate.lock*
 .antigravitycli/
 .jetskicli/
 

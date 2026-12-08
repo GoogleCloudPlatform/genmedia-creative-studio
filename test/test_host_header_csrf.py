@@ -34,6 +34,7 @@ Pre-fix, the attack POST returns 200 and ``request.url`` points at evil.com.
 
 # ruff: noqa: ANN001, ANN201, ANN202, D103
 
+import asyncio
 import os
 import sys
 from unittest.mock import MagicMock
@@ -230,3 +231,52 @@ def test_effective_host_rejects_unlisted_host():
     assert hs.effective_host("evil.com", [], allowed) is None
     assert hs.effective_host(None, [], allowed) is None
     assert hs.effective_host(f"{APP_HOST}:8080", [], allowed) == f"{APP_HOST}:8080"
+
+
+def test_websocket_with_disallowed_host_closes_with_policy_violation():
+    allowed = hs.resolve_allowed_hosts((APP_HOST,), "", "prod")
+    downstream_called = False
+    sent = []
+
+    async def downstream(_scope, _receive, _send):
+        nonlocal downstream_called
+        downstream_called = True
+
+    async def receive():
+        return {"type": "websocket.connect"}
+
+    async def send(message):
+        sent.append(message)
+
+    mw = main.HostAllowlistMiddleware(downstream, allowed_hosts=allowed)
+    scope = {"type": "websocket", "path": "/ws", "headers": [(b"host", b"evil.com")]}
+    asyncio.run(mw(scope, receive, send))
+
+    assert downstream_called is False
+    assert sent == [{"type": "websocket.close", "code": 1008}]
+
+
+def test_websocket_with_allowlisted_forwarded_host_rewrites_host():
+    allowed = hs.resolve_allowed_hosts((APP_HOST,), "", "prod")
+    seen_hosts = []
+
+    async def downstream(scope, _receive, _send):
+        seen_hosts.extend(
+            v.decode("latin-1") for k, v in scope["headers"] if k == b"host"
+        )
+
+    async def noop(*_args):
+        return None
+
+    mw = main.HostAllowlistMiddleware(downstream, allowed_hosts=allowed)
+    scope = {
+        "type": "websocket",
+        "path": "/ws",
+        "headers": [
+            (b"host", b"127.0.0.1:8080"),
+            (b"x-forwarded-host", APP_HOST.encode("latin-1")),
+        ],
+    }
+    asyncio.run(mw(scope, noop, noop))
+
+    assert seen_hosts == [APP_HOST]

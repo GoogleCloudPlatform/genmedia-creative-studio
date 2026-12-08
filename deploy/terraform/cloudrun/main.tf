@@ -183,13 +183,16 @@ locals {
     API_BASE_URL                          = var.api_base_url != "" ? var.api_base_url : (var.use_lb ? "https://${var.domain}" : "")
     # Hostnames the app may be served as (Host / X-Forwarded-Host allowlist that
     # backs Mesop's CSRF check) and the exact origins allowed cross-origin
-    # access. The native Cloud Run host is built from the project NUMBER and
-    # region like the cloud-run-app-url output, which avoids a self-reference
-    # cycle on the service's own urls attribute.
-    ALLOWED_HOSTS        = local.app_host
+    # access. Includes the host of var.api_base_url when explicitly set so an
+    # alternate base URL is not rejected with HTTP 400. The native Cloud Run
+    # host is built from the project NUMBER and region like the
+    # cloud-run-app-url output, which avoids a self-reference cycle on the
+    # service's own urls attribute.
+    ALLOWED_HOSTS        = join(",", distinct(compact([lower(local.app_host), lower(local.api_base_host)])))
     CORS_ALLOWED_ORIGINS = "https://${local.app_host}"
   }
-  app_host = var.use_lb ? var.domain : "creative-studio-${data.google_project.project.number}.${var.region}.run.app"
+  app_host      = var.use_lb ? var.domain : "creative-studio-${data.google_project.project.number}.${var.region}.run.app"
+  api_base_host = trimspace(var.api_base_url) != "" ? regex("^(?:[a-zA-Z][a-zA-Z0-9+.-]*://)?(?:[^/?#@]+@)?(\\[[^\\]]+\\]|[^/:?#]+)", trimspace(var.api_base_url))[0] : ""
 
   # Vuln #4 S1 (audience) + S3 (gate-on) identity contract — NONPROD NATIVE
   # CLOUD RUN ONLY (use_lb = false). These three env vars establish verified-

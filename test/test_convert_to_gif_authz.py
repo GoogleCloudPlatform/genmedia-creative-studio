@@ -35,10 +35,10 @@ Pre-fix, the foreign-bucket request reaches ``download_from_gcs``.
 import os
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
+from google.api_core.exceptions import NotFound, PreconditionFailed
 
 os.environ.setdefault("PROJECT_ID", "test-project")
 os.environ.setdefault("LOCATION", "us-central1")
@@ -71,27 +71,47 @@ def app_buckets(monkeypatch):
 
 
 @pytest.fixture
-def blob_size(monkeypatch):
-    """Fake GCS metadata lookups; returns a setter for the reported blob size."""
-    state = {"size": 5 * 1024 * 1024}
-    client = MagicMock()
-    client.bucket.return_value.get_blob.side_effect = lambda name: SimpleNamespace(
-        size=state["size"]
-    )
-    monkeypatch.setattr(vp, "get_storage_client", lambda: client)
-    return lambda size: state.update(size=size)
+def downloads():
+    """Record ``(blob_name, if_generation_match)`` tuples passed to GCS download."""
+    return []
 
 
 @pytest.fixture
-def downloads(monkeypatch):
-    calls = []
+def blob_state(monkeypatch, downloads):
+    """Fake GCS metadata lookup and generation-pinned download_to_filename."""
+    state = {
+        "exists": True,
+        "size": 5 * 1024 * 1024,
+        "generation": 42,
+        "download_error": None,
+    }
 
-    def fake_download(gcs_uri):
-        calls.append(gcs_uri)
-        return b"fake-mp4"
+    def fake_get_blob(name):
+        if not state["exists"]:
+            return None
+        blob = MagicMock()
+        blob.size = state["size"]
+        blob.generation = state["generation"]
 
-    monkeypatch.setattr(vp, "download_from_gcs", fake_download)
-    return calls
+        def fake_download(path, if_generation_match=None):
+            downloads.append((name, if_generation_match))
+            if state["download_error"] is not None:
+                raise state["download_error"]
+            Path(path).write_bytes(b"fake-mp4")
+
+        blob.download_to_filename.side_effect = fake_download
+        return blob
+
+    client = MagicMock()
+    client.bucket.return_value.get_blob.side_effect = fake_get_blob
+    monkeypatch.setattr(vp, "get_storage_client", lambda: client)
+    return state
+
+
+@pytest.fixture
+def blob_size(blob_state):
+    """Return a setter for the reported blob size."""
+    return lambda size: blob_state.update(size=size)
 
 
 @pytest.fixture
@@ -174,11 +194,55 @@ def test_in_limit_source_is_converted(
 
     assert resp.status_code == 200
     assert resp.json() == {"url": f"/media/{APP_BUCKET}/out.gif"}
-    assert downloads == [SOURCE]
+    assert downloads == [("videos/clip.mp4", 42)]
+
+
+def test_missing_source_in_allowed_bucket_returns_404(client, downloads, blob_state):
+    blob_state["exists"] = False
+
+    resp = client.get("/api/convert_to_gif", params={"gcs_uri": SOURCE})
+
+    assert resp.status_code == 404
+    assert resp.json() == {"error": "Video not found"}
+    assert downloads == []
+
+
+def test_missing_generation_is_rejected_before_download(client, downloads, blob_state):
+    blob_state["generation"] = None
+
+    resp = client.get("/api/convert_to_gif", params={"gcs_uri": SOURCE})
+
+    assert resp.status_code == 404
+    assert resp.json() == {"error": "Video not found"}
+    assert downloads == []
+
+
+def test_overwritten_source_returns_409(client, downloads, blob_state, fake_clip):
+    blob_state["download_error"] = PreconditionFailed("generation mismatch")
+
+    resp = client.get("/api/convert_to_gif", params={"gcs_uri": SOURCE})
+
+    assert resp.status_code == 409
+    assert downloads == [("videos/clip.mp4", 42)]
+    fake_clip.resized.assert_not_called()
+
+
+def test_deleted_source_during_download_returns_404(
+    client, downloads, blob_state, fake_clip
+):
+    blob_state["download_error"] = NotFound("gone")
+
+    resp = client.get("/api/convert_to_gif", params={"gcs_uri": SOURCE})
+
+    assert resp.status_code == 404
+    assert resp.json() == {"error": "Video not found"}
+    assert downloads == [("videos/clip.mp4", 42)]
+    fake_clip.resized.assert_not_called()
 
 
 def test_direct_callers_are_guarded_too(downloads, blob_size):
     """The Mesop pages call convert_mp4_to_gif directly with URIs from state."""
-    with pytest.raises(vp.GifSourceRejectedError):
+    with pytest.raises(vp.GifSourceRejectedError) as exc_info:
         vp.convert_mp4_to_gif("gs://victim-bucket/secret.mp4", "alice@example.com")
+    assert exc_info.value.status_code == 404
     assert downloads == []

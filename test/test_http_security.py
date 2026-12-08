@@ -21,8 +21,11 @@ handler (.5) and per-request correlation ids (.6).
 
 # ruff: noqa: D103, S101
 
+import json
 import os
+import subprocess
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -140,6 +143,68 @@ def test_no_hsts_on_localhost_even_if_deployed_env(deployed):
     resp = TestClient(main.app, base_url="http://localhost").get("/healthz")
 
     assert hs.HSTS_HEADER not in resp.headers
+
+
+def test_hsts_preserved_when_proxy_forwards_allowlisted_host_over_loopback():
+    probe = """
+import json, sys
+from unittest.mock import MagicMock
+for m in ("parselmouth", "parselmouth.praat"):
+    sys.modules.setdefault(m, MagicMock())
+from fastapi.testclient import TestClient
+import main
+from common import http_security as hs
+c = TestClient(main.app, base_url="http://127.0.0.1:8080")
+r_fwd = c.get("/healthz", headers={"X-Forwarded-Host": "studio.example.com"})
+r_plain = c.get("/healthz")
+r_evil_fwd = c.get("/healthz", headers={"X-Forwarded-Host": "evil.com"})
+r_bad_host = TestClient(main.app, base_url="http://evil.com").get(
+    "/api/get_signed_url", params={"gcs_uri": "gs://b/o"},
+)
+print("PROBE=" + json.dumps({
+    "fwd_hsts": r_fwd.headers.get(hs.HSTS_HEADER),
+    "plain_hsts": r_plain.headers.get(hs.HSTS_HEADER),
+    "evil_fwd_hsts": r_evil_fwd.headers.get(hs.HSTS_HEADER),
+    "bad_host_status": r_bad_host.status_code,
+    "bad_host_has_cid": hs.CORRELATION_ID_HEADER in r_bad_host.headers,
+}))
+"""
+    env = dict(os.environ)
+    env.update(
+        {
+            "PROJECT_ID": "test-project",
+            "LOCATION": "us-central1",
+            "VEO_PROJECT_ID": "test-project",
+            "VEO_LOCATION": "us-central1",
+            "APP_ENV": "prod",
+            "ALLOWED_HOSTS": "studio.example.com",
+            "IAP_JWT_AUDIENCE": "/projects/0/global/backendServices/0",
+            "REQUIRE_AUTHENTICATED_USER": "false",
+            "PYTHONDONTWRITEBYTECODE": "1",
+        },
+    )
+    repo_root = Path(__file__).resolve().parent.parent
+    proc = subprocess.run(  # noqa: S603
+        [sys.executable, "-c", probe],
+        cwd=repo_root,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=180,
+        check=False,
+    )
+    lines = [
+        line.removeprefix("PROBE=")
+        for line in proc.stdout.splitlines()
+        if line.startswith("PROBE=")
+    ]
+    assert lines, f"probe failed:\n{proc.stdout}\n{proc.stderr}"
+    result = json.loads(lines[0])
+    assert result["fwd_hsts"] == hs.HSTS_VALUE
+    assert result["plain_hsts"] is None
+    assert result["evil_fwd_hsts"] is None
+    assert result["bad_host_status"] == 400
+    assert result["bad_host_has_cid"] is True
 
 
 def test_correlation_id_is_generated(client):

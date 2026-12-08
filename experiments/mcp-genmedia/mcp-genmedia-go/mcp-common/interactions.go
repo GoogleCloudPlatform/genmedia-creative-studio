@@ -62,17 +62,42 @@ type InteractionsClient interface {
 
 // InteractionRequest models the Vertex Interactions request envelope.
 type InteractionRequest struct {
-	Model string `json:"model"`
+	Model                 string `json:"model"`
+	PreviousInteractionID string `json:"previous_interaction_id,omitempty"`
 	// ResponseModalities MUST be lowercase on the live wire, e.g. ["text","video"]
 	// (findings §3). Callers are responsible for lowercasing.
 	ResponseModalities []string    `json:"response_modalities,omitempty"`
 	ResponseFormat     any         `json:"response_format,omitempty"`
 	Input              []InputItem `json:"input"`
 	Store              bool        `json:"store"`
-	// GenerationConfig carries sampling controls (temperature/top_p). It is only
-	// sent when non-nil; the Omni Interactions endpoint parses and validates these
-	// (empirically confirmed: temperature is range-checked to [0.0, 2.0]).
+	// GenerationConfig carries sampling controls (temperature/top_p), thinking
+	// controls, and explicit video/image task configs.
 	GenerationConfig *GenerationConfig `json:"generation_config,omitempty"`
+	// Tools lists enabled model tools (e.g. google_search with web_search/image_search).
+	Tools []InteractionTool `json:"tools,omitempty"`
+}
+
+// InteractionTool models an entry in InteractionRequest.Tools (e.g. google_search).
+type InteractionTool struct {
+	Type        string   `json:"type"`
+	SearchTypes []string `json:"search_types,omitempty"`
+}
+
+// TextResponseFormat requests companion text output in response_format.
+type TextResponseFormat struct {
+	Type string `json:"type"`
+}
+
+// ImageResponseFormat models an entry in the Interactions API response_format
+// array for image output (e.g. Nano Banana 3).
+type ImageResponseFormat struct {
+	Type        string `json:"type"`
+	MimeType    string `json:"mime_type,omitempty"`
+	AspectRatio string `json:"aspect_ratio,omitempty"`
+	ImageSize   string `json:"image_size,omitempty"`
+	Background  string `json:"background,omitempty"`
+	Delivery    string `json:"delivery,omitempty"`
+	GCSURI      string `json:"gcs_uri,omitempty"`
 }
 
 // OmniVideoResponseFormat models an entry in the Interactions API response_format
@@ -89,12 +114,27 @@ type OmniVideoResponseFormat struct {
 // rejects unknown fields, so we only send what it accepts — e.g. candidate_count
 // is deliberately NOT modeled because the endpoint rejects it, findings/p2a).
 type GenerationConfig struct {
-	Temperature *float32 `json:"temperature,omitempty"`
-	TopP        *float32 `json:"top_p,omitempty"`
+	Temperature       *float32 `json:"temperature,omitempty"`
+	TopP              *float32 `json:"top_p,omitempty"`
+	ThinkingLevel     string   `json:"thinking_level,omitempty"`
+	ThinkingSummaries string   `json:"thinking_summaries,omitempty"`
 	// VideoConfig selects an explicit Omni video task (extend/upscale). The
 	// adopted client library has no video_config field, so requests carrying it
 	// take the raw transport path (see libInteractionsClient.Create).
 	VideoConfig *VideoConfig `json:"video_config,omitempty"`
+	// ImageConfig carries image-specific Interactions API controls (task,
+	// custom WIDTHxHEIGHT image_size, person_generation, prominent_people).
+	ImageConfig *InteractionImageConfig `json:"image_config,omitempty"`
+}
+
+// InteractionImageConfig models generation_config.image_config on the
+// Interactions API (e.g. task="upscale" or "svg_layering", custom image_size).
+type InteractionImageConfig struct {
+	Task             string `json:"task,omitempty"`
+	AspectRatio      string `json:"aspect_ratio,omitempty"`
+	ImageSize        string `json:"image_size,omitempty"`
+	PersonGeneration string `json:"person_generation,omitempty"`
+	ProminentPeople  string `json:"prominent_people,omitempty"`
 }
 
 // VideoConfig models generation_config.video_config. Task is optional for the
@@ -112,14 +152,22 @@ type InputItem struct {
 	Text    string `json:"text,omitempty"`
 }
 
+// PartAnnotation models an entry in Part.Annotations (e.g. binary mask editing:
+// {"type": "image_metadata", "reference_type": "base_image" | "mask"}).
+type PartAnnotation struct {
+	Type          string `json:"type"`
+	ReferenceType string `json:"reference_type,omitempty"`
+}
+
 // Part is a single content part in an input or output. It carries either text or
-// media (base64 data or a gs:// URI).
+// media (base64 data or a gs:// URI), plus optional annotations (e.g. mask metadata).
 type Part struct {
-	Type     string `json:"type"`
-	Text     string `json:"text,omitempty"`
-	MimeType string `json:"mime_type,omitempty"`
-	Data     string `json:"data,omitempty"`
-	URI      string `json:"uri,omitempty"`
+	Type        string           `json:"type"`
+	Text        string           `json:"text,omitempty"`
+	MimeType    string           `json:"mime_type,omitempty"`
+	Data        string           `json:"data,omitempty"`
+	URI         string           `json:"uri,omitempty"`
+	Annotations []PartAnnotation `json:"annotations,omitempty"`
 }
 
 // InteractionResponse models the Vertex Interactions response in the suite's own
@@ -166,8 +214,8 @@ type Step struct {
 // InteractionUsage models token usage; extra fields on the wire are ignored.
 type InteractionUsage struct {
 	TotalTokens        int `json:"total_tokens,omitempty"`
-	InputTokens        int `json:"input_tokens,omitempty"`
-	OutputTokens       int `json:"output_tokens,omitempty"`
+	InputTokens        int `json:"total_input_tokens,omitempty"`
+	OutputTokens       int `json:"total_output_tokens,omitempty"`
 	TotalThoughtTokens int `json:"total_thought_tokens,omitempty"`
 }
 
@@ -346,10 +394,10 @@ func (c *libInteractionsClient) Create(ctx context.Context, req *InteractionRequ
 	ctx = context.WithValue(ctx, failureSinkKey{}, sink)
 
 	var resp *InteractionResponse
-	if req.GenerationConfig != nil && req.GenerationConfig.VideoConfig != nil {
-		// The adopted library cannot serialize generation_config.video_config, so
-		// explicit video tasks (extend/upscale) use the raw path below. Swapping the
-		// transport for the official genai interactions package removes this split.
+	if needsRawCreate(req) {
+		// The adopted cloud-interactions-go v0.2.1 library does not serialize
+		// video_config, image_config, thinking_level, previous_interaction_id,
+		// tools, or part annotations; those requests use the raw HTTP path below.
 		raw, err := c.createRaw(ctx, req)
 		if err != nil {
 			return nil, fmt.Errorf("interactions: create failed: %w", err)
@@ -384,6 +432,31 @@ func (c *libInteractionsClient) Create(ctx context.Context, req *InteractionRequ
 	}
 	log.Printf("Interactions API call completed: status=%q steps=%d outputs=%d", resp.Status, len(resp.Steps), len(resp.Outputs))
 	return resp, nil
+}
+
+// needsRawCreate reports whether req carries fields that cloud-interactions-go
+// v0.2.1 cannot serialize via toLibRequest and therefore must use createRaw.
+func needsRawCreate(req *InteractionRequest) bool {
+	if req == nil {
+		return false
+	}
+	if req.PreviousInteractionID != "" || len(req.Tools) > 0 {
+		return true
+	}
+	if req.GenerationConfig != nil {
+		gc := req.GenerationConfig
+		if gc.VideoConfig != nil || gc.ImageConfig != nil || gc.ThinkingLevel != "" || gc.ThinkingSummaries != "" {
+			return true
+		}
+	}
+	for _, in := range req.Input {
+		for _, p := range in.Content {
+			if len(p.Annotations) > 0 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // createRaw POSTs the suite's own request JSON (which, unlike the library's

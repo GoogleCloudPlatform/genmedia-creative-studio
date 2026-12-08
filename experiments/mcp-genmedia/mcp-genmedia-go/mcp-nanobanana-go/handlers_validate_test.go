@@ -115,6 +115,8 @@ func TestSeedForModel(t *testing.T) {
 		seed  *int32
 		want  *int32
 	}{
+		{name: "seed dropped for nano-banana-3", model: "gemini-nano-banana-3", seed: &s, want: nil},
+		{name: "nil seed stays nil for nano-banana-3", model: "gemini-nano-banana-3", seed: nil, want: nil},
 		{name: "seed dropped for nano-banana-2.1", model: "gemini-nano-banana-2.1", seed: &s, want: nil},
 		{name: "nil seed stays nil for nano-banana-2.1", model: "gemini-nano-banana-2.1", seed: nil, want: nil},
 		{name: "seed forwarded for gemini-3.1-flash-image", model: "gemini-3.1-flash-image", seed: &s, want: &s},

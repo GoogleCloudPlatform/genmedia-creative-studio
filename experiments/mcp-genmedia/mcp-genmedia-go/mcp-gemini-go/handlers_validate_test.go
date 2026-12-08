@@ -88,6 +88,30 @@ func TestValidateGeminiImageParams(t *testing.T) {
 			wantAspect:    "9:21",
 			wantImageSize: "",
 		},
+		{
+			name:          "NB3 accepts 8K and custom WIDTHxHEIGHT clears aspect_ratio",
+			info:          common.SupportedGeminiImageModels["gemini-nano-banana-3"],
+			aspectRatio:   "16:9",
+			imageSize:     "1536x768",
+			wantAspect:    "",
+			wantImageSize: "1536x768",
+		},
+		{
+			name:          "NB3 accepts 8K with 16:9",
+			info:          common.SupportedGeminiImageModels["gemini-nano-banana-3"],
+			aspectRatio:   "16:9",
+			imageSize:     "8K",
+			wantAspect:    "16:9",
+			wantImageSize: "8K",
+		},
+		{
+			name:          "NB3 falls back 9:21 to 1:1",
+			info:          common.SupportedGeminiImageModels["gemini-nano-banana-3"],
+			aspectRatio:   "9:21",
+			imageSize:     "2K",
+			wantAspect:    "1:1",
+			wantImageSize: "2K",
+		},
 	}
 
 	for _, tt := range tests {

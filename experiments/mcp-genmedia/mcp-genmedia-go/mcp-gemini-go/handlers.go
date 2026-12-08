@@ -23,7 +23,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -35,27 +34,11 @@ import (
 	common "github.com/GoogleCloudPlatform/genmedia-creative-studio/experiments/mcp-genmedia/mcp-genmedia-go/mcp-common"
 )
 
-// validateGeminiImageParams checks the requested aspect_ratio and image_size
-// against a resolved model's declared capabilities, mirroring the
-// mcp-imagen-go fallback pattern: an unsupported aspect_ratio falls back to
-// "1:1", and an image_size that the model does not support (or does not
-// support at all) is dropped so the API applies its own default. It returns
-// the (possibly adjusted) aspect_ratio and image_size.
+// validateGeminiImageParams delegates to common.ValidateGeminiImageParams so
+// mcp-gemini-go and mcp-nanobanana-go enforce identical aspect_ratio / image_size
+// (including custom WIDTHxHEIGHT) validation.
 func validateGeminiImageParams(info common.GeminiImageModelInfo, model, aspectRatio, imageSize string) (string, string) {
-	if !slices.Contains(info.SupportedAspectRatios, aspectRatio) {
-		log.Printf("Warning: Requested aspect ratio '%s' is not supported by model %s. Supported ratios are: %v. Falling back to '1:1'.", aspectRatio, model, info.SupportedAspectRatios)
-		aspectRatio = "1:1"
-	}
-	if imageSize != "" {
-		if len(info.SupportedImageSizes) == 0 {
-			log.Printf("Warning: image_size parameter ('%s') provided, but model %s does not support it. The parameter will be ignored.", imageSize, model)
-			imageSize = ""
-		} else if !slices.Contains(info.SupportedImageSizes, imageSize) {
-			log.Printf("Warning: Requested image size '%s' is not supported by model %s. Supported sizes are: %v. The parameter will be ignored.", imageSize, model, info.SupportedImageSizes)
-			imageSize = ""
-		}
-	}
-	return aspectRatio, imageSize
+	return common.ValidateGeminiImageParams(info, model, aspectRatio, imageSize)
 }
 
 func geminiGenerateContentHandler(client *genai.Client, ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -64,32 +47,9 @@ func geminiGenerateContentHandler(client *genai.Client, ctx context.Context, req
 	defer span.End()
 
 	// --- Parameter Parsing ---
-	prompt, ok := request.GetArguments()["prompt"].(string)
-	if !ok || strings.TrimSpace(prompt) == "" {
-		return mcp.NewToolResultError("prompt must be a non-empty string and is required"), nil
-	}
-
-	aspectRatio := "1:1"
-	if ar, ok := request.GetArguments()["aspect_ratio"].(string); ok && strings.TrimSpace(ar) != "" {
-		aspectRatio = strings.TrimSpace(ar)
-	}
-
-	imageSize := ""
-	if is, ok := request.GetArguments()["image_size"].(string); ok && strings.TrimSpace(is) != "" {
-		imageSize = strings.TrimSpace(is)
-	}
-
-	modelArg := common.ResolveModel(request.GetArguments(), "model_id", "model_name")
-	model := "gemini-nano-banana-2.1"
-	if modelArg != "" {
-		model = modelArg
-	}
-	// Resolve the model (including the default) so aspect_ratio/image_size can be
-	// validated against its declared capabilities. Unknown models that cannot be
-	// resolved (AllowUnsafeModels disabled) are passed through untouched.
-	if resolvedInfo, found := common.ResolveGeminiImageModel(model, appConfig.AllowUnsafeModels); found {
-		model = resolvedInfo.CanonicalName
-		aspectRatio, imageSize = validateGeminiImageParams(resolvedInfo, model, aspectRatio, imageSize)
+	parsed, err := common.ParseGeminiImageArgs(request.GetArguments(), appConfig)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
 	}
 
 	outputDir := common.ResolveOutputDirectory(request.GetArguments(), "output_local_dir", "local_path")
@@ -99,54 +59,63 @@ func geminiGenerateContentHandler(client *genai.Client, ctx context.Context, req
 	gcsObjectPrefix := ""
 	if gcsURI := common.ResolveGCSBucketURI(request.GetArguments(), "bucket", "output_gcs_bucket"); gcsURI != "" {
 		gcsOutputURI = common.EnsureGCSPathPrefix(gcsURI)
-		var err error
 		gcsBucketName, gcsObjectPrefix, err = common.ParseGCSPrefix(gcsOutputURI)
 		if err != nil {
 			return mcp.NewToolResultError(fmt.Sprintf("invalid gcs_bucket_uri: %v", err)), nil
 		}
 	}
 
-	// --- Construct Gemini Request ---
-	var parts []*genai.Part
-	parts = append(parts, genai.NewPartFromText(prompt))
-
-	if imageArgs, ok := request.GetArguments()["images"].([]interface{}); ok {
-		for _, imgArg := range imageArgs {
-			if imgPath, ok := imgArg.(string); ok {
-				if strings.HasPrefix(imgPath, "gs://") {
-					parts = append(parts, genai.NewPartFromURI(imgPath, inferMimeType(imgPath)))
-				} else {
-					imgData, err := os.ReadFile(imgPath)
-					if err != nil {
-						return mcp.NewToolResultError(fmt.Sprintf("failed to read image file %s: %v", imgPath, err)), nil
-					}
-					parts = append(parts, genai.NewPartFromBytes(imgData, inferMimeType(imgPath)))
-				}
-			}
-		}
-	}
-
 	span.SetAttributes(
-		attribute.String("prompt", prompt),
-		attribute.String("model", model),
+		attribute.String("prompt", parsed.Prompt),
+		attribute.String("model", parsed.Model),
+		attribute.String("aspect_ratio", parsed.AspectRatio),
+		attribute.String("image_size", parsed.ImageSize),
+		attribute.String("thinking_level", parsed.ThinkingLevel),
+		attribute.String("task", parsed.Task),
+		attribute.String("background", parsed.Background),
 		attribute.String("output_directory", outputDir),
 		attribute.String("gcs_bucket_uri", gcsOutputURI),
 	)
 
+	// --- Interactions API Path (NB3 transparency, upscale, svg_layering, binary masks, multi-turn) ---
+	if parsed.UseInteractions() {
+		log.Printf("Calling GenerateGeminiImageInteraction with Model: %s, Task: %q, Background: %q", parsed.Model, parsed.Task, parsed.Background)
+		startTime := time.Now()
+		res, err := common.GenerateGeminiImageInteraction(ctx, appConfig, parsed)
+		apiCallDuration := time.Since(startTime)
+		log.Printf("GenerateGeminiImageInteraction call took: %v", apiCallDuration)
+		span.SetAttributes(attribute.Float64("duration_ms", float64(apiCallDuration.Milliseconds())))
+		if err != nil {
+			span.RecordError(err)
+			return mcp.NewToolResultError(fmt.Sprintf("error calling Gemini Interactions API: %v", err)), nil
+		}
+		return processGeminiInteractionImageResponse(ctx, res, request.GetArguments(), outputDir, gcsOutputURI, gcsBucketName, gcsObjectPrefix)
+	}
+
+	// --- Construct Gemini GenerateContent Request ---
+	var parts []*genai.Part
+	parts = append(parts, genai.NewPartFromText(parsed.Prompt))
+
+	for _, imgPath := range parsed.Images {
+		if strings.HasPrefix(imgPath, "gs://") {
+			parts = append(parts, genai.NewPartFromURI(imgPath, inferMimeType(imgPath)))
+		} else {
+			imgData, err := os.ReadFile(imgPath)
+			if err != nil {
+				return mcp.NewToolResultError(fmt.Sprintf("failed to read image file %s: %v", imgPath, err)), nil
+			}
+			parts = append(parts, genai.NewPartFromBytes(imgData, inferMimeType(imgPath)))
+		}
+	}
+
 	// --- API Call ---
-	log.Printf("Calling GenerateContent with Model: %s, Prompt: \"%s\"", model, prompt)
+	log.Printf("Calling GenerateContent with Model: %s, Prompt: \"%s\"", parsed.Model, parsed.Prompt)
 	startTime := time.Now()
 
-	config := &genai.GenerateContentConfig{
-		ResponseModalities: []string{"IMAGE", "TEXT"},
-		ImageConfig: &genai.ImageConfig{
-			AspectRatio: aspectRatio,
-			ImageSize:   imageSize,
-		},
-	}
+	config := common.BuildGeminiImageGenerateContentConfig(parsed, nil)
 	contents := &genai.Content{Parts: parts, Role: "USER"}
 
-	resp, err := client.Models.GenerateContent(ctx, model, []*genai.Content{contents}, config)
+	resp, err := client.Models.GenerateContent(ctx, parsed.Model, []*genai.Content{contents}, config)
 
 	apiCallDuration := time.Since(startTime)
 	log.Printf("GenerateContent call took: %v", apiCallDuration)
@@ -159,6 +128,122 @@ func geminiGenerateContentHandler(client *genai.Client, ctx context.Context, req
 
 	// --- Process Response ---
 	return processGeminiImageResponse(ctx, resp, request.GetArguments(), outputDir, gcsOutputURI, gcsBucketName, gcsObjectPrefix)
+}
+
+// processGeminiInteractionImageResponse persists artifacts returned by the
+// Nano Banana 3 Interactions API (matching processGeminiImageResponse's local,
+// GCS + resource_link, and inline base64 behavior, plus Interaction ID output).
+func processGeminiInteractionImageResponse(ctx context.Context, res *common.GeminiImageInteractionResult, args map[string]any, outputDir, gcsOutputURI, gcsBucketName, gcsObjectPrefix string) (*mcp.CallToolResult, error) {
+	var responseText strings.Builder
+	var savedFiles []string
+	var gcsSavedURIs []string
+	var gcsSavedMimes []string
+	var responseImages []mcp.Content
+	returnImageDataInResponse := outputDir == "" && gcsOutputURI == ""
+
+	if outputDir != "" {
+		confinedDir, confErr := common.ResolveConfinedOutputDir(outputDir)
+		if confErr != nil {
+			return mcp.NewToolResultError(fmt.Sprintf("invalid output_directory: %v", confErr)), nil
+		}
+		outputDir = confinedDir
+	}
+
+	if res.SherlogLink != "" {
+		fmt.Fprintf(&responseText, "Optional header capture: %s\n\n", res.SherlogLink)
+	}
+	if res.Text != "" {
+		responseText.WriteString(res.Text)
+	}
+
+	gentime := time.Now().Format("20060102150405")
+	mimeTypes := make([]string, len(res.Artifacts))
+	for i, a := range res.Artifacts {
+		mimeTypes[i] = a.MimeType
+	}
+	var names []string
+	if base := common.ResolveOutputFilename(args); base != "" && len(res.Artifacts) > 0 {
+		var err error
+		names, err = common.BuildMixedOutputFilenames(base, mimeTypes)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+	}
+
+	for i, artifact := range res.Artifacts {
+		mimeType := common.NormalizeImageMIMEType(artifact.MimeType)
+		var fileName string
+		if names != nil {
+			fileName = names[i]
+		} else {
+			fileName = fmt.Sprintf("gemini_%s_%d%s", gentime, i, common.ImageExtensionForMIMEType(mimeType))
+		}
+
+		if outputDir != "" {
+			if err := os.MkdirAll(outputDir, 0755); err != nil {
+				return mcp.NewToolResultError(fmt.Sprintf("failed to create output directory: %v", err)), nil
+			}
+			filePath := filepath.Join(outputDir, fileName)
+			if _, statErr := os.Stat(filePath); statErr == nil {
+				log.Printf("Warning: output file %q already exists in %s; overwriting (collision policy).", fileName, outputDir)
+			}
+			if err := writeFileFn(filePath, artifact.Data, 0644); err != nil {
+				return mcp.NewToolResultError(fmt.Sprintf("failed to write image file: %v", err)), nil
+			}
+			savedFiles = append(savedFiles, filePath)
+		}
+
+		if gcsOutputURI != "" {
+			objectName := common.JoinGCSObjectName(gcsObjectPrefix, fileName)
+			if err := uploadToGCSFn(ctx, gcsBucketName, objectName, mimeType, artifact.Data); err != nil {
+				return mcp.NewToolResultError(fmt.Sprintf("failed to upload image to GCS: %v", err)), nil
+			}
+			gcsSavedURIs = append(gcsSavedURIs, common.BuildGCSURI(gcsBucketName, objectName))
+			gcsSavedMimes = append(gcsSavedMimes, mimeType)
+		}
+
+		if returnImageDataInResponse {
+			responseImages = append(responseImages, mcp.ImageContent{
+				Type:     "image",
+				Data:     base64.StdEncoding.EncodeToString(artifact.Data),
+				MIMEType: mimeType,
+			})
+		}
+	}
+
+	finalMessage := strings.TrimSpace(responseText.String())
+	if finalMessage == "" && len(res.Artifacts) > 0 {
+		finalMessage = fmt.Sprintf("Generated %d image(s).", len(res.Artifacts))
+	}
+	if len(savedFiles) > 0 {
+		finalMessage += fmt.Sprintf("\n\nGenerated and saved %d image(s): %s", len(savedFiles), strings.Join(savedFiles, ", "))
+	}
+	if len(gcsSavedURIs) > 0 {
+		finalMessage += fmt.Sprintf("\n\nGenerated and uploaded %d image(s) to GCS: %s", len(gcsSavedURIs), strings.Join(gcsSavedURIs, ", "))
+	}
+	if returnImageDataInResponse && len(responseImages) > 0 {
+		finalMessage += "\n\nImage(s) are included in this MCP response as base64 data."
+	}
+	if res.InteractionID != "" {
+		finalMessage += fmt.Sprintf("\n\nInteraction ID: %s", res.InteractionID)
+	}
+
+	contentItems := []mcp.Content{mcp.TextContent{Type: "text", Text: strings.TrimSpace(finalMessage)}}
+	if returnImageDataInResponse {
+		contentItems = append(contentItems, responseImages...)
+	}
+
+	var mediaResults []common.MediaResult
+	for i, uri := range gcsSavedURIs {
+		mediaResults = append(mediaResults, common.MediaResult{
+			GCSURI:      uri,
+			MimeType:    gcsSavedMimes[i],
+			Description: fmt.Sprintf("gemini output %d of %d", i+1, len(gcsSavedURIs)),
+		})
+	}
+	contentItems = common.AppendMediaContent(contentItems, mediaResults)
+
+	return &mcp.CallToolResult{Content: contentItems}, nil
 }
 
 // writeFileFn / uploadToGCSFn are the local-write and GCS-upload seams. They are
@@ -330,31 +415,5 @@ func processGeminiImageResponse(ctx context.Context, resp *genai.GenerateContent
 }
 
 func inferMimeType(path string) string {
-	ext := strings.ToLower(filepath.Ext(path))
-	switch ext {
-	case ".jpg", ".jpeg":
-		return "image/jpeg"
-	case ".png":
-		return "image/png"
-	case ".gif":
-		return "image/gif"
-	case ".webp":
-		return "image/webp"
-	case ".pdf":
-		return "application/pdf"
-	case ".mp4":
-		return "video/mp4"
-	case ".mov":
-		return "video/quicktime"
-	case ".webm":
-		return "video/webm"
-	case ".avi":
-		return "video/x-msvideo"
-	case ".mkv":
-		return "video/x-matroska"
-	default:
-		// Defaulting to a common image type if extension is unknown, as the API might handle it.
-		// A more robust solution might involve reading file headers.
-		return "image/png"
-	}
+	return common.InferGeminiInputMIMEType(path)
 }

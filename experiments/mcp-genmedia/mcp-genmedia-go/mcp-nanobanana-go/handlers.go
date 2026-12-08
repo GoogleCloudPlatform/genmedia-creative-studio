@@ -22,7 +22,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -34,35 +33,20 @@ import (
 	common "github.com/GoogleCloudPlatform/genmedia-creative-studio/experiments/mcp-genmedia/mcp-genmedia-go/mcp-common"
 )
 
-// validateGeminiImageParams checks the requested aspect_ratio and image_size
-// against a resolved model's declared capabilities, mirroring the
-// mcp-imagen-go fallback pattern: an unsupported aspect_ratio falls back to
-// "1:1", and an image_size that the model does not support (or does not
-// support at all) is dropped so the API applies its own default. It returns
-// the (possibly adjusted) aspect_ratio and image_size.
+// validateGeminiImageParams delegates to common.ValidateGeminiImageParams so
+// mcp-nanobanana-go and mcp-gemini-go enforce identical aspect_ratio / image_size
+// (including custom WIDTHxHEIGHT) validation.
 func validateGeminiImageParams(info common.GeminiImageModelInfo, model, aspectRatio, imageSize string) (string, string) {
-	if !slices.Contains(info.SupportedAspectRatios, aspectRatio) {
-		log.Printf("Warning: Requested aspect ratio '%s' is not supported by model %s. Supported ratios are: %v. Falling back to '1:1'.", aspectRatio, model, info.SupportedAspectRatios)
-		aspectRatio = "1:1"
-	}
-	if imageSize != "" {
-		if len(info.SupportedImageSizes) == 0 {
-			log.Printf("Warning: image_size parameter ('%s') provided, but model %s does not support it. The parameter will be ignored.", imageSize, model)
-			imageSize = ""
-		} else if !slices.Contains(info.SupportedImageSizes, imageSize) {
-			log.Printf("Warning: Requested image size '%s' is not supported by model %s. Supported sizes are: %v. The parameter will be ignored.", imageSize, model, info.SupportedImageSizes)
-			imageSize = ""
-		}
-	}
-	return aspectRatio, imageSize
+	return common.ValidateGeminiImageParams(info, model, aspectRatio, imageSize)
 }
 
 // modelsRejectingSeed lists the canonical Gemini image models that return an API
-// error when a seed is supplied. Nano Banana 2.1 rejects seed, temperature, topP,
-// topK, and logprobs; of these, seed is the only one this handler ever sends, so
-// it is the only one that needs gating here.
+// error when a seed is supplied. Both Nano Banana 2.1 and Nano Banana 3 reject
+// seed, temperature, topP, topK, and logprobs; of these, seed is the only one
+// this handler ever sends, so it is the only one that needs gating here.
 var modelsRejectingSeed = map[string]bool{
 	"gemini-nano-banana-2.1": true,
+	"gemini-nano-banana-3":   true,
 }
 
 // seedForModel returns the seed to forward to the API for the given canonical
@@ -82,41 +66,18 @@ func nanobananaGenerateContentHandler(client *genai.Client, ctx context.Context,
 	defer span.End()
 
 	// --- Parameter Parsing ---
-	prompt, ok := request.GetArguments()["prompt"].(string)
-	if !ok || strings.TrimSpace(prompt) == "" {
-		return mcp.NewToolResultError("prompt must be a non-empty string and is required"), nil
-	}
-
-	aspectRatio := "1:1"
-	if ar, ok := request.GetArguments()["aspect_ratio"].(string); ok && strings.TrimSpace(ar) != "" {
-		aspectRatio = strings.TrimSpace(ar)
-	}
-
-	imageSize := ""
-	if is, ok := request.GetArguments()["image_size"].(string); ok && strings.TrimSpace(is) != "" {
-		imageSize = strings.TrimSpace(is)
-	}
-
-	modelArg := common.ResolveModel(request.GetArguments(), "model_id", "model_name")
-	model := "gemini-nano-banana-2.1"
-	if modelArg != "" {
-		model = modelArg
-	}
-	// Resolve the model (including the default) so aspect_ratio/image_size can be
-	// validated against its declared capabilities. Unknown models that cannot be
-	// resolved (AllowUnsafeModels disabled) are passed through untouched.
-	if resolvedInfo, found := common.ResolveGeminiImageModel(model, appConfig.AllowUnsafeModels); found {
-		model = resolvedInfo.CanonicalName
-		aspectRatio, imageSize = validateGeminiImageParams(resolvedInfo, model, aspectRatio, imageSize)
+	parsed, err := common.ParseGeminiImageArgs(request.GetArguments(), appConfig)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
 	}
 
 	seed, err := common.ParseOptionalNonNegativeInt32(request.GetArguments(), "seed")
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	// Drop the seed for models that reject it (gemini-nano-banana-2.1) before it is
-	// forwarded to the API. `model` is already the resolved canonical name here.
-	seed = seedForModel(model, seed)
+	// Drop the seed for models that reject it (gemini-nano-banana-3, gemini-nano-banana-2.1)
+	// before it is forwarded to the API.
+	seed = seedForModel(parsed.Model, seed)
 
 	outputDir := common.ResolveOutputDirectory(request.GetArguments(), "output_local_dir", "local_path")
 
@@ -127,29 +88,14 @@ func nanobananaGenerateContentHandler(client *genai.Client, ctx context.Context,
 		gcsBucketURI = appConfig.GenmediaBucket + "/nanobanana_outputs/"
 	}
 
-	// --- Construct Gemini Request ---
-	var parts []*genai.Part
-	parts = append(parts, genai.NewPartFromText(prompt))
-
-	if imageArgs, ok := request.GetArguments()["images"].([]interface{}); ok {
-		for _, imgArg := range imageArgs {
-			if imgPath, ok := imgArg.(string); ok {
-				if strings.HasPrefix(imgPath, "gs://") {
-					parts = append(parts, genai.NewPartFromURI(imgPath, inferMimeType(imgPath)))
-				} else {
-					imgData, err := os.ReadFile(imgPath)
-					if err != nil {
-						return mcp.NewToolResultError(fmt.Sprintf("failed to read image file %s: %v", imgPath, err)), nil
-					}
-					parts = append(parts, genai.NewPartFromBytes(imgData, inferMimeType(imgPath)))
-				}
-			}
-		}
-	}
-
 	span.SetAttributes(
-		attribute.String("prompt", prompt),
-		attribute.String("model", model),
+		attribute.String("prompt", parsed.Prompt),
+		attribute.String("model", parsed.Model),
+		attribute.String("aspect_ratio", parsed.AspectRatio),
+		attribute.String("image_size", parsed.ImageSize),
+		attribute.String("thinking_level", parsed.ThinkingLevel),
+		attribute.String("task", parsed.Task),
+		attribute.String("background", parsed.Background),
 		attribute.String("output_directory", outputDir),
 		attribute.String("gcs_bucket_uri", gcsBucketURI),
 	)
@@ -157,21 +103,45 @@ func nanobananaGenerateContentHandler(client *genai.Client, ctx context.Context,
 		span.SetAttributes(attribute.Int("seed", int(*seed)))
 	}
 
+	// --- Interactions API Path (NB3 transparency, upscale, svg_layering, binary masks, multi-turn) ---
+	if parsed.UseInteractions() {
+		log.Printf("Calling GenerateGeminiImageInteraction with Model: %s, Task: %q, Background: %q", parsed.Model, parsed.Task, parsed.Background)
+		startTime := time.Now()
+		res, err := common.GenerateGeminiImageInteraction(ctx, appConfig, parsed)
+		apiCallDuration := time.Since(startTime)
+		log.Printf("GenerateGeminiImageInteraction call took: %v", apiCallDuration)
+		span.SetAttributes(attribute.Float64("duration_ms", float64(apiCallDuration.Milliseconds())))
+		if err != nil {
+			span.RecordError(err)
+			return mcp.NewToolResultError(fmt.Sprintf("error calling Gemini Interactions API: %v", err)), nil
+		}
+		return processInteractionImageResponse(ctx, res, request.GetArguments(), outputDir, gcsBucketURI)
+	}
+
+	// --- Construct Gemini GenerateContent Request ---
+	var parts []*genai.Part
+	parts = append(parts, genai.NewPartFromText(parsed.Prompt))
+
+	for _, imgPath := range parsed.Images {
+		if strings.HasPrefix(imgPath, "gs://") {
+			parts = append(parts, genai.NewPartFromURI(imgPath, inferMimeType(imgPath)))
+		} else {
+			imgData, err := os.ReadFile(imgPath)
+			if err != nil {
+				return mcp.NewToolResultError(fmt.Sprintf("failed to read image file %s: %v", imgPath, err)), nil
+			}
+			parts = append(parts, genai.NewPartFromBytes(imgData, inferMimeType(imgPath)))
+		}
+	}
+
 	// --- API Call ---
-	log.Printf("Calling GenerateContent with Model: %s, Prompt: \"%s\"", model, prompt)
+	log.Printf("Calling GenerateContent with Model: %s, Prompt: \"%s\"", parsed.Model, parsed.Prompt)
 	startTime := time.Now()
 
-	config := &genai.GenerateContentConfig{
-		ResponseModalities: []string{"IMAGE", "TEXT"},
-		ImageConfig: &genai.ImageConfig{
-			AspectRatio: aspectRatio,
-			ImageSize:   imageSize,
-		},
-		Seed: seed,
-	}
+	config := common.BuildGeminiImageGenerateContentConfig(parsed, seed)
 	contents := &genai.Content{Parts: parts, Role: "USER"}
 
-	resp, err := client.Models.GenerateContent(ctx, model, []*genai.Content{contents}, config)
+	resp, err := client.Models.GenerateContent(ctx, parsed.Model, []*genai.Content{contents}, config)
 
 	apiCallDuration := time.Since(startTime)
 	log.Printf("GenerateContent call took: %v", apiCallDuration)
@@ -184,6 +154,93 @@ func nanobananaGenerateContentHandler(client *genai.Client, ctx context.Context,
 
 	// --- Process Response ---
 	return processImageResponse(ctx, resp, request.GetArguments(), outputDir, gcsBucketURI)
+}
+
+// processInteractionImageResponse persists artifacts returned by the Nano Banana 3
+// Interactions API (including mixed MIME outputs like image/svg+xml + image/png
+// from task="svg_layering") and surfaces any stored Interaction ID for multi-turn chaining.
+func processInteractionImageResponse(ctx context.Context, res *common.GeminiImageInteractionResult, args map[string]any, outputDir, gcsBucketURI string) (*mcp.CallToolResult, error) {
+	var responseText strings.Builder
+	var savedFiles []string
+	var mediaResults []common.MediaResult
+
+	if res.SherlogLink != "" {
+		fmt.Fprintf(&responseText, "Optional header capture: %s\n\n", res.SherlogLink)
+	}
+	if res.Text != "" {
+		responseText.WriteString(res.Text)
+	}
+
+	gentime := time.Now().Format("20060102150405")
+	expiry := common.SignedURLExpiryFromEnv("NANOBANANA_SIGNED_URL_EXPIRY_HOURS")
+
+	mimeTypes := make([]string, len(res.Artifacts))
+	for i, a := range res.Artifacts {
+		mimeTypes[i] = a.MimeType
+	}
+	base := common.ResolveOutputFilename(args)
+	names, err := common.BuildMixedOutputFilenames(base, mimeTypes)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+
+	artifactCount := len(res.Artifacts)
+	for i, artifact := range res.Artifacts {
+		var fileName string
+		if names != nil {
+			fileName = names[i]
+		} else {
+			fileName = defaultImageFilename(gentime, i, artifact.MimeType)
+		}
+
+		if outputDir != "" {
+			if _, statErr := os.Stat(filepath.Join(outputDir, fileName)); statErr == nil {
+				log.Printf("Warning: output file %q already exists in %s; overwriting (collision policy).", fileName, outputDir)
+			}
+		}
+
+		persisted, err := persistMediaOutputs(ctx, common.MediaArtifact{
+			Data:     artifact.Data,
+			MimeType: artifact.MimeType,
+			FileName: fileName,
+		}, outputDir, gcsBucketURI, expiry)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+
+		if persisted.LocalPath != "" {
+			savedFiles = append(savedFiles, persisted.LocalPath)
+		}
+		if persisted.GCSError != nil {
+			log.Printf("failed to upload image to gs://%s/%s: %v", persisted.GCSBucket, persisted.GCSObject, persisted.GCSError)
+			fmt.Fprintf(&responseText, "\n\n[Warning: failed to upload generated image to GCS: %v]", persisted.GCSError)
+		}
+		if persisted.GCSURI != "" {
+			savedFiles = append(savedFiles, persisted.GCSURI)
+			mediaResults = append(mediaResults, common.MediaResultFromPersisted(
+				persisted, artifact.MimeType,
+				fmt.Sprintf("nanobanana output %d of %d", i+1, artifactCount),
+			))
+		}
+		if persisted.SignedURL != "" {
+			fmt.Fprintf(&responseText, "\n\nSigned URL for %s (valid %s):\n%s", persisted.GCSObject, expiry, persisted.SignedURL)
+		}
+		if persisted.LocalPath == "" && persisted.GCSURI == "" {
+			log.Println("Received image data but no output_directory or gcs_bucket_uri was specified/valid. Image not saved.")
+		}
+	}
+
+	finalMessage := responseText.String()
+	if len(savedFiles) > 0 {
+		finalMessage += fmt.Sprintf("\n\nGenerated and saved %d image(s): %s", len(savedFiles), strings.Join(savedFiles, ", "))
+	}
+	if res.InteractionID != "" {
+		finalMessage += fmt.Sprintf("\n\nInteraction ID: %s", res.InteractionID)
+	}
+
+	content := []mcp.Content{mcp.TextContent{Type: "text", Text: strings.TrimSpace(finalMessage)}}
+	content = common.AppendMediaContent(content, mediaResults)
+	return &mcp.CallToolResult{Content: content}, nil
 }
 
 // persistMediaOutputs is the persistence seam. It is a package-level variable so
@@ -323,33 +380,7 @@ func processImageResponse(ctx context.Context, resp *genai.GenerateContentRespon
 }
 
 func inferMimeType(path string) string {
-	ext := strings.ToLower(filepath.Ext(path))
-	switch ext {
-	case ".jpg", ".jpeg":
-		return "image/jpeg"
-	case ".png":
-		return "image/png"
-	case ".gif":
-		return "image/gif"
-	case ".webp":
-		return "image/webp"
-	case ".pdf":
-		return "application/pdf"
-	case ".mp4":
-		return "video/mp4"
-	case ".mov":
-		return "video/quicktime"
-	case ".webm":
-		return "video/webm"
-	case ".avi":
-		return "video/x-msvideo"
-	case ".mkv":
-		return "video/x-matroska"
-	default:
-		// Defaulting to a common image type if extension is unknown, as the API might handle it.
-		// A more robust solution might involve reading file headers.
-		return "image/png"
-	}
+	return common.InferGeminiInputMIMEType(path)
 }
 
 // buildImageFilenames returns the persisted file names for `count` image
@@ -379,6 +410,8 @@ func extForMimeType(mimeType string) string {
 		return ".webp"
 	case "image/gif":
 		return ".gif"
+	case "image/svg+xml":
+		return ".svg"
 	case "image/png":
 		return ".png"
 	default:

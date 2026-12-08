@@ -28,6 +28,7 @@ import (
 // user's valid aspect ratio to 1:1.
 func TestGeminiImageModelAspectRatios(t *testing.T) {
 	want := map[string][]string{
+		"gemini-nano-banana-3":        {"1:1", "3:2", "2:3", "3:4", "1:4", "4:1", "4:3", "4:5", "5:4", "1:8", "8:1", "9:16", "16:9", "21:9"},
 		"gemini-3.1-flash-image":      {"1:1", "3:2", "2:3", "3:4", "1:4", "4:1", "4:3", "4:5", "5:4", "1:8", "8:1", "9:16", "16:9", "21:9", "9:21"},
 		"gemini-3.1-flash-lite-image": {"1:1", "1:4", "4:1", "1:8", "8:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"},
 		"gemini-3-pro-image":          {"1:1", "3:2", "2:3", "3:4", "1:4", "4:1", "4:3", "4:5", "5:4", "1:8", "8:1", "9:16", "16:9", "21:9", "9:21"},
@@ -48,6 +49,7 @@ func TestGeminiImageModelAspectRatios(t *testing.T) {
 // TestGeminiImageModelSizes pins the SupportedImageSizes field added for #1746.
 func TestGeminiImageModelSizes(t *testing.T) {
 	want := map[string][]string{
+		"gemini-nano-banana-3":        {"1K", "2K", "4K", "8K"},
 		"gemini-3.1-flash-image":      {"512", "1K", "2K", "4K"},
 		"gemini-3.1-flash-lite-image": {"1K"},
 		"gemini-3-pro-image":          {"1K", "2K", "4K"},
@@ -72,15 +74,25 @@ func TestGeminiImageModelSizes(t *testing.T) {
 // TestResolveGeminiImageModelAlias confirms alias resolution still returns the
 // canonical entry (with its populated SupportedImageSizes).
 func TestResolveGeminiImageModelAlias(t *testing.T) {
-	info, found := ResolveGeminiImageModel("nano-banana-2.1", false)
-	if !found {
-		t.Fatal("expected alias 'nano-banana-2.1' to resolve")
+	cases := []struct {
+		alias string
+		want  string
+	}{
+		{"Nano Banana 3", "gemini-nano-banana-3"},
+		{"nano-banana-3", "gemini-nano-banana-3"},
+		{"nano-banana-2.1", "gemini-nano-banana-2.1"},
 	}
-	if info.CanonicalName != "gemini-nano-banana-2.1" {
-		t.Errorf("CanonicalName = %q, want gemini-nano-banana-2.1", info.CanonicalName)
-	}
-	if len(info.SupportedImageSizes) == 0 {
-		t.Errorf("gemini-nano-banana-2.1 SupportedImageSizes = %v, want non-empty", info.SupportedImageSizes)
+	for _, tc := range cases {
+		info, found := ResolveGeminiImageModel(tc.alias, false)
+		if !found {
+			t.Fatalf("expected alias %q to resolve", tc.alias)
+		}
+		if info.CanonicalName != tc.want {
+			t.Errorf("ResolveGeminiImageModel(%q).CanonicalName = %q, want %q", tc.alias, info.CanonicalName, tc.want)
+		}
+		if len(info.SupportedImageSizes) == 0 {
+			t.Errorf("%s SupportedImageSizes = %v, want non-empty", tc.want, info.SupportedImageSizes)
+		}
 	}
 }
 
@@ -114,7 +126,7 @@ func TestMarshalModelsResource(t *testing.T) {
 		wantKey  string
 	}{
 		{"imagen", "imagen://models", SupportedImagenModels, "imagen-4.0-fast-generate-001"},
-		{"nanobanana", "nanobanana://models", SupportedGeminiImageModels, "gemini-nano-banana-2.1"},
+		{"nanobanana", "nanobanana://models", SupportedGeminiImageModels, DefaultGeminiImageModel},
 		{"veo", "veo://models", SupportedVeoModels, "veo-3.1-fast-generate-001"},
 		{"lyria", "lyria://models", SupportedLyriaModels, "lyria-3-clip-preview"},
 		{"omni", "omni://models", SupportedOmniModels, DefaultOmniModel},

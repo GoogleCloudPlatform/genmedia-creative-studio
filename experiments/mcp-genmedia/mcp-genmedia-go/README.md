@@ -163,7 +163,7 @@ This repository provides AI application samples for:
 *   **`mcp-gemini-go`**:
     *   Provides a multimodal interface to Google's Gemini models.
     *   Tools include `gemini_image_generation` for generating text and images, and `gemini_audio_tts` for synthesizing speech with Gemini TTS models.
-    *   `gemini_image_generation` defaults to the `gemini-nano-banana-2.1` image model.
+    *   `gemini_image_generation` defaults to the `gemini-nano-banana-3` (Nano Banana 3) image model.
     *   Also includes the `list_gemini_voices` helper tool and the `gemini://language_codes` resource.
     *   Output can be saved to a local directory or GCS.
 
@@ -181,7 +181,7 @@ This repository provides AI application samples for:
 *   **`mcp-nanobanana-go`**:
     *   Provides a dedicated multimodal interface to Google's Nano Banana (Gemini Image) models.
     *   Tool: `nanobanana_image_generation` for generating text and images.
-    *   Defaults to the `gemini-nano-banana-2.1` image model.
+    *   Defaults to the `gemini-nano-banana-3` (Nano Banana 3) image model.
     *   Output can be saved to a local directory or GCS.
 
 *   **`mcp-lyria-go`**:
@@ -301,7 +301,7 @@ The following variables can be defined in your `.env` file or as shell environme
     *   **Per-Server Override**: You can override the global project ID for specific servers using `VEO_PROJECT_ID`, `IMAGEN_PROJECT_ID`, `LYRIA_PROJECT_ID`, `GEMINI_PROJECT_ID`, `CHIRP3_PROJECT_ID`, `AVTOOL_PROJECT_ID`, `NANOBANANA_PROJECT_ID`, or `OMNI_PROJECT_ID`.
 *   `GOOGLE_CLOUD_LOCATION` (string): The preferred Google Cloud location/region for Vertex AI services. Defaults to `us-central1` if not set.
     *   **Fallback**: `LOCATION` is also supported as a fallback for `GOOGLE_CLOUD_LOCATION`.
-    *   **Per-Server Override**: You can override the global location for specific servers using `<PREFIX>_LOCATION` (e.g., `VEO_LOCATION`, `IMAGEN_LOCATION`, `LYRIA_LOCATION`, `GEMINI_LOCATION`, `CHIRP3_LOCATION`, `AVTOOL_LOCATION`, `NANOBANANA_LOCATION`, or `OMNI_LOCATION`). Note: `mcp-omni-go` defaults `LOCATION` to `global` and the Interactions API call is always made against the `global` endpoint.
+    *   **Per-Server Override**: You can override the global location for specific servers using `<PREFIX>_LOCATION` (e.g., `VEO_LOCATION`, `IMAGEN_LOCATION`, `LYRIA_LOCATION`, `GEMINI_LOCATION`, `CHIRP3_LOCATION`, `AVTOOL_LOCATION`, `NANOBANANA_LOCATION`, or `OMNI_LOCATION`). Note: `mcp-nanobanana-go`, `mcp-gemini-go`, and `mcp-omni-go` default `LOCATION` to `global` (`gemini-nano-banana-3` and the Interactions API use the `global` endpoint).
 *   `GENMEDIA_BUCKET` (string): An optional default Google Cloud Storage bucket to use for GCS outputs if a bucket is not specified in a tool request.
 *   `ALLOW_UNSAFE_MODELS` (boolean): Optional (`true`/`false`). Allows users to bypass strict local model constraint validation, enabling them to test experimental or pre-release model strings that are not yet hardcoded in the registry. Defaults to `false`.
 *   `ENABLE_OPTIONAL_HEADER_CAPTURE` (boolean): Optional (`true`/`false`). Intended for internal debugging. When set to `true`, the server intercepts API requests and injects the raw ADC Bearer token to capture and surface the `x-goog-sherlog-link` header in the tool output. This feature is supported for Imagen, Gemini, NanoBanana, and Lyria, but currently not supported for Veo due to Go SDK limitations with long-running operations. Defaults to `false`.

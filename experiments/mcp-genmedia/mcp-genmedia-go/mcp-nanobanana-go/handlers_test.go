@@ -285,6 +285,54 @@ func TestProcessImageResponseWiring(t *testing.T) {
 			t.Errorf("expected legacy gemini_*.jpg default name, got %v", gotNames)
 		}
 	})
+
+	t.Run("skips thought text and draft inline images in both passes", func(t *testing.T) {
+		var got []common.MediaArtifact
+		persistMediaOutputs = func(_ context.Context, art common.MediaArtifact, _, _ string, _ time.Duration) (common.PersistedMedia, error) {
+			got = append(got, art)
+			return common.PersistedMedia{LocalPath: "/out/" + art.FileName}, nil
+		}
+		resp := imageResponse(
+			&genai.Part{Thought: true, Text: "internal planning"},
+			&genai.Part{Thought: true, InlineData: &genai.Blob{MIMEType: "image/jpeg", Data: []byte("draft-1k")}},
+			textPart("final caption"),
+			imagePart("image/png", []byte("final-4k")),
+		)
+		res, err := processImageResponse(context.Background(), resp, map[string]any{"output_filename": "hero"}, "/out", "")
+		if err != nil {
+			t.Fatalf("processImageResponse error: %v", err)
+		}
+		if len(got) != 1 {
+			t.Fatalf("persisted %d artifacts, want 1 (%+v)", len(got), got)
+		}
+		if got[0].FileName != "hero.png" || string(got[0].Data) != "final-4k" {
+			t.Errorf("persisted = {FileName:%q Data:%q}, want hero.png / final-4k", got[0].FileName, got[0].Data)
+		}
+		text := res.Content[0].(mcp.TextContent).Text
+		if strings.Contains(text, "internal planning") {
+			t.Errorf("summary leaked thought text: %q", text)
+		}
+		if !strings.Contains(text, "final caption") || !strings.Contains(text, "Generated and saved 1 image(s)") {
+			t.Errorf("unexpected summary text: %q", text)
+		}
+	})
+
+	t.Run("thought-only draft image persists nothing", func(t *testing.T) {
+		called := false
+		persistMediaOutputs = func(_ context.Context, _ common.MediaArtifact, _, _ string, _ time.Duration) (common.PersistedMedia, error) {
+			called = true
+			return common.PersistedMedia{}, nil
+		}
+		resp := imageResponse(
+			&genai.Part{Thought: true, Text: "abandoned draft", InlineData: &genai.Blob{MIMEType: "image/png", Data: []byte("draft-1k")}},
+		)
+		if _, err := processImageResponse(context.Background(), resp, map[string]any{"output_filename": "hero"}, "/out", ""); err != nil {
+			t.Fatalf("processImageResponse error: %v", err)
+		}
+		if called {
+			t.Error("expected thought-only response not to persist any artifact")
+		}
+	})
 }
 
 // TestSignedURLExpiryWiring guards the nanobanana-specific env var name that is

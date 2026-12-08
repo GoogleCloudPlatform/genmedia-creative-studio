@@ -8,7 +8,7 @@ Each server can be enabled and run separately, allowing flexibility for environm
 
 ## Generative Media & Compositing Capabilities
 
-*   **Nano Banana: [Gemini 3.1 Flash Image](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/models/gemini/3-1-flash-image) & [Gemini 3 Pro Image](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/models/gemini/3-pro-image)** - for image generation and editing
+*   **Nano Banana: Nano Banana 3 (`gemini-nano-banana-3`, default), Nano Banana 2.1 (`gemini-nano-banana-2.1`), [Gemini 3.1 Flash Image](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/models/gemini/3-1-flash-image) & [Gemini 3 Pro Image](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/models/gemini/3-pro-image)** - for image generation, editing, transparent cutouts, layered SVGs, mask edits, and 4K/8K upscaling
 *   **[Veo 3 & 3.1](https://cloud.google.com/vertex-ai/generative-ai/docs/video/generate-videos)** - for video creation
 *   **[Gemini TTS](https://docs.cloud.google.com/text-to-speech/docs/gemini-tts)** & **[Chirp 3 HD](https://cloud.google.com/text-to-speech/docs/chirp3-hd)** - for speech synthesis
 *   **[Gemini 3.5 Transcribe](https://cloud.google.com/vertex-ai/generative-ai/docs/models/gemini/3-5-transcribe)** - for speech-to-text transcription

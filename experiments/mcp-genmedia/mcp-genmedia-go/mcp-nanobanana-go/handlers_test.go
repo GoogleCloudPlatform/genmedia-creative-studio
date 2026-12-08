@@ -79,6 +79,7 @@ func TestExtForMimeType(t *testing.T) {
 		{"image/jpeg", ".jpg"},
 		{"image/webp", ".webp"},
 		{"image/gif", ".gif"},
+		{"image/svg+xml", ".svg"},
 		{"image/png", ".png"},
 		{"application/octet-stream", ".png"}, // unknown -> default png
 		{"", ".png"},                         // empty -> default png
@@ -360,4 +361,37 @@ func TestSignedURLExpiryWiring(t *testing.T) {
 			t.Errorf("got %v, want 0", got)
 		}
 	})
+}
+
+func TestProcessInteractionImageResponseSVGLayeringAndID(t *testing.T) {
+	orig := persistMediaOutputs
+	t.Cleanup(func() { persistMediaOutputs = orig })
+
+	var gotNames []string
+	persistMediaOutputs = func(_ context.Context, art common.MediaArtifact, _, _ string, _ time.Duration) (common.PersistedMedia, error) {
+		gotNames = append(gotNames, art.FileName)
+		return common.PersistedMedia{LocalPath: "/out/" + art.FileName}, nil
+	}
+
+	res := &common.GeminiImageInteractionResult{
+		InteractionID: "v1_test_chain_id",
+		Text:          "Layered poster ready.",
+		Artifacts: []common.GeminiImageArtifact{
+			{Data: []byte("<svg></svg>"), MimeType: "image/svg+xml"},
+			{Data: []byte("PNG"), MimeType: "image/png"},
+		},
+	}
+
+	toolRes, err := processInteractionImageResponse(context.Background(), res, map[string]any{"output_filename": "poster.png"}, "/out", "")
+	if err != nil {
+		t.Fatalf("processInteractionImageResponse error: %v", err)
+	}
+	wantNames := []string{"poster.svg", "poster.png"}
+	if !reflect.DeepEqual(gotNames, wantNames) {
+		t.Errorf("persisted FileNames = %v, want %v", gotNames, wantNames)
+	}
+	text := toolRes.Content[0].(mcp.TextContent).Text
+	if !strings.Contains(text, "Interaction ID: v1_test_chain_id") {
+		t.Errorf("summary missing Interaction ID; got %q", text)
+	}
 }

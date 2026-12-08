@@ -11,7 +11,7 @@ require (
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc v1.48.0
 	go.opentelemetry.io/otel/sdk v1.48.0
 	golang.org/x/oauth2 v0.38.0
-	google.golang.org/genai v1.80.0
+	google.golang.org/genai v1.81.0
 )
 
 require github.com/felixge/httpsnoop v1.1.0 // indirect

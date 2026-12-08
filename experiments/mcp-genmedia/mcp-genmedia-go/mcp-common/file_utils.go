@@ -218,6 +218,12 @@ func ImageExtensionForMIMEType(mimeType string) string {
 		return ".webp"
 	case "image/gif":
 		return ".gif"
+	case "image/svg+xml":
+		return ".svg"
+	case "image/heic":
+		return ".heic"
+	case "image/heif":
+		return ".heif"
 	default:
 		return ".png"
 	}

@@ -8,7 +8,7 @@ require (
 	github.com/mark3labs/mcp-go v1.8.0
 	go.opentelemetry.io/otel v1.48.0
 	golang.org/x/oauth2 v0.38.0
-	google.golang.org/genai v1.80.0
+	google.golang.org/genai v1.81.0
 )
 
 require (

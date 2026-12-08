@@ -140,17 +140,40 @@ func BuildImagenModelDescription() string {
 
 // --- Gemini Image Model Configuration ---
 
+// DefaultGeminiImageModel is the canonical default Gemini Image (Nano Banana) model ID.
+const DefaultGeminiImageModel = "gemini-nano-banana-3"
+
 // GeminiImageModelInfo holds the details for a specific Gemini Image model.
 type GeminiImageModelInfo struct {
-	CanonicalName         string
-	Aliases               []string
-	SupportedAspectRatios []string
-	SupportedImageSizes   []string // mirrors ImagenModelInfo; empty means image_size is unsupported/ignored
-	Description           string
+	CanonicalName                string
+	Aliases                      []string
+	SupportedAspectRatios        []string
+	SupportedImageSizes          []string // mirrors ImagenModelInfo; empty means image_size is unsupported/ignored
+	SupportsCustomDimensions     bool     // true when WIDTHxHEIGHT custom pixel dimensions are supported (mutually exclusive with aspect_ratio)
+	SupportsInteractionsFeatures bool     // true when Interactions API features (background, task, binary masks, previous_interaction_id) are supported
+	SupportedTasks               []string // optional explicit image_config.task values (e.g. "upscale", "svg_layering")
+	SupportedThinkingLevels      []string // optional supported thinking_level values (e.g. "minimal", "medium", "high")
+	MaxReferenceImages           int      // recommended/hard per-prompt reference image ceiling when documented
+	Description                  string
 }
 
 // SupportedGeminiImageModels is the single source of truth for all supported Gemini Image models.
 var SupportedGeminiImageModels = map[string]GeminiImageModelInfo{
+	"gemini-nano-banana-3": {
+		CanonicalName:                "gemini-nano-banana-3",
+		Aliases:                      []string{"Nano Banana 3", "nano-banana-3"},
+		SupportedAspectRatios:        []string{"1:1", "3:2", "2:3", "3:4", "1:4", "4:1", "4:3", "4:5", "5:4", "1:8", "8:1", "9:16", "16:9", "21:9"},
+		SupportedImageSizes:          []string{"1K", "2K", "4K", "8K"},
+		SupportsCustomDimensions:     true,
+		SupportsInteractionsFeatures: true,
+		SupportedTasks:               []string{"upscale", "svg_layering"},
+		SupportedThinkingLevels:      []string{"minimal", "medium", "high"},
+		MaxReferenceImages:           14,
+		// NOTE: Nano Banana 3 rejects seed, temperature, topP, topK, logprobs,
+		// and responseLogprobs (HTTP 400 INVALID_ARGUMENT). Both handlers omit
+		// sampling controls, and mcp-nanobanana-go drops any caller-supplied seed.
+		Description: "Gemini Nano Banana 3 (GA, global only): flagship multimodal image generation and editing model supporting up to 8K resolution, custom WIDTHxHEIGHT dimensions, direct upsampling (task=upscale), binary PNG mask editing, transparent RGBA backgrounds (background=transparent), raster layer decomposition, editable layered SVGs (task=svg_layering), thinking_level (minimal/medium/high), Google Search/Image Search grounding, and stateful multi-turn Interactions.",
+	},
 	"gemini-3.1-flash-image": {
 		CanonicalName:         "gemini-3.1-flash-image",
 		Aliases:               []string{"Nano Banana 2"},
@@ -174,10 +197,11 @@ var SupportedGeminiImageModels = map[string]GeminiImageModelInfo{
 		Description:           "Gemini 3 Pro Image, or Gemini 3 Pro (with Nano Banana), is designed to tackle the most challenging image generation by incorporating state-of-the-art reasoning capabilities. It's the best model for complex and multi-turn image generation and editing, having improved accuracy and enhanced image quality.",
 	},
 	"gemini-nano-banana-2.1": {
-		CanonicalName:         "gemini-nano-banana-2.1",
-		Aliases:               []string{"Nano Banana 2.1", "nano-banana-2.1"},
-		SupportedAspectRatios: []string{"1:1", "3:2", "2:3", "3:4", "1:4", "4:1", "4:3", "4:5", "5:4", "1:8", "8:1", "9:16", "16:9", "21:9", "9:21"},
-		SupportedImageSizes:   []string{"1K", "2K", "4K"},
+		CanonicalName:           "gemini-nano-banana-2.1",
+		Aliases:                 []string{"Nano Banana 2.1", "nano-banana-2.1"},
+		SupportedAspectRatios:   []string{"1:1", "3:2", "2:3", "3:4", "1:4", "4:1", "4:3", "4:5", "5:4", "1:8", "8:1", "9:16", "16:9", "21:9", "9:21"},
+		SupportedImageSizes:     []string{"1K", "2K", "4K"},
+		SupportedThinkingLevels: []string{"minimal", "medium", "high"},
 		// NOTE: Nano Banana 2.1 rejects the seed, temperature, topP, topK, and
 		// logprobs parameters (the API returns an error if any are set). The
 		// gemini_image_generation handler never sends these, and the
@@ -208,9 +232,13 @@ func ResolveGeminiImageModel(modelInput string, allowUnsafe bool) (GeminiImageMo
 	if allowUnsafe && modelInput != "" {
 		// Return a permissive fallback struct for experimental models
 		return GeminiImageModelInfo{
-			CanonicalName:         modelInput,
-			SupportedAspectRatios: []string{"1:1", "3:2", "2:3", "3:4", "1:4", "4:1", "4:3", "4:5", "5:4", "1:8", "8:1", "9:16", "16:9", "21:9", "9:21"},
-			SupportedImageSizes:   []string{"512", "1K", "2K", "4K"},
+			CanonicalName:                modelInput,
+			SupportedAspectRatios:        []string{"1:1", "3:2", "2:3", "3:4", "1:4", "4:1", "4:3", "4:5", "5:4", "1:8", "8:1", "9:16", "16:9", "21:9", "9:21"},
+			SupportedImageSizes:          []string{"512", "1K", "2K", "4K", "8K"},
+			SupportsCustomDimensions:     true,
+			SupportsInteractionsFeatures: true,
+			SupportedTasks:               []string{"upscale", "svg_layering"},
+			SupportedThinkingLevels:      []string{"minimal", "medium", "high"},
 		}, true
 	}
 

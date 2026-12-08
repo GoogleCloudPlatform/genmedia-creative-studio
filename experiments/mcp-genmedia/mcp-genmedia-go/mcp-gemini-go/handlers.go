@@ -211,6 +211,9 @@ func processGeminiImageResponse(ctx context.Context, resp *genai.GenerateContent
 	firstImageMime := ""
 	for _, candidate := range resp.Candidates {
 		for _, part := range candidate.Content.Parts {
+			if part == nil || part.Thought {
+				continue
+			}
 			if part.InlineData != nil {
 				if imageCount == 0 {
 					firstImageMime = common.NormalizeImageMIMEType(part.InlineData.MIMEType)
@@ -238,6 +241,9 @@ func processGeminiImageResponse(ctx context.Context, resp *genai.GenerateContent
 	imgIdx := 0
 	for _, candidate := range resp.Candidates {
 		for n, part := range candidate.Content.Parts {
+			if part == nil || part.Thought {
+				continue
+			}
 			if part.Text != "" {
 				responseText.WriteString(part.Text)
 			}

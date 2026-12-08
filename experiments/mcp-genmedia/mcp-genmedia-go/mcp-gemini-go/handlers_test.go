@@ -16,12 +16,14 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/mark3labs/mcp-go/mcp"
@@ -172,6 +174,68 @@ func TestProcessGeminiImageResponseNaming(t *testing.T) {
 		}
 		if len(*got) != 1 || filepath.Ext((*got)[0]) != ".jpg" || (*got)[0][:7] != "gemini_" {
 			t.Errorf("expected legacy gemini_*.jpg name, got %v", *got)
+		}
+	})
+
+	t.Run("skips thought text and draft inline images when writing files", func(t *testing.T) {
+		var gotNames []string
+		var gotData [][]byte
+		writeFileFn = func(path string, data []byte, _ os.FileMode) error {
+			gotNames = append(gotNames, filepath.Base(path))
+			gotData = append(gotData, data)
+			return nil
+		}
+		dir := t.TempDir()
+		t.Setenv("MCP_OUTPUT_ROOT", filepath.Dir(dir))
+		resp := imageResponse(
+			&genai.Part{Thought: true, Text: "internal planning"},
+			&genai.Part{Thought: true, InlineData: &genai.Blob{MIMEType: "image/jpeg", Data: []byte("draft-1k")}},
+			textPart("final caption"),
+			imagePart("image/png", []byte("final-4k")),
+		)
+		res, err := processGeminiImageResponse(context.Background(), resp, map[string]any{"output_filename": "hero"}, filepath.Base(dir), "", "", "")
+		if err != nil {
+			t.Fatalf("error: %v", err)
+		}
+		if want := []string{"hero.png"}; !reflect.DeepEqual(gotNames, want) {
+			t.Fatalf("written names = %v, want %v", gotNames, want)
+		}
+		if string(gotData[0]) != "final-4k" {
+			t.Errorf("written data = %q, want final-4k", gotData[0])
+		}
+		text := res.Content[0].(mcp.TextContent).Text
+		if strings.Contains(text, "internal planning") {
+			t.Errorf("summary leaked thought text: %q", text)
+		}
+		if !strings.Contains(text, "final caption") || !strings.Contains(text, "Generated and saved 1 image(s)") {
+			t.Errorf("unexpected summary text: %q", text)
+		}
+	})
+
+	t.Run("skips thought draft images in inline base64 MCP response", func(t *testing.T) {
+		resp := imageResponse(
+			&genai.Part{Thought: true, Text: "internal planning"},
+			&genai.Part{Thought: true, InlineData: &genai.Blob{MIMEType: "image/jpeg", Data: []byte("draft-1k")}},
+			imagePart("image/png", []byte("final-4k")),
+		)
+		res, err := processGeminiImageResponse(context.Background(), resp, map[string]any{}, "", "", "", "")
+		if err != nil {
+			t.Fatalf("error: %v", err)
+		}
+		if len(res.Content) != 2 {
+			t.Fatalf("content items = %d, want 2 (1 text + 1 image)", len(res.Content))
+		}
+		text := res.Content[0].(mcp.TextContent).Text
+		if strings.Contains(text, "internal planning") {
+			t.Errorf("summary leaked thought text: %q", text)
+		}
+		img, ok := res.Content[1].(mcp.ImageContent)
+		if !ok {
+			t.Fatalf("content[1] has type %T, want mcp.ImageContent", res.Content[1])
+		}
+		wantB64 := base64.StdEncoding.EncodeToString([]byte("final-4k"))
+		if img.MIMEType != "image/png" || img.Data != wantB64 {
+			t.Errorf("inline image = (%q, %q), want (image/png, %q)", img.MIMEType, img.Data, wantB64)
 		}
 	})
 }

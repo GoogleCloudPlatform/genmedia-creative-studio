@@ -220,6 +220,9 @@ func processImageResponse(ctx context.Context, resp *genai.GenerateContentRespon
 	firstImageMime := ""
 	for _, candidate := range resp.Candidates {
 		for _, part := range candidate.Content.Parts {
+			if part == nil || part.Thought {
+				continue
+			}
 			if part.InlineData != nil {
 				if imageCount == 0 {
 					firstImageMime = part.InlineData.MIMEType
@@ -245,6 +248,9 @@ func processImageResponse(ctx context.Context, resp *genai.GenerateContentRespon
 	imgIdx := 0
 	for _, candidate := range resp.Candidates {
 		for n, part := range candidate.Content.Parts {
+			if part == nil || part.Thought {
+				continue
+			}
 			if part.Text != "" {
 				responseText.WriteString(part.Text)
 			}

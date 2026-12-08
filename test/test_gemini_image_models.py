@@ -16,7 +16,9 @@
 
 import os
 import sys
+from contextlib import nullcontext
 from pathlib import Path
+from types import SimpleNamespace
 from typing import NoReturn
 from unittest.mock import MagicMock
 
@@ -33,6 +35,7 @@ from config.gemini_image_models import (
     GEMINI_IMAGE_MODELS,
     get_gemini_image_model_config,
 )
+from models import gemini as gemini_mod
 
 
 def test_gemini_31_flash_lite_config_lookup() -> None:
@@ -179,3 +182,122 @@ def test_generate_and_save_persists_exception_media_item(
     assert fake_state.is_generating is False
     assert fake_state.generation_complete is True
     assert "Vertex quota exceeded" in fake_state.snackbar_message
+
+
+def test_generate_image_skips_thought_draft_inline_data(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Skip thought-part draft images while keeping thought text on the final image."""
+    parts = [
+        SimpleNamespace(thought=True, text="Drafting layout.", inline_data=None),
+        SimpleNamespace(
+            thought=True,
+            text=None,
+            inline_data=SimpleNamespace(data=b"draft-1k", mime_type="image/png"),
+        ),
+        SimpleNamespace(thought=True, text=" Refining details.", inline_data=None),
+        SimpleNamespace(thought=False, text="Final caption", inline_data=None),
+        SimpleNamespace(
+            thought=False,
+            text=None,
+            inline_data=SimpleNamespace(data=b"final-4k", mime_type="image/png"),
+        ),
+    ]
+    fake_response = SimpleNamespace(
+        candidates=[
+            SimpleNamespace(
+                grounding_metadata=None,
+                content=SimpleNamespace(parts=parts),
+            ),
+        ],
+    )
+    fake_client = MagicMock()
+    fake_client.models.generate_content.return_value = fake_response
+
+    uploads: list[tuple[str, str, bytes]] = []
+
+    def fake_store_to_gcs(
+        *,
+        folder: str,
+        file_name: str,
+        mime_type: str,
+        contents: bytes,
+    ) -> str:
+        uploads.append((file_name, mime_type, contents))
+        return f"gs://bucket/{folder}/{file_name}"
+
+    monkeypatch.setattr(gemini_mod.GeminiModelSetup, "init", lambda **_kw: fake_client)
+    monkeypatch.setattr(gemini_mod, "store_to_gcs", fake_store_to_gcs)
+    monkeypatch.setattr(
+        gemini_mod,
+        "track_model_call",
+        lambda **_kw: nullcontext({"billing_units": {}}),
+    )
+    monkeypatch.setattr(gemini_mod, "_extract_usage_metadata", lambda _resp: {})
+
+    gcs_uris, _, captions, _, thoughts = (
+        gemini_mod.generate_image_from_prompt_and_images(
+            prompt="A mountain sunrise",
+            images=[],
+            aspect_ratio="16:9",
+            image_size="4K",
+            include_thoughts=True,
+            model_name="gemini-nano-banana-2.1",
+        )
+    )
+
+    assert len(uploads) == 1
+    assert uploads[0][0].endswith("_4.png")
+    assert uploads[0][1] == "image/png"
+    assert uploads[0][2] == b"final-4k"
+    assert len(gcs_uris) == 1
+    assert gcs_uris[0].endswith("_4.png")
+    assert captions == ["Final caption"]
+    assert thoughts == ["Drafting layout. Refining details."]
+
+
+def test_generate_image_thought_only_inline_data_returns_empty(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Return no URIs and do not upload when only a thought draft image is emitted."""
+    parts = [
+        SimpleNamespace(
+            thought=True,
+            text="Abandoned draft",
+            inline_data=SimpleNamespace(data=b"draft-1k", mime_type="image/png"),
+        ),
+    ]
+    fake_response = SimpleNamespace(
+        candidates=[
+            SimpleNamespace(
+                grounding_metadata=None,
+                content=SimpleNamespace(parts=parts),
+            ),
+        ],
+    )
+    fake_client = MagicMock()
+    fake_client.models.generate_content.return_value = fake_response
+    store_mock = MagicMock()
+
+    monkeypatch.setattr(gemini_mod.GeminiModelSetup, "init", lambda **_kw: fake_client)
+    monkeypatch.setattr(gemini_mod, "store_to_gcs", store_mock)
+    monkeypatch.setattr(
+        gemini_mod,
+        "track_model_call",
+        lambda **_kw: nullcontext({"billing_units": {}}),
+    )
+    monkeypatch.setattr(gemini_mod, "_extract_usage_metadata", lambda _resp: {})
+
+    gcs_uris, _, captions, _, thoughts = (
+        gemini_mod.generate_image_from_prompt_and_images(
+            prompt="A mountain sunrise",
+            images=[],
+            aspect_ratio="16:9",
+            model_name="gemini-3-pro-image",
+        )
+    )
+
+    store_mock.assert_not_called()
+    assert gcs_uris == []
+    assert captions == []
+    assert thoughts == []

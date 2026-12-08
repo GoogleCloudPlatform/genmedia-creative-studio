@@ -253,6 +253,8 @@ def generate_image_from_prompt_and_images(
                 if hasattr(part, "thought") and part.thought:
                     if part.text:
                         current_thought_buffer += part.text
+                    # Skip thought-part inline_data (e.g. 1K intermediate draft images).
+                    continue
                 elif hasattr(part, "text") and part.text:
                     analytics_logger.info(
                         f"generate_image_from_prompt_and_images (text): {part.text}",

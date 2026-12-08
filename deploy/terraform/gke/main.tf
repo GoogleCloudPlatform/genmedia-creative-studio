@@ -172,11 +172,13 @@ locals {
     # GKE is always LB/ingress-fronted (managed cert on var.domain), so the base
     # URL follows the ingress domain — parity with the Cloud Run use_lb path.
     API_BASE_URL = var.api_base_url != "" ? var.api_base_url : (var.domain != "" ? "https://${var.domain}" : "")
-    # Host / X-Forwarded-Host allowlist backing Mesop's CSRF check (empty falls
-    # back to the API_BASE_URL host in the app) and the exact CORS origins.
-    ALLOWED_HOSTS        = var.domain
+    # Host / X-Forwarded-Host allowlist backing Mesop's CSRF check (includes
+    # var.api_base_url's host when set; empty falls back in the app) and the
+    # exact CORS origins.
+    ALLOWED_HOSTS        = join(",", distinct(compact([lower(var.domain), lower(local.api_base_host)])))
     CORS_ALLOWED_ORIGINS = var.domain != "" ? "https://${var.domain}" : ""
   }
+  api_base_host = trimspace(var.api_base_url) != "" ? regex("^(?:[a-zA-Z][a-zA-Z0-9+.-]*://)?(?:[^/?#@]+@)?(\\[[^\\]]+\\]|[^/:?#]+)", trimspace(var.api_base_url))[0] : ""
 }
 
 # ---------------------------------------------------------------------------

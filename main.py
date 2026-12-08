@@ -223,6 +223,9 @@ class HostAllowlistMiddleware:
             if _is_public_path(scope.get("path", "")):
                 await self.app(scope, receive, send)
                 return
+            if scope["type"] == "websocket":
+                await send({"type": "websocket.close", "code": 1008})
+                return
             response = PlainTextResponse("Invalid host header", status_code=400)
             await response(scope, receive, send)
             return
@@ -234,14 +237,9 @@ class HostAllowlistMiddleware:
         await self.app(scope, receive, send)
 
 
-app.add_middleware(
-    HostAllowlistMiddleware,
-    allowed_hosts=resolve_allowed_hosts(
-        config.Default.ALLOWED_HOSTS,
-        config.Default.API_BASE_URL,
-        config.Default.APP_ENV,
-    ),
-)
+# HostAllowlistMiddleware is registered below (just inside set_correlation_id)
+# so add_global_csp reads the validated Host for HSTS and invalid hosts fail
+# fast before IAP JWT verification while still receiving X-Correlation-ID.
 
 # No CORS by default: the Mesop UI and its web components only call this app
 # same-origin. Credentialed cross-origin access is granted only to origins an
@@ -285,7 +283,7 @@ def convert_to_gif(gcs_uri: str, request: Request):
 
         return {"url": create_display_url(uri)}
     except GifSourceRejectedError as e:
-        return JSONResponse({"error": str(e)}, status_code=413)
+        return JSONResponse({"error": str(e)}, status_code=e.status_code)
     except Exception as e:
         # Log the detail server-side; never echo internal error text to the client.
         print(f"Error generating GIF [{correlation_id_var.get()}]: {e}")
@@ -434,6 +432,20 @@ async def set_request_context(request: Request, call_next):
         samesite="Lax",
     )
     return response
+
+
+# Registered after add_global_csp and set_request_context (LIFO) so downstream
+# middleware sees the validated, proxy-forwarded Host (preserving HSTS behind
+# loopback-rewriting proxies) and rejected requests fail before auth checks,
+# while staying inside set_correlation_id so 400 responses stay tagged.
+app.add_middleware(
+    HostAllowlistMiddleware,
+    allowed_hosts=resolve_allowed_hosts(
+        config.Default.ALLOWED_HOSTS,
+        config.Default.API_BASE_URL,
+        config.Default.APP_ENV,
+    ),
+)
 
 
 @app.middleware("http")

@@ -1,0 +1,17 @@
+metadata:
+  id: "CKV_GMCS_GCP_4"
+  name: "Ensure GKE clusters enable Autopilot and Workload Identity (NIST SP 800-53 IA-2, SC-7)"
+  category: "KUBERNETES"
+definition:
+  and:
+    - cond_type: "attribute"
+      resource_types:
+        - "google_container_cluster"
+      attribute: "enable_autopilot"
+      operator: "equals"
+      value: true
+    - cond_type: "attribute"
+      resource_types:
+        - "google_container_cluster"
+      attribute: "workload_identity_config.workload_pool"
+      operator: "exists"

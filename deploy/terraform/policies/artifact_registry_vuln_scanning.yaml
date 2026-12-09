@@ -1,0 +1,17 @@
+metadata:
+  id: "CKV_GMCS_GCP_5"
+  name: "Ensure Artifact Registry repositories do not disable vulnerability scanning (NIST SP 800-53 RA-5)"
+  category: "SUPPLY_CHAIN"
+definition:
+  and:
+    - cond_type: "attribute"
+      resource_types:
+        - "google_artifact_registry_repository"
+      attribute: "vulnerability_scanning_config.enablement_config"
+      operator: "exists"
+    - cond_type: "attribute"
+      resource_types:
+        - "google_artifact_registry_repository"
+      attribute: "vulnerability_scanning_config.enablement_config"
+      operator: "not_equals"
+      value: "DISABLED"

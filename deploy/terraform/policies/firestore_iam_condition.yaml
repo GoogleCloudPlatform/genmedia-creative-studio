@@ -1,0 +1,27 @@
+metadata:
+  id: "CKV_GMCS_GCP_2"
+  name: "Ensure project-level roles/datastore.user bindings include a CEL IAM condition (NIST SP 800-53 AC-6)"
+  category: "IAM"
+definition:
+  or:
+    - cond_type: "attribute"
+      resource_types:
+        - "google_project_iam_member"
+        - "google_project_iam_binding"
+      attribute: "role"
+      operator: "not_equals"
+      value: "roles/datastore.user"
+    - and:
+        - cond_type: "attribute"
+          resource_types:
+            - "google_project_iam_member"
+            - "google_project_iam_binding"
+          attribute: "role"
+          operator: "equals"
+          value: "roles/datastore.user"
+        - cond_type: "attribute"
+          resource_types:
+            - "google_project_iam_member"
+            - "google_project_iam_binding"
+          attribute: "condition.expression"
+          operator: "exists"

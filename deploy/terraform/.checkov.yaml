@@ -1,0 +1,64 @@
+# Checkov static compliance configuration for deploy/terraform/.
+#
+# All built-in GCP/Kubernetes/Terraform checks AND the custom NIST SP 800-53
+# policies in deploy/terraform/policies/ (CKV_GMCS_GCP_*) are evaluated on every
+# scan and emitted to both JUnit XML and SARIF reports for OSCAL Assessment
+# Results (AR) / POA&M evidence collection (see GH #2218).
+#
+# Hard-enforced (blocking) controls include:
+#   - GCS public access prevention (CKV_GCP_114), UBLA (CKV_GCP_29), non-public (CKV_GCP_28)
+#   - Firestore Point-in-Time Recovery (CKV_GMCS_GCP_1 / CP-9)
+#   - Firestore CEL IAM condition on roles/datastore.user (CKV_GMCS_GCP_2 / AC-6)
+#   - Cloud Run explicit runtime SA (CKV_GMCS_GCP_3 / AC-6, IA-4) & non-public (CKV_GCP_102)
+#   - GKE Autopilot & Workload Identity (CKV_GMCS_GCP_4 / IA-2, SC-7) + cluster/K8s baselines
+#   - Artifact Registry vulnerability scanning (CKV_GMCS_GCP_5 / RA-5) & non-public (CKV_GCP_101)
+#   - No basic project roles (CKV_GCP_117), no admin SA privileges (CKV_GCP_42), no default SA (CKV_GCP_46)
+#
+# `soft-fail-on` keeps known baseline exceptions and future hardening backlog
+# items visible in JUnit XML / SARIF artifacts without blocking unrelated PRs.
+# Any failure outside this list hard-fails CI with a non-zero exit code.
+
+directory:
+  - deploy/terraform
+framework:
+  - terraform
+external-checks-dir:
+  - deploy/terraform/policies
+compact: true
+quiet: true
+
+soft-fail-on:
+  # Registry module sources use Terraform Registry semver constraints (CKV_TF_2 passes), not git commit URLs.
+  - CKV_TF_1
+
+  # Reference-architecture storage/encryption defaults (Google-managed encryption, Cloud Audit Logs, lifecycle expiry).
+  - CKV_GCP_62  # GCS access logging bucket (Cloud Audit Logs used instead of legacy log-delivery buckets)
+  - CKV_GCP_78  # GCS object versioning (intentionally off; asset_lifecycle_age_days expires generated media)
+  - CKV_GCP_84  # Artifact Registry CMEK/CSEK (Google-managed encryption keys used by default)
+
+  # Intentional project-level service-agent / runtime-SA / deployer bindings (candidate for future SA-scoped IAM hardening).
+  - CKV_GCP_41  # creative_studio_sa_token_creator (runtime SA uses IAM signBlob for V4 signed GCS URLs)
+  - CKV_GCP_49  # vertex_sa_access, creative_studio_sa_token_creator, deployer_builds_editor
+
+  # GKE Autopilot-managed defaults (enable_autopilot = true enforces or forbids explicit Terraform blocks)
+  # and provider-level default_labels (Checkov does not propagate provider default_labels to resource_labels).
+  - CKV_GCP_12  # Network Policy (Dataplane V2 built-in on Autopilot)
+  - CKV_GCP_13  # Client certificate auth (disabled by default on Autopilot)
+  - CKV_GCP_21  # Cluster labels (applied via provider default_labels in gke/main.tf)
+  - CKV_GCP_61  # Intranode visibility / VPC Flow Logs (managed by Autopilot / existing subnet)
+  - CKV_GCP_69  # GKE Metadata Server (enforced by Autopilot + Workload Identity)
+
+  # Optional enterprise GKE cluster/workload hardening backlog items (retained in SARIF for OSCAL POA&M tracking).
+  - CKV_GCP_20  # Master authorized networks (operator-configured per VPC)
+  - CKV_GCP_25  # Private cluster endpoint (operator-configured per VPC)
+  - CKV_GCP_64  # Private nodes (operator-configured per VPC)
+  - CKV_GCP_65  # Google Groups RBAC (operator-configured per org)
+  - CKV_GCP_66  # Binary Authorization (optional enterprise policy)
+  - CKV_K8S_14  # GKE container image tag supplied via var.image / out-of-band rollout
+  - CKV_K8S_15  # GKE container imagePullPolicy (defaults based on deploy tag/digest)
+  - CKV_K8S_21  # GKE namespace defaults to var.namespace ("default"); operator-overridable
+  - CKV_K8S_28  # GKE container NET_RAW capability drop (future pod security context hardening)
+  - CKV_K8S_29  # GKE pod/deployment securityContext (future pod security context hardening)
+  - CKV_K8S_30  # GKE container securityContext (future pod security context hardening)
+  - CKV_K8S_35  # GKE secretKeyRef env vars (parity with Cloud Run; dormant when secret_env = {})
+  - CKV_K8S_43  # GKE image digest pinning (supplied out-of-band by deploy pipeline)

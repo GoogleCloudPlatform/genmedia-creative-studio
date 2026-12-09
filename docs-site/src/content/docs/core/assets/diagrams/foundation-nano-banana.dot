@@ -1,6 +1,6 @@
 // Gemini Image Generation (Nano Banana) conversational workspace.
 digraph foundation_nano_banana {
-  label = "Gemini Image (Nano Banana) · conversational generation & editing";
+  label = "Gemini Image (Nano Banana 3) · conversational generation & editing";
   rankdir = LR;
   ranksep = 0.55;
   nodesep = 0.38;
@@ -9,28 +9,28 @@ digraph foundation_nano_banana {
 
   subgraph cluster_inputs {
     label = "Prompt & conditioning";
-    prompt [label="Prompt + aspect ratio\n1K · 2K · 4K size"];
-    refs   [label="Reference images\nupload or Library"];
-    search [label="Google Search\ngrounding toggle", class="muted"];
+    prompt [label="Prompt + 14 ratios\n1K–8K or custom W×H\nPNG/JPEG + thinking"];
+    refs   [label="Up to 14 reference\nimages / video / PDF"];
+    search [label="Web & Image Search\ngrounding toggles", class="muted"];
   }
 
   subgraph cluster_gemini {
     label = "Nano Banana adapter (models/gemini.py)";
     class = "accent";
-    model [label="generate_content\nNano Banana 2 / Lite / Pro", class="primary code"];
-    parts [label="Extract inline_data\n& grounding metadata", class="emphasis"];
+    model [label="generate_content (global)\nNano Banana 3 · 2.1 · 2 · Pro", class="primary code"];
+    parts [label="Extract final inline_data,\nthoughts & thumbnail", class="emphasis"];
   }
 
-  gcs       [label="gs://GENMEDIA_BUCKET\ngemini_images/", class="store code"];
+  gcs       [label="gs://GENMEDIA_BUCKET\ngemini_image_generations/", class="store code"];
   firestore [label="Firestore\nMediaItem", class="store code"];
-  gallery   [label="Interactive gallery\n& iterative edit", class="positive terminal"];
+  gallery   [label="Shared gallery\nC2PA · download · edit", class="positive terminal"];
 
   user -> {prompt refs search};
   {prompt refs} -> model [class="primary"];
   search -> model [label="tools=[google_search]", class="muted"];
   model -> parts  [label="Modality.IMAGE + TEXT", class="primary"];
-  parts -> gcs    [label="store PNG/JPEG", class="async"];
-  parts -> firestore [label="prompt + citations", class="async"];
+  parts -> gcs    [label="store PNG/JPEG + thumb", class="async"];
+  parts -> firestore [label="metadata + citations", class="async"];
   gcs   -> gallery [label="display via /media", class="positive"];
-  gallery -> refs  [label="reuse as ref", class="weak", constraint=false];
+  gallery -> refs  [label="continue edit", class="weak", constraint=false];
 }

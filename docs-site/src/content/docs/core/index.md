@@ -20,7 +20,7 @@ GenMedia Creative Studio showcases Google Cloud's generative media models — Ge
 Current featureset:
 
 - **Video:** [Gemini Omni 1.2 Flash](/genmedia-creative-studio/core/foundation-models/gemini-omni/) (`gemini-omni-1.2-flash`), [Veo 3.1, Veo 3.1 Fast, Veo 3.1 Lite](/genmedia-creative-studio/core/foundation-models/veo/)
-- **Image:** [Gemini Nano Banana 2.1 (default), Gemini 3.1 Flash Image (Nano Banana 2), Gemini 3.1 Flash-Lite Image (Nano Banana 2 Lite), Gemini 3 Pro Image (Nano Banana Pro)](/genmedia-creative-studio/core/foundation-models/nano-banana/), plus legacy Imagen 4 (`/imagen` — new image workflows standardize on Nano Banana)
+- **Image:** [Gemini Nano Banana 3 (default), Gemini Nano Banana 2.1, Gemini 3.1 Flash Image (Nano Banana 2), Gemini 3.1 Flash-Lite Image (Nano Banana 2 Lite), Gemini 3 Pro Image (Nano Banana Pro)](/genmedia-creative-studio/core/foundation-models/nano-banana/), plus legacy Imagen 4 (`/imagen` — new image workflows standardize on Nano Banana)
 - **Music:** [Lyria 3 (Pro & Clip), Lyria 2](/genmedia-creative-studio/core/foundation-models/lyria/)
 - **Speech:** [Gemini Text-to-Speech (TTS)](/genmedia-creative-studio/core/foundation-models/gemini-tts/), [Chirp 3 HD](/genmedia-creative-studio/core/foundation-models/chirp-3hd/)
 - **Text & Ideation:** [Gemini Writers Workshop](/genmedia-creative-studio/core/foundation-models/writers-workshop/)

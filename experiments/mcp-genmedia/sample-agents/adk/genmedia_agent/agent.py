@@ -25,7 +25,11 @@ from google.adk.tools.mcp_tool.mcp_toolset import (
 
 load_dotenv()
 
-project_id = os.getenv("GOOGLE_CLOUD_PROJECT")
+project_id = os.getenv("GOOGLE_CLOUD_PROJECT") or os.getenv("PROJECT_ID")
+server_env = dict(os.environ)
+if project_id:
+    server_env["PROJECT_ID"] = project_id
+    server_env.setdefault("GOOGLE_CLOUD_PROJECT", project_id)
 
 # Model for the agent. gemini-3.8-flash runs in the GLOBAL region, so set
 # GOOGLE_CLOUD_LOCATION="global" in your .env (see README).
@@ -37,7 +41,7 @@ veo = MCPToolset(
     connection_params=StdioConnectionParams(
         server_params=StdioServerParameters(
             command="mcp-veo-go",
-            env=dict(os.environ, PROJECT_ID=project_id),
+            env=server_env,
         ),
         timeout=60,
     ),
@@ -45,11 +49,11 @@ veo = MCPToolset(
 
 chirp3 = MCPToolset(
     connection_params=StdioConnectionParams(
-            server_params=StdioServerParameters(
-                command="mcp-chirp3-go",
-                env=dict(os.environ, PROJECT_ID=project_id),
-            ),
-            timeout=60,
+        server_params=StdioServerParameters(
+            command="mcp-chirp3-go",
+            env=server_env,
+        ),
+        timeout=60,
     ),
 )
 
@@ -57,7 +61,7 @@ nanobanana = MCPToolset(
     connection_params=StdioConnectionParams(
         server_params=StdioServerParameters(
             command="mcp-nanobanana-go",
-            env=dict(os.environ, PROJECT_ID=project_id),
+            env=server_env,
         ),
         timeout=60,
     ),
@@ -68,7 +72,7 @@ avtool = MCPToolset(
     connection_params=StdioConnectionParams(
         server_params=StdioServerParameters(
             command="mcp-avtool-go",
-            env=dict(os.environ, PROJECT_ID=project_id),
+            env=server_env,
         ),
         timeout=240,
     ),

@@ -315,6 +315,34 @@ func TestMapGeminiImageInteractionResponseSVGLayering(t *testing.T) {
 	}
 }
 
+func TestMapGeminiImageInteractionResponseSkipsThoughtPartInContent(t *testing.T) {
+	pngB64 := base64.StdEncoding.EncodeToString([]byte("PNGDATA"))
+	resp := &InteractionResponse{
+		ID:     "v1_thought_part",
+		Status: "completed",
+		Steps: []Step{
+			{
+				Type: "model_output",
+				Content: []Part{
+					{Type: "thought", Text: "secret internal reasoning"},
+					{Type: "text", Text: "Here is your image."},
+					{Type: "image", MimeType: "image/png", Data: pngB64},
+				},
+			},
+		},
+	}
+	res, err := mapGeminiImageInteractionResponse(resp)
+	if err != nil {
+		t.Fatalf("mapGeminiImageInteractionResponse: %v", err)
+	}
+	if res.Text != "Here is your image." {
+		t.Errorf("Text = %q, want %q", res.Text, "Here is your image.")
+	}
+	if len(res.Artifacts) != 1 {
+		t.Fatalf("len(Artifacts) = %d, want 1", len(res.Artifacts))
+	}
+}
+
 func TestBuildMixedOutputFilenames(t *testing.T) {
 	// Same extension -> delegates to BuildOutputFilenames (_1, _2).
 	got, err := BuildMixedOutputFilenames("hero.png", []string{"image/png", "image/png"})

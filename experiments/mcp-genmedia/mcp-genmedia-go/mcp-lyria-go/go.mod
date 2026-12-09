@@ -1,6 +1,6 @@
 module github.com/GoogleCloudPlatform/genmedia-creative-studio/experiments/mcp-genmedia/mcp-genmedia-go/mcp-lyria-go
 
-go 1.26.0
+go 1.26.10
 
 require (
 	cloud.google.com/go/aiplatform v1.127.1

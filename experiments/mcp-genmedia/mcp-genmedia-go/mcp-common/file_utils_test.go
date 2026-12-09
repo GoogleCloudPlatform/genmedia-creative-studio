@@ -1,7 +1,11 @@
 package common
 
 import (
+	"context"
 	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -109,5 +113,98 @@ func TestShortID(t *testing.T) {
 			t.Fatalf("ShortID() produced duplicate %q within 100 calls", id)
 		}
 		seen[id] = struct{}{}
+	}
+}
+
+func TestSafeGCSDownloadFilename(t *testing.T) {
+	tests := []struct {
+		name      string
+		uri       string
+		purpose   string
+		wantExt   string
+		forbidSub []string
+	}{
+		{
+			name:    "preserves lowercase alphanumeric extension",
+			uri:     "gs://bucket/path/clip.MP4",
+			purpose: "concat_input_0",
+			wantExt: ".mp4",
+		},
+		{
+			name:      "strips quotes newlines and traversal from object name",
+			uri:       "gs://bucket/bad'file\nfile '/etc/passwd.wav",
+			purpose:   "concat_input_1",
+			wantExt:   ".wav",
+			forbidSub: []string{"'", "\n", "passwd"},
+		},
+		{
+			name:      "drops unsafe extension containing quotes",
+			uri:       "gs://bucket/clip.wav'injected",
+			purpose:   "input_audio",
+			wantExt:   "",
+			forbidSub: []string{"'", "injected"},
+		},
+		{
+			name:      "sanitizes leading dash in purpose",
+			uri:       "gs://bucket/-flag.mp3",
+			purpose:   "-purpose",
+			wantExt:   ".mp3",
+			forbidSub: []string{"-flag"},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := safeGCSDownloadFilename(tc.uri, tc.purpose)
+			if strings.HasPrefix(got, "-") {
+				t.Fatalf("filename %q must not start with '-'", got)
+			}
+			if !strings.HasSuffix(got, tc.wantExt) {
+				t.Errorf("filename %q does not end with %q", got, tc.wantExt)
+			}
+			for _, bad := range tc.forbidSub {
+				if strings.Contains(got, bad) {
+					t.Errorf("filename %q contains forbidden substring %q", got, bad)
+				}
+			}
+		})
+	}
+}
+
+func TestPrepareInputFileLocalValidation(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	validFile := filepath.Join(dir, "sample.wav")
+	if err := os.WriteFile(validFile, []byte("data"), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+
+	got, cleanup, err := PrepareInputFile(ctx, validFile, "test", "")
+	if err != nil {
+		t.Fatalf("PrepareInputFile(validFile) unexpected error: %v", err)
+	}
+	cleanup()
+	if got != validFile {
+		t.Errorf("got %q, want %q", got, validFile)
+	}
+
+	rejectCases := []struct {
+		name string
+		path string
+	}{
+		{"empty path", "   "},
+		{"leading dash", "-version"},
+		{"newline injection", validFile + "\nfile '/etc/passwd'"},
+		{"nul byte", validFile + "\x00"},
+		{"directory instead of regular file", dir},
+		{"nonexistent file", filepath.Join(dir, "missing.wav")},
+	}
+	for _, tc := range rejectCases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, err := PrepareInputFile(ctx, tc.path, "test", "")
+			if err == nil {
+				t.Errorf("PrepareInputFile(%q) expected error, got nil", tc.path)
+			}
+		})
 	}
 }

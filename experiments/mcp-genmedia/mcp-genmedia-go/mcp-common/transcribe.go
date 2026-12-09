@@ -268,7 +268,7 @@ func mapTranscribeResponse(model string, resp *genai.GenerateContentResponse) *T
 			continue
 		}
 		for _, part := range cand.Content.Parts {
-			if part == nil {
+			if part == nil || part.Thought {
 				continue
 			}
 			seg := TranscribeSegment{Text: part.Text}

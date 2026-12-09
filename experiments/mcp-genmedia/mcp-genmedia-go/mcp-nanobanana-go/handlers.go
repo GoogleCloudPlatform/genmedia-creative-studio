@@ -276,6 +276,9 @@ func processImageResponse(ctx context.Context, resp *genai.GenerateContentRespon
 	imageCount := 0
 	firstImageMime := ""
 	for _, candidate := range resp.Candidates {
+		if candidate == nil || candidate.Content == nil {
+			continue
+		}
 		for _, part := range candidate.Content.Parts {
 			if part == nil || part.Thought {
 				continue
@@ -304,6 +307,9 @@ func processImageResponse(ctx context.Context, resp *genai.GenerateContentRespon
 	// persist each image through the shared seam.
 	imgIdx := 0
 	for _, candidate := range resp.Candidates {
+		if candidate == nil || candidate.Content == nil {
+			continue
+		}
 		for n, part := range candidate.Content.Parts {
 			if part == nil || part.Thought {
 				continue

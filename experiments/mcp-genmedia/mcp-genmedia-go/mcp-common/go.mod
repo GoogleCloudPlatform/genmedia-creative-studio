@@ -1,6 +1,6 @@
 module github.com/GoogleCloudPlatform/genmedia-creative-studio/experiments/mcp-genmedia/mcp-genmedia-go/mcp-common
 
-go 1.26.0
+go 1.26.10
 
 require (
 	cloud.google.com/go/storage v1.71.1

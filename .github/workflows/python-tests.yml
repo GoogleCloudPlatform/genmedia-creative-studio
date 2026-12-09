@@ -4,25 +4,35 @@ on:
   push:
     branches: [ "main" ]
     paths:
+      - "main.py"
       - "common/**"
+      - "components/**"
+      - "config/**"
       - "models/**"
       - "pages/**"
-      - "config/**"
+      - "routers/**"
+      - "scripts/**"
       - "state/**"
       - "test/**"
-      - "scripts/**"
+      - ".dockerignore"
+      - ".gcloudignore"
       - "pyproject.toml"
       - "uv.lock"
       - ".github/workflows/python-tests.yml"
   pull_request:
     paths:
+      - "main.py"
       - "common/**"
+      - "components/**"
+      - "config/**"
       - "models/**"
       - "pages/**"
-      - "config/**"
+      - "routers/**"
+      - "scripts/**"
       - "state/**"
       - "test/**"
-      - "scripts/**"
+      - ".dockerignore"
+      - ".gcloudignore"
       - "pyproject.toml"
       - "uv.lock"
       - ".github/workflows/python-tests.yml"
@@ -36,6 +46,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -45,11 +57,42 @@ jobs:
       - name: Set up Python 3.14
         run: uv python install 3.14
 
-      - name: Run Pytest
+      - name: Run Core & Security Unit Tests
         env:
           PROJECT_ID: test-project
           LOCATION: us-central1
           VEO_PROJECT_ID: test-project
           VEO_LOCATION: us-central1
         run: |
-          uv run pytest test/test_app_imports.py test/test_telemetry.py test/test_gemini_image_models.py -v
+          mkdir -p test-results
+          uv run pytest \
+            test/test_app_imports.py \
+            test/test_telemetry.py \
+            test/test_gemini_image_models.py \
+            test/test_verified_identity.py \
+            test/test_identity.py \
+            test/test_veo_thumbnail_authz.py \
+            test/test_veo_router_authz.py \
+            test/test_authz_ownership.py \
+            test/test_read_authz.py \
+            test/test_library_tenancy.py \
+            test/test_convert_to_gif_authz.py \
+            test/test_media_chooser_authz.py \
+            test/test_http_security.py \
+            test/test_host_header_csrf.py \
+            test/test_cors_policy.py \
+            test/test_media_proxy_bucket_allowlist.py \
+            test/test_signed_display_urls.py \
+            test/test_signed_url_endpoint.py \
+            test/test_build_context_ignores.py \
+            -v \
+            --junitxml=test-results/core-security-junit.xml
+
+      - name: Upload JUnit XML report
+        if: success() || failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: python-security-junit-report
+          path: test-results/core-security-junit.xml
+          retention-days: 30
+          if-no-files-found: warn

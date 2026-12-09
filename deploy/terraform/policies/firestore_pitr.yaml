@@ -1,0 +1,11 @@
+metadata:
+  id: "CKV_GMCS_GCP_1"
+  name: "Ensure Firestore databases enable Point-in-Time Recovery (NIST SP 800-53 CP-9)"
+  category: "BACKUP_AND_RECOVERY"
+definition:
+  cond_type: "attribute"
+  resource_types:
+    - "google_firestore_database"
+  attribute: "point_in_time_recovery_enablement"
+  operator: "equals"
+  value: "POINT_IN_TIME_RECOVERY_ENABLED"

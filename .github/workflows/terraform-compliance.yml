@@ -1,0 +1,87 @@
+name: Terraform Compliance CI
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - "deploy/terraform/**"
+      - "deploy/scripts/apis.txt"
+      - ".github/workflows/terraform-compliance.yml"
+  pull_request:
+    paths:
+      - "deploy/terraform/**"
+      - "deploy/scripts/apis.txt"
+      - ".github/workflows/terraform-compliance.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  checkov:
+    name: Terraform Static Compliance
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "latest"
+
+      - name: Set up Python 3.14
+        run: uv python install 3.14
+
+      - name: Verify required APIs parity (apis.txt vs Terraform)
+        run: |
+          uv run --no-project --python 3.14 python -c '
+          import re, sys
+          from pathlib import Path
+
+          apis_txt = sorted({
+              line.strip()
+              for line in Path("deploy/scripts/apis.txt").read_text(encoding="utf-8").splitlines()
+              if line.strip() and not line.strip().startswith("#")
+          })
+
+          tf_text = Path("deploy/terraform/modules/project-services/variables.tf").read_text(encoding="utf-8")
+          match = re.search(
+              r"variable\s+\"activate_apis\"\s*\{.*?default\s*=\s*\[(.*?)\]",
+              tf_text,
+              re.DOTALL,
+          )
+          if not match:
+              sys.exit("Could not locate activate_apis default in deploy/terraform/modules/project-services/variables.tf")
+          tf_apis = sorted(set(re.findall(r"\"([^\"]+\.googleapis\.com)\"", match.group(1))))
+
+          if apis_txt != tf_apis:
+              only_txt = sorted(set(apis_txt) - set(tf_apis))
+              only_tf = sorted(set(tf_apis) - set(apis_txt))
+              sys.exit(
+                  f"Required APIs drift detected:\n"
+                  f"  only in deploy/scripts/apis.txt: {only_txt}\n"
+                  f"  only in project-services/variables.tf: {only_tf}"
+              )
+          print(f"API single-source parity OK ({len(apis_txt)} APIs).")
+          '
+
+      - name: Run Checkov Terraform Compliance Scan
+        run: |
+          mkdir -p compliance-results
+          uvx --python 3.14 --from "checkov==3.4.14" checkov \
+            --config-file deploy/terraform/.checkov.yaml \
+            --output cli --output junitxml --output sarif \
+            --output-file-path console,compliance-results/terraform-compliance-junit.xml,compliance-results/terraform-compliance.sarif
+
+      - name: Upload Terraform compliance reports (JUnit XML & SARIF)
+        if: success() || failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: terraform-compliance-reports
+          path: |
+            compliance-results/terraform-compliance-junit.xml
+            compliance-results/terraform-compliance.sarif
+          retention-days: 30
+          if-no-files-found: warn

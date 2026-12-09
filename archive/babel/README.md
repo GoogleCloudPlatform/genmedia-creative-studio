@@ -1,6 +1,9 @@
-# Babel
+# Babel (Archived)
 
-Given a sentence or paragraph, Babel generates audio in all Chirp 3: HD voices and locales, including translation to the proper locale.
+> **Archived on 2026-12-09 (tracked in [#2244](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/issues/2244)).**
+> This standalone Chirp 3 experiment has been superseded by the Core GenMedia Creative Studio Chirp 3 HD workflow and moved from `experiments/babel/` to `archive/babel/`. It is no longer maintained and **does not run as-is**: derived lockfiles (`go.sum`, `app/uv.lock`) were removed and primary manifests (`go.mod.archived`, `app/pyproject.toml.archived`, `app/requirements.txt.archived`, `app/Dockerfile.archived`) were suffixed `.archived` to keep automated dependency scanners silent while preserving reference history.
+
+Given a sentence or paragraph, Babel generated audio in all Chirp 3: HD voices and locales, including translation to the proper locale.
 
 Babel has a command-line, a service endpoint, and a Mesop UX webapp that uses the service.
 

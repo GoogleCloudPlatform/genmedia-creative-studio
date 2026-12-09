@@ -4,18 +4,12 @@ on:
   push:
     branches: [ "main" ]
     paths:
-      - "experiments/babel/*.go"
-      - "experiments/babel/go.mod"
-      - "experiments/babel/go.sum"
       - "experiments/genmedia-collection-manager/**"
       - "experiments/run-veo-run/server/**"
       - "experiments/mcp-genmedia/sample-agents/genkit-go/**"
       - ".github/workflows/standalone-go-modules.yml"
   pull_request:
     paths:
-      - "experiments/babel/*.go"
-      - "experiments/babel/go.mod"
-      - "experiments/babel/go.sum"
       - "experiments/genmedia-collection-manager/**"
       - "experiments/run-veo-run/server/**"
       - "experiments/mcp-genmedia/sample-agents/genkit-go/**"
@@ -32,9 +26,6 @@ jobs:
       fail-fast: false
       matrix:
         module:
-          - name: babel
-            dir: experiments/babel
-            go-version: "1.27"
           - name: genmedia-collection-manager
             dir: experiments/genmedia-collection-manager
             go-version: "1.27"

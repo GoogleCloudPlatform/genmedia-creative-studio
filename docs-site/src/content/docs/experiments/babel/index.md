@@ -1,8 +1,12 @@
 ---
-title: "Babel"
+title: "Babel (Archived)"
 ---
 
-Given a sentence or paragraph, Babel generates audio in all Chirp 3: HD voices and locales, including translation to the proper locale.
+:::caution[Archived Experiment]
+**Archived on 2026-12-09** (tracked in [#2244](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/issues/2244)). Babel has been moved to [`archive/babel/`](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/tree/main/archive/babel) and is superseded by the Core Studio [Chirp 3 HD](/genmedia-creative-studio/core/foundation-models/chirp-3hd/) workflow. Its code is preserved for historical reference only and does not build or run as-is.
+:::
+
+Given a sentence or paragraph, Babel generated audio in all Chirp 3: HD voices and locales, including translation to the proper locale.
 
 Babel has a command-line, a service endpoint, and a Mesop UX webapp that uses the service.
 

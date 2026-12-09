@@ -240,6 +240,12 @@ def get_config_table(app_state: AppState):
         ],
     }
 
+    if hasattr(Default, "GEMINI_IMAGE_GEN_MODEL"):
+        config_data["Config"].append("Gemini Image Gen Model")
+        config_data["Value"].append(Default.GEMINI_IMAGE_GEN_MODEL)
+        config_data["Config"].append("Gemini Image Gen Location")
+        config_data["Value"].append(Default.GEMINI_IMAGE_GEN_LOCATION)
+
     if hasattr(Default, "LYRIA_PROJECT_ID"):
         lyria_project_id_val = getattr(Default, "LYRIA_PROJECT_ID")
         if lyria_project_id_val is not None and lyria_project_id_val != "":

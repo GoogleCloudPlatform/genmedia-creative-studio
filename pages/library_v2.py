@@ -281,14 +281,17 @@ def library_content():
                         url=https_url,
                     )
 
-                    # Use thumbnail as a static preview for video tiles when available
+                    # Use thumbnail for grid tiles when available (both video
+                    # posters and high-res 4K/8K image thumbnails).
                     thumbnail_url = ""
                     if getattr(item, "thumbnail_uri", None):
                         thumbnail_url = create_display_url(item.thumbnail_uri)
 
                     display_url = https_url
                     display_type = render_type
-                    if render_type == "video" and thumbnail_url:
+                    if render_type == "image" and thumbnail_url:
+                        display_url = thumbnail_url
+                    elif render_type == "video" and thumbnail_url:
                         # Judge the extension on the path only: signed URLs
                         # carry a query string.
                         if not any(

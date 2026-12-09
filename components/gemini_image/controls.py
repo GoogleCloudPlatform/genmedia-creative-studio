@@ -1,10 +1,37 @@
+# Copyright 2025 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+"""Shared UI controls component for Gemini Image Generation pages."""
+
 import mesop as me
-from config.gemini_image_models import GeminiImageModelConfig
+
+from config.gemini_image_models import (
+    GeminiImageModelConfig,
+    MAX_CUSTOM_DIMENSION,
+    MIN_CUSTOM_DIMENSION,
+)
+
+_OUTPUT_MIME_LABELS = {
+    "image/png": "PNG",
+    "image/jpeg": "JPEG",
+}
+
 
 @me.component
 def gemini_image_controls(
     state,
-    model_config: GeminiImageModelConfig,
+    model_config: GeminiImageModelConfig | None,
     on_aspect_ratio_change,
     on_image_size_change,
     on_num_images_change,
@@ -12,39 +39,138 @@ def gemini_image_controls(
     on_image_search_change,
     on_include_thoughts_change,
     on_thinking_level_change,
+    on_use_custom_dimensions_change=None,
+    on_custom_width_blur=None,
+    on_custom_height_blur=None,
+    on_output_mime_type_change=None,
 ):
-    """Shared UI controls for Gemini Image Generation features."""
-    with me.box(style=me.Style(display="flex", flex_direction="row", gap=16)):
-        if model_config and model_config.supported_aspect_ratios:
+    """Shared UI controls for Gemini Image Generation pages (/nano-banana & /banana-studio)."""
+    supports_custom = bool(
+        model_config
+        and getattr(model_config, "supports_custom_dimensions", False)
+        and on_use_custom_dimensions_change is not None
+    )
+    use_custom = supports_custom and bool(
+        getattr(state, "use_custom_dimensions", False),
+    )
+
+    if supports_custom:
+        with me.box(
+            style=me.Style(
+                display="flex",
+                flex_direction="row",
+                align_items="center",
+                justify_content="space-between",
+                margin=me.Margin(bottom=8),
+            ),
+        ):
+            me.checkbox(
+                label="Custom Dimensions (W×H)",
+                checked=use_custom,
+                on_change=on_use_custom_dimensions_change,
+            )
+
+    if use_custom:
+        with me.box(style=me.Style(display="flex", flex_direction="row", gap=12)):
+            me.input(
+                label=f"Width ({MIN_CUSTOM_DIMENSION}–{MAX_CUSTOM_DIMENSION})",
+                value=str(getattr(state, "custom_width", "1536")),
+                on_blur=on_custom_width_blur,
+                type="number",
+                style=me.Style(flex_grow=1),
+            )
+            me.input(
+                label=f"Height ({MIN_CUSTOM_DIMENSION}–{MAX_CUSTOM_DIMENSION})",
+                value=str(getattr(state, "custom_height", "768")),
+                on_blur=on_custom_height_blur,
+                type="number",
+                style=me.Style(flex_grow=1),
+            )
+        me.text(
+            "Custom dimensions override preset Aspect Ratio.",
+            style=me.Style(
+                font_size=12,
+                color=me.theme_var("on-surface-variant"),
+                margin=me.Margin(bottom=12),
+            ),
+        )
+    else:
+        with me.box(style=me.Style(display="flex", flex_direction="row", gap=16)):
+            if model_config and model_config.supported_aspect_ratios:
+                me.select(
+                    label="Aspect Ratio",
+                    options=[
+                        me.SelectOption(label=ar, value=ar)
+                        for ar in model_config.supported_aspect_ratios
+                    ],
+                    on_selection_change=on_aspect_ratio_change,
+                    value=str(state.aspect_ratio),
+                    style=me.Style(flex_grow=1),
+                )
+
+            if model_config and model_config.supported_image_sizes:
+                me.select(
+                    label="Image Size",
+                    options=[
+                        me.SelectOption(label=size, value=size)
+                        for size in model_config.supported_image_sizes
+                    ],
+                    on_selection_change=on_image_size_change,
+                    value=str(state.image_size),
+                    style=me.Style(flex_grow=1, width="65%"),
+                )
+
+        if str(state.image_size) == "8K":
+            me.text(
+                "8K outputs are saved to GCS; Library uses a lightweight preview thumbnail.",
+                style=me.Style(
+                    font_size=12,
+                    color=me.theme_var("on-surface-variant"),
+                    margin=me.Margin(top=4, bottom=8),
+                ),
+            )
+
+    supported_mimes = (
+        getattr(model_config, "supported_output_mime_types", [])
+        if model_config
+        else []
+    )
+    if on_output_mime_type_change is not None and len(supported_mimes) > 1:
+        with me.box(
+            style=me.Style(
+                display="flex",
+                flex_direction="row",
+                gap=16,
+                margin=me.Margin(top=12),
+            ),
+        ):
             me.select(
-                label="Aspect Ratio",
+                label="Output Format",
                 options=[
-                    me.SelectOption(label=ar, value=ar)
-                    for ar in model_config.supported_aspect_ratios
+                    me.SelectOption(
+                        label=_OUTPUT_MIME_LABELS.get(mime, mime),
+                        value=mime,
+                    )
+                    for mime in supported_mimes
                 ],
-                on_selection_change=on_aspect_ratio_change,
-                value=str(state.aspect_ratio),
+                on_selection_change=on_output_mime_type_change,
+                value=str(getattr(state, "output_mime_type", "image/png")),
                 style=me.Style(flex_grow=1),
             )
 
-        if model_config and model_config.supported_image_sizes:
-            me.select(
-                label="Image Size",
-                options=[
-                    me.SelectOption(label=size, value=size)
-                    for size in model_config.supported_image_sizes
-                ],
-                on_selection_change=on_image_size_change,
-                value=str(state.image_size),
-                style=me.Style(flex_grow=1, width="65%"),
-            )
-
-    me.box(style=me.Style(height=16))
+    me.box(style=me.Style(height=12))
 
     max_output_images = model_config.max_output_images if model_config else 1
-
-    with me.box(style=me.Style(display="flex", flex_direction="row", gap=16, align_items="center", margin=me.Margin(bottom=16))):
-        if max_output_images > 1:
+    if max_output_images > 1:
+        with me.box(
+            style=me.Style(
+                display="flex",
+                flex_direction="row",
+                gap=16,
+                align_items="center",
+                margin=me.Margin(bottom=12),
+            ),
+        ):
             me.select(
                 label="Number of Images",
                 options=[me.SelectOption(label="Auto", value="0")]
@@ -58,32 +184,54 @@ def gemini_image_controls(
             )
 
     if model_config and model_config.supports_search:
-        with me.box(style=me.Style(display="flex", flex_direction="row", gap=16, align_items="center", margin=me.Margin(bottom=16))):
+        with me.box(
+            style=me.Style(
+                display="flex",
+                flex_direction="row",
+                flex_wrap="wrap",
+                gap=12,
+                align_items="center",
+                margin=me.Margin(bottom=12),
+            ),
+        ):
             me.checkbox(
-                label="Use Web Search",
+                label="Web Search",
                 checked=state.use_search,
                 on_change=on_search_change,
             )
             me.checkbox(
-                label="Use Image Search",
+                label="Image Search",
                 checked=state.use_image_search,
                 on_change=on_image_search_change,
             )
-            
+
     if model_config and getattr(model_config, "supports_thinking", False):
-        with me.box(style=me.Style(display="flex", flex_direction="row", gap=16, align_items="center", margin=me.Margin(bottom=16))):
+        thinking_levels = getattr(
+            model_config,
+            "supported_thinking_levels",
+            ["MINIMAL", "HIGH"],
+        )
+        with me.box(
+            style=me.Style(
+                display="flex",
+                flex_direction="row",
+                gap=12,
+                align_items="center",
+                margin=me.Margin(bottom=16),
+            ),
+        ):
             me.checkbox(
-                label="Include Thoughts",
+                label="Show Thoughts",
                 checked=state.include_thoughts,
                 on_change=on_include_thoughts_change,
             )
             me.select(
                 label="Thinking Level",
                 options=[
-                    me.SelectOption(label="HIGH", value="HIGH"),
-                    me.SelectOption(label="MINIMAL", value="MINIMAL")
+                    me.SelectOption(label=level.title(), value=level)
+                    for level in thinking_levels
                 ],
                 on_selection_change=on_thinking_level_change,
-                value=state.thinking_level,
+                value=str(state.thinking_level),
                 style=me.Style(flex_grow=1),
             )

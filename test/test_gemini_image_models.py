@@ -463,3 +463,52 @@ def test_generate_image_nb3_rejects_9_21_and_low_thinking(
     assert gen_cfg.image_config.aspect_ratio == "1:1"
     assert gen_cfg.image_config.image_size == "8K"
     assert gen_cfg.thinking_config is None
+
+
+def test_pages_default_to_nano_banana_3_and_clamp_on_model_switch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify both /nano-banana and /banana-studio default to NB3 and clamp invalid options on switch."""
+    import pages.banana_studio as studio_mod
+    import pages.gemini_image_generation as page_mod
+    from components.gemini_image.events import get_on_model_select
+    from components.gemini_image.gallery import _extract_grounding_links
+
+    assert page_mod.PageState().selected_model == "gemini-nano-banana-3"
+    assert studio_mod.PageState().selected_model == "gemini-nano-banana-3"
+
+    # Simulate switching from NB2.1 (9:21, 4K) -> NB3 (9:21 unsupported -> 1:1, 4K kept)
+    state = page_mod.PageState(
+        selected_model="gemini-nano-banana-2.1",
+        aspect_ratio="9:21",
+        image_size="4K",
+        use_custom_dimensions=True,
+        thinking_level="MEDIUM",
+    )
+    monkeypatch.setattr("components.gemini_image.events.me.state", lambda _cls: state)
+    handler = get_on_model_select(page_mod.PageState)
+
+    handler(SimpleNamespace(key="", value="gemini-nano-banana-3"))
+    assert state.selected_model == "gemini-nano-banana-3"
+    assert state.aspect_ratio == "1:1"
+    assert state.image_size == "4K"
+    assert state.use_custom_dimensions is True
+    assert state.thinking_level == "MEDIUM"
+
+    # Switching from NB3 (8K, custom dims, MEDIUM) -> NB2.1 clamps 8K -> 1K, custom -> False, MEDIUM -> HIGH
+    state.image_size = "8K"
+    handler(SimpleNamespace(key="", value="gemini-nano-banana-2.1"))
+    assert state.selected_model == "gemini-nano-banana-2.1"
+    assert state.image_size == "1K"
+    assert state.use_custom_dimensions is False
+    assert state.thinking_level == "HIGH"
+
+    # Verify grounding link extraction handles real google-genai grounding_chunks shape
+    links = _extract_grounding_links(
+        {
+            "grounding_chunks": [
+                {"web": {"title": "Weather", "uri": "https://example.com/weather"}},
+            ],
+        },
+    )
+    assert links == [("Weather", "https://example.com/weather")]

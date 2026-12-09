@@ -30,28 +30,40 @@ from common.utils import create_display_url, https_url_to_gcs_uri
 from components.banana_button.banana_button import banana_button
 from components.banana_studio.description_accordion import description_accordion
 from components.dialog import dialog
+from components.gemini_image.controls import gemini_image_controls
 from components.gemini_image.events import (
     get_on_aspect_ratio_change,
+    get_on_custom_height_blur,
+    get_on_custom_width_blur,
     get_on_image_search_change,
     get_on_image_size_change,
     get_on_include_thoughts_change,
     get_on_model_select,
     get_on_num_images_change,
+    get_on_output_mime_type_change,
     get_on_prompt_blur,
     get_on_search_change,
     get_on_thinking_level_change,
     get_on_thumbnail_click,
+    get_on_use_custom_dimensions_change,
 )
+from components.gemini_image.gallery import gemini_image_gallery
 from components.gemini_image.upload_ui import gemini_image_upload_ui
 from components.header import header
 from components.library.events import LibrarySelectionChangeEvent
 from components.omni_button.omni_button import omni_button
 from components.page_scaffold import page_frame, page_scaffold
-from components.pill import pill
 from components.snackbar import snackbar
 from components.svg_icon.svg_icon import svg_icon
 from components.veo_button.veo_button import veo_button
-from config.gemini_image_models import get_gemini_image_model_config
+from config.default import Default
+from config.gemini_image_models import (
+    GEMINI_IMAGE_MODELS,
+    MAX_CUSTOM_DIMENSION,
+    MIN_CUSTOM_DIMENSION,
+    get_gemini_image_model_config,
+    parse_custom_dimensions,
+)
 from models.gemini import (
     describe_image,
     evaluate_image_with_questions,
@@ -104,12 +116,14 @@ class Evaluation:
 class PageState:
     """Gemini Image Generation Page State"""
 
-    selected_model: str = "gemini-nano-banana-2.1"
+    selected_model: str = Default().GEMINI_IMAGE_GEN_MODEL
     uploaded_image_gcs_uris: list[str] = field(default_factory=list)  # pylint: disable=invalid-field-call
     uploaded_image_display_urls: list[str] = field(default_factory=list)  # pylint: disable=invalid-field-call
     image_descriptions: list[str] = field(default_factory=list)  # pylint: disable=invalid-field-call
     prompt: str = ""
     generated_image_urls: list[str] = field(default_factory=list)  # pylint: disable=invalid-field-call
+    generated_gcs_uris: list[str] = field(default_factory=list)  # pylint: disable=invalid-field-call
+    generated_image_captions: list[str] = field(default_factory=list)  # pylint: disable=invalid-field-call
     generated_resolution: str = ""
     is_generating: bool = False
     generation_complete: bool = False
@@ -120,6 +134,10 @@ class PageState:
     previous_media_item_id: str | None = None  # For linking generation sequences
     aspect_ratio: str = "1:1"
     image_size: str = "1K"
+    use_custom_dimensions: bool = False
+    custom_width: str = "1536"
+    custom_height: str = "768"
+    output_mime_type: str = "image/png"
     num_images_to_generate: int = 1
     suggested_transformations_json: str = "[]"
     is_suggesting_transformations: bool = False
@@ -145,6 +163,10 @@ class PageState:
 
 on_aspect_ratio_change = get_on_aspect_ratio_change(PageState)
 on_image_size_change = get_on_image_size_change(PageState)
+on_use_custom_dimensions_change = get_on_use_custom_dimensions_change(PageState)
+on_custom_width_blur = get_on_custom_width_blur(PageState)
+on_custom_height_blur = get_on_custom_height_blur(PageState)
+on_output_mime_type_change = get_on_output_mime_type_change(PageState)
 on_num_images_change = get_on_num_images_change(PageState)
 on_search_change = get_on_search_change(PageState)
 on_image_search_change = get_on_image_search_change(PageState)
@@ -452,13 +474,12 @@ def gemini_image_gen_page_content():
                         margin=me.Margin(bottom=16),
                     ),
                 )
-                from config.gemini_image_models import GEMINI_IMAGE_MODELS
-
                 with me.box(
                     style=me.Style(
                         display="flex",
                         flex_direction="row",
-                        gap=16,
+                        flex_wrap="wrap",
+                        gap=12,
                         margin=me.Margin(bottom=16),
                         justify_content="center",
                     ),
@@ -502,40 +523,21 @@ def gemini_image_gen_page_content():
 
                 me.box(style=me.Style(height=8))
 
-                with me.box(
-                    style=me.Style(display="flex", flex_direction="row", gap=16),
-                ):
-                    me.select(
-                        label="Aspect Ratio",
-                        options=[
-                            me.SelectOption(label="1:1", value="1:1"),
-                            me.SelectOption(label="3:2", value="3:2"),
-                            me.SelectOption(label="2:3", value="2:3"),
-                            me.SelectOption(label="3:4", value="3:4"),
-                            me.SelectOption(label="4:3", value="4:3"),
-                            me.SelectOption(label="4:5", value="4:5"),
-                            me.SelectOption(label="9:16", value="9:16"),
-                            me.SelectOption(label="16:9", value="16:9"),
-                            me.SelectOption(label="21:9", value="21:9"),
-                        ],
-                        on_selection_change=on_aspect_ratio_change,
-                        value=str(state.aspect_ratio),
-                        style=me.Style(flex_grow=1),
-                    )
-
-                    if model_config and model_config.supported_image_sizes:
-                        me.select(
-                            label="Image Size",
-                            options=[
-                                me.SelectOption(label=size, value=size)
-                                for size in model_config.supported_image_sizes
-                            ],
-                            on_selection_change=on_image_size_change,
-                            value=str(state.image_size),
-                            style=me.Style(flex_grow=1, width="65%"),
-                        )
-
-                me.box(style=me.Style(height=16))
+                gemini_image_controls(
+                    state=state,
+                    model_config=model_config,
+                    on_aspect_ratio_change=on_aspect_ratio_change,
+                    on_image_size_change=on_image_size_change,
+                    on_num_images_change=on_num_images_change,
+                    on_search_change=on_search_change,
+                    on_image_search_change=on_image_search_change,
+                    on_include_thoughts_change=on_include_thoughts_change,
+                    on_thinking_level_change=on_thinking_level_change,
+                    on_use_custom_dimensions_change=on_use_custom_dimensions_change,
+                    on_custom_width_blur=on_custom_width_blur,
+                    on_custom_height_blur=on_custom_height_blur,
+                    on_output_mime_type_change=on_output_mime_type_change,
+                )
 
                 # Generate images button
                 with me.box(
@@ -574,7 +576,6 @@ def gemini_image_gen_page_content():
                 _suggest_transformations_ui()  # New component for suggestions
 
             # Right column (generated images)
-
             with me.box(
                 style=me.Style(
                     flex_grow=1,
@@ -587,270 +588,71 @@ def gemini_image_gen_page_content():
                     min_height=400,
                 ),
             ):
-                if state.generation_complete and not state.generated_image_urls:
-                    me.text("No images returned.")
-
-                elif state.generated_image_urls:
-                    # This box is to override the parent's centering styles
-
+                def _render_studio_evaluations(active_image_url: str):
                     with me.box(
-                        style=me.Style(
-                            width="100%",
-                            height="100%",
-                            display="flex",
-                            flex_direction="column",
-                        ),
+                        style=me.Style(width="100%", margin=me.Margin(top=16)),
                     ):
-                        if len(state.generated_image_urls) == 1:
-                            # Display single, maximized image
-
-                            image_url = state.generated_image_urls[0]
-
-                            me.image(
-                                src=image_url,
-                                style=me.Style(
-                                    width="100%",
-                                    max_height="85vh",
-                                    object_fit="contain",
-                                    border_radius=8,
-                                ),
-                            )
-
-                            if state.generated_resolution:
-                                with me.box(style=me.Style(margin=me.Margin(top=8))):
-                                    pill(
-                                        label=f"Resolution: {state.generated_resolution}",
-                                        pill_type="resolution",
-                                    )
-
-                            # Evaluation display
-
-                            with me.box(
-                                style=me.Style(width="100%", margin=me.Margin(top=16)),
-                            ):
-                                if state.is_evaluating:
-                                    with me.box(
-                                        style=me.Style(
-                                            display="flex",
-                                            align_items="center",
-                                            gap=8,
-                                        ),
-                                    ):
-                                        me.progress_spinner(diameter=20)
-
-                                        me.text("Evaluating generation...")
-
-                                elif image_url in json.loads(state.evaluations_json):
-                                    evaluation = json.loads(state.evaluations_json)[
-                                        image_url
-                                    ]
-
-                                    score = (
-                                        evaluation["score"]
-                                        if isinstance(evaluation, dict)
-                                        else evaluation.score
-                                    )
-
-                                    details = (
-                                        evaluation["details"]
-                                        if isinstance(evaluation, dict)
-                                        else evaluation.details
-                                    )
-
-                                    with me.expansion_panel(
-                                        title=f"Critique Score: {score}",
-                                        icon="rule",
-                                    ):
-                                        for item in details:
-                                            with me.box(
-                                                style=me.Style(
-                                                    display="flex",
-                                                    flex_direction="row",
-                                                    align_items="center",
-                                                    gap=8,
-                                                    margin=me.Margin(bottom=8),
-                                                ),
-                                            ):
-                                                if item["answer"]:
-                                                    me.icon(
-                                                        "check_circle",
-                                                        style=me.Style(
-                                                            color=me.theme_var(
-                                                                "success",
-                                                            ),
-                                                        ),
-                                                    )
-
-                                                else:
-                                                    me.icon(
-                                                        "cancel",
-                                                        style=me.Style(
-                                                            color=me.theme_var("error"),
-                                                        ),
-                                                    )
-
-                                                me.text(item["question"])
-
-                        else:
-                            # Display multiple images in a gallery view
-
+                        if state.is_evaluating:
                             with me.box(
                                 style=me.Style(
                                     display="flex",
-                                    flex_direction="column",
-                                    gap=16,
+                                    align_items="center",
+                                    gap=8,
                                 ),
                             ):
-                                # Main image
-
-                                me.image(
-                                    src=state.selected_image_url,
-                                    style=me.Style(
-                                        width="100%",
-                                        max_height="75vh",
-                                        object_fit="contain",
-                                        border_radius=8,
-                                    ),
+                                me.progress_spinner(diameter=20)
+                                me.text("Evaluating generation...")
+                        else:
+                            evals = json.loads(state.evaluations_json)
+                            if active_image_url in evals:
+                                evaluation = evals[active_image_url]
+                                score = (
+                                    evaluation["score"]
+                                    if isinstance(evaluation, dict)
+                                    else evaluation.score
                                 )
-
-                                if state.generated_resolution:
-                                    with me.box(
-                                        style=me.Style(margin=me.Margin(top=8)),
-                                    ):
-                                        pill(
-                                            label=f"Resolution: {state.generated_resolution}",
-                                            pill_type="resolution",
-                                        )
-
-                                # Evaluation display
-                                with me.box(
-                                    style=me.Style(
-                                        width="100%",
-                                        margin=me.Margin(top=16),
-                                    ),
+                                details = (
+                                    evaluation["details"]
+                                    if isinstance(evaluation, dict)
+                                    else evaluation.details
+                                )
+                                with me.expansion_panel(
+                                    title=f"Critique Score: {score}",
+                                    icon="rule",
                                 ):
-                                    if state.is_evaluating:
+                                    for item in details:
                                         with me.box(
                                             style=me.Style(
                                                 display="flex",
+                                                flex_direction="row",
                                                 align_items="center",
                                                 gap=8,
+                                                margin=me.Margin(bottom=8),
                                             ),
                                         ):
-                                            me.progress_spinner(diameter=20)
-
-                                            me.text("Evaluating generation...")
-
-                                    elif state.selected_image_url in json.loads(
-                                        state.evaluations_json,
-                                    ):
-                                        evaluation = json.loads(state.evaluations_json)[
-                                            state.selected_image_url
-                                        ]
-
-                                        score = (
-                                            evaluation["score"]
-                                            if isinstance(evaluation, dict)
-                                            else evaluation.score
-                                        )
-
-                                        details = (
-                                            evaluation["details"]
-                                            if isinstance(evaluation, dict)
-                                            else evaluation.details
-                                        )
-
-                                        with me.expansion_panel(
-                                            title=f"Critique Score: {score}",
-                                            icon="rule",
-                                        ):
-                                            for item in details:
-                                                with me.box(
+                                            if item["answer"]:
+                                                me.icon(
+                                                    "check_circle",
                                                     style=me.Style(
-                                                        display="flex",
-                                                        flex_direction="row",
-                                                        align_items="center",
-                                                        gap=8,
-                                                        margin=me.Margin(bottom=8),
+                                                        color=me.theme_var("success"),
                                                     ),
-                                                ):
-                                                    if item["answer"]:
-                                                        me.icon(
-                                                            "check_circle",
-                                                            style=me.Style(
-                                                                color=me.theme_var(
-                                                                    "success",
-                                                                ),
-                                                            ),
-                                                        )
-
-                                                    else:
-                                                        me.icon(
-                                                            "cancel",
-                                                            style=me.Style(
-                                                                color=me.theme_var(
-                                                                    "error",
-                                                                ),
-                                                            ),
-                                                        )
-
-                                                    me.text(item["question"])
-
-                                # Thumbnail strip
-
-                                with me.box(
-                                    style=me.Style(
-                                        display="flex",
-                                        flex_direction="row",
-                                        gap=16,
-                                        justify_content="center",
-                                    ),
-                                ):
-                                    for url in state.generated_image_urls:
-                                        is_selected = url == state.selected_image_url
-
-                                        with me.box(
-                                            key=url,
-                                            on_click=on_thumbnail_click,
-                                            style=me.Style(
-                                                padding=me.Padding.all(4),
-                                                border=me.Border.all(
-                                                    me.BorderSide(
-                                                        width=4,
-                                                        style="solid",
-                                                        color=(
-                                                            me.theme_var("secondary")
-                                                            if is_selected
-                                                            else "transparent"
-                                                        ),
+                                                )
+                                            else:
+                                                me.icon(
+                                                    "cancel",
+                                                    style=me.Style(
+                                                        color=me.theme_var("error"),
                                                     ),
-                                                ),
-                                                border_radius=12,
-                                                cursor="pointer",
-                                            ),
-                                        ):
-                                            me.image(
-                                                src=url,
-                                                style=me.Style(
-                                                    width=100,
-                                                    height=100,
-                                                    object_fit="cover",
-                                                    border_radius=6,
-                                                ),
-                                            )
+                                                )
+                                            me.text(item["question"])
 
-                else:
-                    # Placeholder
-
-                    with me.box(
-                        style=me.Style(
-                            opacity=0.2,
-                            width=128,
-                            height=128,
-                            color=me.theme_var("on-surface-variant"),
-                        ),
-                    ):
-                        svg_icon(icon_name="banana")
+                gemini_image_gallery(
+                    state=state,
+                    app_state=app_state,
+                    on_thumbnail_click=on_thumbnail_click,
+                    custom_placeholder_icon="banana",
+                    custom_evaluations_ui=_render_studio_evaluations,
+                )
 
         snackbar(is_visible=state.show_snackbar, label=state.snackbar_message)
 
@@ -973,6 +775,8 @@ def on_clear_click(e: me.ClickEvent):
     """Resets the entire page state to its initial values, clearing all inputs and outputs."""
     state = me.state(PageState)
     state.generated_image_urls = []
+    state.generated_gcs_uris = []
+    state.generated_image_captions = []
     state.generated_resolution = ""
     state.prompt = ""
     state.uploaded_image_gcs_uris = []
@@ -986,6 +790,8 @@ def on_clear_click(e: me.ClickEvent):
     state.suggested_transformations_json = "[]"
     state.critique_questions = []
     state.evaluations_json = "{}"
+    state.thoughts = ""
+    state.grounding_info = ""
 
     yield
 
@@ -1186,29 +992,53 @@ def _generate_and_save(base_prompt: str, input_gcs_uris: list[str]):
     state = me.state(PageState)
     app_state = me.state(AppState)
 
+    model_cfg = get_gemini_image_model_config(state.selected_model)
+    effective_image_size = state.image_size
+    effective_aspect_ratio = state.aspect_ratio
+    if (
+        state.use_custom_dimensions
+        and model_cfg is not None
+        and model_cfg.supports_custom_dimensions
+    ):
+        dim_str = f"{state.custom_width}x{state.custom_height}"
+        parsed_dims = parse_custom_dimensions(dim_str)
+        if parsed_dims is None:
+            yield from show_snackbar(
+                state,
+                f"Custom width and height must be between {MIN_CUSTOM_DIMENSION} and {MAX_CUSTOM_DIMENSION} px.",
+            )
+            return
+        effective_image_size = f"{parsed_dims[0]}x{parsed_dims[1]}"
+        effective_aspect_ratio = ""
+
     # --- FIX: Clear previous results to prevent duplication on re-generation ---
     state.generated_image_urls = []
+    state.generated_gcs_uris = []
+    state.generated_image_captions = []
     state.selected_image_url = ""
     state.suggested_transformations_json = "[]"
     state.generation_complete = False
     state.is_generating = True
     yield
 
+    meta: dict[str, list] = {}
     try:
         final_prompt = base_prompt
         gcs_uris, execution_time, captions, grounding_info, all_thoughts = (
             generate_image_from_prompt_and_images(
                 prompt=final_prompt,
                 images=input_gcs_uris,
-                aspect_ratio=state.aspect_ratio,
+                aspect_ratio=effective_aspect_ratio,
                 gcs_folder="gemini_image_generations",
                 file_prefix="gemini_image",
-                image_size=state.image_size,
+                image_size=effective_image_size,
                 use_search=state.use_search,
                 use_image_search=state.use_image_search,
                 thinking_level=state.thinking_level,
                 include_thoughts=state.include_thoughts,
                 model_name=state.selected_model,
+                output_mime_type=state.output_mime_type,
+                metadata_out=meta,
             )
         )
 
@@ -1219,8 +1049,8 @@ def _generate_and_save(base_prompt: str, input_gcs_uris: list[str]):
         if not gcs_uris:
             item = MediaItem(
                 prompt=final_prompt,
-                mime_type="image/png",
-                aspect=state.aspect_ratio,
+                mime_type=state.output_mime_type or "image/png",
+                aspect=effective_aspect_ratio or effective_image_size,
                 user_email=app_state.user_email,
                 source_images_gcs=input_gcs_uris,
                 comment="generated by gemini image generation",
@@ -1228,6 +1058,7 @@ def _generate_and_save(base_prompt: str, input_gcs_uris: list[str]):
                 related_media_item_id=state.previous_media_item_id,
                 error_message="No images returned.",
                 generation_time=execution_time,
+                grounding_info=state.grounding_info,
             )
             add_media_item_to_firestore(item)
             state.previous_media_item_id = item.id
@@ -1236,27 +1067,43 @@ def _generate_and_save(base_prompt: str, input_gcs_uris: list[str]):
                 "No images were generated, but the attempt was logged to the library.",
             )
         else:
+            state.generated_gcs_uris = gcs_uris
             state.generated_image_urls = [create_display_url(uri) for uri in gcs_uris]
-            # Measure the actual resolution of the first generated image
-            state.generated_resolution = get_image_resolution(gcs_uris[0])
+            state.generated_image_captions = captions
+            resolutions = meta.get("resolutions") or []
+            if resolutions and resolutions[0]:
+                state.generated_resolution = resolutions[0]
+            else:
+                state.generated_resolution = get_image_resolution(gcs_uris[0])
+            mime_types = meta.get("mime_types") or []
+            primary_mime = (
+                mime_types[0]
+                if mime_types and mime_types[0]
+                else (state.output_mime_type or "image/png")
+            )
+            thumb_uris = meta.get("thumbnail_uris") or []
+            primary_thumb = thumb_uris[0] if thumb_uris else None
+
             if state.generated_image_urls:
                 state.selected_image_url = state.generated_image_urls[0]
 
             # Create and save the main media item
             item = MediaItem(
                 gcs_uris=gcs_uris,
+                thumbnail_uri=primary_thumb,
                 captions=captions,
                 prompt=final_prompt,
-                mime_type="image/png",
-                aspect=state.aspect_ratio,
+                mime_type=primary_mime,
+                aspect=effective_aspect_ratio or effective_image_size,
                 resolution=state.generated_resolution,
-                image_size=state.image_size,
+                image_size=effective_image_size,
                 user_email=app_state.user_email,
                 source_images_gcs=input_gcs_uris,
                 comment="generated by gemini image generation",
                 model=state.selected_model,
                 related_media_item_id=state.previous_media_item_id,
                 generation_time=execution_time,
+                grounding_info=state.grounding_info,
             )
             add_media_item_to_firestore(item)
             state.previous_media_item_id = item.id

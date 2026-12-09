@@ -15,7 +15,7 @@
  */
 
 import { genkit } from "genkit";
-import { vertexAI, gemini20Flash } from "@genkit-ai/vertexai";
+import { vertexAI } from "@genkit-ai/vertexai";
 import { logger } from "genkit/logging";
 import { mcpClient } from "genkitx-mcp";
 
@@ -56,11 +56,16 @@ const chirp3Client = mcpClient({
   },
 });
 
+// Gemini 3.x Flash models run on the global Vertex AI endpoint; override via
+// GEMINI_LOCATION / GEMINI_MODEL if needed.
+const geminiLocation = process.env.GEMINI_LOCATION || "global";
+const modelName = process.env.GEMINI_MODEL || "gemini-3.5-flash";
+
 const ai = genkit({
-  plugins: [vertexAI({ location: "us-central1" }),
+  plugins: [vertexAI({ location: geminiLocation }),
     nanobananaClient,
     veoClient,
     chirp3Client
   ],
-  model: gemini20Flash,
+  model: vertexAI.model(modelName),
 });

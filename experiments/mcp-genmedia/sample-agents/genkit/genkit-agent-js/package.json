@@ -10,7 +10,7 @@
   },
   "keywords": [],
   "author": "Google Cloud Applied AI Engineering",
-  "license": "ISC",
+  "license": "Apache-2.0",
   "dependencies": {
     "@genkit-ai/vertexai": "^1.42.0",
     "genkit": "^1.42.0",

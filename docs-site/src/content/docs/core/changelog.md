@@ -14,6 +14,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.27.0] - 2026-12-08
+
+### Added
+- **Gemini Nano Banana 3 (Phase 1):** Register `gemini-nano-banana-3` (`nano-banana-3`, `global` endpoint) in `config/gemini_image_models.py` with its 14 preset aspect ratios (excluding `9:21`), `1K`/`2K`/`4K`/`8K` output sizes, custom `WIDTHxHEIGHT` (`512`–`2048` px, mutually exclusive with `aspect_ratio`), native `ThinkingConfig.thinking_level` (`MINIMAL`, `MEDIUM`, `HIGH`), `output_mime_type` (`PNG`/`JPEG`) with true file extensions, and lightweight thumbnail generation for high-resolution (`>1536px`) assets in the Library grid (`gmcs-cjw.1`, [#2235]).
+
+### Changed
+- **Default Gemini Image Models:** Promote `GEMINI_IMAGE_GEN_MODEL`, `INTERIOR_DESIGN_IMAGE_MODEL`, `OBJECT_ROTATION_IMAGE_MODEL`, and Storyboarder's default image model to `gemini-nano-banana-3`, and surface `GEMINI_IMAGE_GEN_MODEL` / `GEMINI_IMAGE_GEN_LOCATION` in `/config` (`gmcs-cjw.1`, [#2235]).
+- **Consolidated Nano Banana UI Components:** Consolidate `/nano-banana` (`pages/gemini_image_generation.py`) and `/banana-studio` (`pages/banana_studio.py`) onto shared `components/gemini_image/controls.py` and `gallery.py` with model-driven aspect ratios, custom dimensions, output format, Web + Image Search toggles, Show Thoughts + Thinking Level selector, fixed `grounding_chunks` source links, and a direct download button (`gmcs-cjw.1`, [#2235]).
+
+### Fixed
+- **Retro Games Image Unpacking:** Fix the 4-tuple unpack mismatch on `generate_image_from_prompt_and_images` in `workflows/retro_games/backend.py`, and populate `thumbnail_uri`, `mime_type`, `model`, and `image_size` in `common/metadata.py::get_media_for_page_optimized` (`gmcs-cjw.1`, [#2235]).
+
 ## [1.26.0] - 2026-11-10
 
 ### Added
@@ -272,6 +284,7 @@ git rebase --onto origin/main <old-base-commit> <your-feature-branch>
 [1.7.6]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/e8f687ca
 [1.6.0]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/45f3d87e
 [1.4.0]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/c58dd1e0
+[#2235]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/pull/2235
 [#2174]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/pull/2174
 [#2170]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/pull/2170
 [#2168]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/pull/2168

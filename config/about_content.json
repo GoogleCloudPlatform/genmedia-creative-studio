@@ -20,8 +20,8 @@
         },
         {
             "id": "gemini_image_generation",
-            "title": "Gemini  Image Generation",
-            "description": "Gemini Image Generation - Nano-banana\n\nGenerate, transform and edit images with simple text prompts, or combine multiple images to create something new. All in Gemini.\n\nLearn more about [Gemini 3 Pro Image](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/models/gemini/3-pro-image) on Vertex AI.\n\nLearn more about [Search Grounding](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/grounding/grounding-with-google-search#grounding_support) with Gemini 3 Pro Image, see the [Service Specific Terms](https://cloud.google.com/terms/service-terms).",
+            "title": "Gemini Image Generation",
+            "description": "Gemini Image Generation - Nano Banana\n\nGenerate, transform and edit images with simple text prompts, or combine up to 14 reference assets to create something new. Defaults to **Gemini Nano Banana 3** (`gemini-nano-banana-3`), supporting up to `8K` output, custom `W×H` dimensions, native thinking levels, and Google Web & Image Search grounding.\n\nLearn more about [Gemini Nano Banana 3](https://docs.cloud.google.com/gemini/platform/models/gemini/nano-banana-3) on Vertex AI.\n\nLearn more about [Search Grounding](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/grounding/grounding-with-google-search#grounding_support) with Gemini Image Generation, see the [Service Specific Terms](https://cloud.google.com/terms/service-terms).",
             "image": null,
             "video": null
         },

@@ -13,6 +13,7 @@
 # limitations under the License.
 """Gemini methods."""
 
+import io
 import json
 import time
 import uuid
@@ -21,6 +22,7 @@ from typing import Any
 import requests
 from google.cloud.aiplatform import telemetry
 from google.genai import types
+from PIL import Image
 from pydantic import BaseModel, Field
 from tenacity import (
     retry,
@@ -34,6 +36,11 @@ from common.error_handling import GenerationError
 from common.storage import store_to_gcs
 from config.default import Default  # Import Default for cfg
 from config.evaluators import GEMINI_TTS_EVALUATOR
+from config.gemini_image_models import (
+    GeminiImageModelConfig,
+    get_gemini_image_model_config,
+    parse_custom_dimensions,
+)
 from config.rewriters import MAGAZINE_EDITOR_PROMPT, REWRITER_PROMPT
 from models.character_consistency_models import (
     BestImage,
@@ -110,6 +117,128 @@ cc_client = GeminiModelSetup.init(location=cfg.CHARACTER_CONSISTENCY_GEMINI_LOCA
 REWRITER_MODEL_ID = cfg.MODEL_ID  # Use default model from config for rewriter
 
 
+_INPUT_MIME_BY_EXT: dict[str, str] = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+    ".heic": "image/heic",
+    ".heif": "image/heif",
+    ".pdf": "application/pdf",
+    ".mp4": "video/mp4",
+    ".mov": "video/quicktime",
+    ".webm": "video/webm",
+    ".mkv": "video/x-matroska",
+    ".avi": "video/x-msvideo",
+    ".mpeg": "video/mpeg",
+    ".mpg": "video/mpeg",
+    ".mpegs": "video/mpeg",
+    ".flv": "video/x-flv",
+    ".wmv": "video/wmv",
+    ".3gp": "video/3gpp",
+    ".3gpp": "video/3gpp",
+    ".wav": "audio/wav",
+    ".mp3": "audio/mpeg",
+    ".flac": "audio/flac",
+}
+
+_EXT_BY_OUTPUT_MIME: dict[str, str] = {
+    "image/png": ".png",
+    "image/jpeg": ".jpg",
+    "image/webp": ".webp",
+    "image/gif": ".gif",
+    "image/svg+xml": ".svg",
+}
+
+
+def _infer_input_mime_type(uri: str) -> str:
+    """Infer MIME type from a GCS URI or filename extension."""
+    clean = uri.split("?", 1)[0].lower()
+    for ext, mime in _INPUT_MIME_BY_EXT.items():
+        if clean.endswith(ext):
+            return mime
+    return "image/png"
+
+
+def _extension_for_mime_type(mime_type: str) -> str:
+    """Return a canonical file extension for an image output MIME type."""
+    normalized = (mime_type or "").split(";", 1)[0].strip().lower()
+    return _EXT_BY_OUTPUT_MIME.get(normalized, ".png")
+
+
+def _build_thinking_config(
+    model_cfg: GeminiImageModelConfig | None,
+    thinking_level: str | None,
+    include_thoughts: bool,
+) -> types.ThinkingConfig | None:
+    """Build native ``types.ThinkingConfig`` using ``thinking_level``."""
+    if model_cfg is not None and not model_cfg.supports_thinking:
+        return None
+    normalized = (thinking_level or "").strip().upper()
+    if not include_thoughts and not normalized:
+        return None
+
+    level_enum = None
+    if normalized:
+        if (
+            model_cfg is not None
+            and model_cfg.supported_thinking_levels
+            and normalized not in model_cfg.supported_thinking_levels
+        ):
+            analytics_logger.warning(
+                f"Unsupported thinking_level '{normalized}' for model "
+                f"{model_cfg.model_name}; supported: {model_cfg.supported_thinking_levels}. "
+                "Omitting thinking_level.",
+            )
+        else:
+            level_enum = getattr(types.ThinkingLevel, normalized, None)
+
+    kwargs: dict[str, Any] = {}
+    if include_thoughts:
+        kwargs["include_thoughts"] = True
+    if level_enum is not None:
+        kwargs["thinking_level"] = level_enum
+    if not kwargs:
+        return None
+    return types.ThinkingConfig(**kwargs)
+
+
+def _inspect_and_thumbnail_image(
+    data: bytes,
+    max_thumb_dim: int = 512,
+    thumbnail_threshold: int = 1536,
+) -> tuple[str | None, tuple[bytes, str, str] | None]:
+    """Read image dimensions in memory and build a thumbnail for high-res assets.
+
+    Returns ``(resolution_str, (thumb_bytes, thumb_mime, thumb_ext) | None)``.
+    High-resolution images (> ``thumbnail_threshold`` px on the longest side,
+    e.g. 2K/4K/8K) get a lightweight thumbnail so Library grids avoid transferring
+    full multi-megabyte 4K/8K files per tile.
+    """
+    if not data:
+        return None, None
+    try:
+        with Image.open(io.BytesIO(data)) as img:
+            width, height = img.size
+            resolution = f"{width}x{height}"
+            if max(width, height) <= thumbnail_threshold:
+                return resolution, None
+
+            thumb = img.copy()
+            thumb.thumbnail((max_thumb_dim, max_thumb_dim))
+            buf = io.BytesIO()
+            if thumb.mode in ("RGBA", "LA") or (
+                thumb.mode == "P" and "transparency" in thumb.info
+            ):
+                thumb.convert("RGBA").save(buf, format="PNG", optimize=True)
+                return resolution, (buf.getvalue(), "image/png", ".png")
+            thumb.convert("RGB").save(buf, format="JPEG", quality=85, optimize=True)
+            return resolution, (buf.getvalue(), "image/jpeg", ".jpg")
+    except Exception:
+        return None, None
+
+
 def generate_image_from_prompt_and_images(
     prompt: str,
     images: list[str],
@@ -123,36 +252,21 @@ def generate_image_from_prompt_and_images(
     thinking_level: str | None = None,
     include_thoughts: bool = False,
     model_name: str | None = None,
+    output_mime_type: str | None = None,
+    metadata_out: dict[str, Any] | None = None,
 ) -> tuple[list[str], float, list[str], dict[str, Any] | None, list[str]]:
     """Generates images from a prompt and a list of images."""
     start_time = time.time()
     if not model_name:
         model_name = cfg.GEMINI_IMAGE_GEN_MODEL
 
+    model_cfg = get_gemini_image_model_config(model_name)
+    if model_cfg is not None:
+        model_name = model_cfg.model_name
+
     parts = [types.Part.from_text(text=prompt)]
     for image_uri in images:
-        # More robust mime type detection
-        if any(
-            image_uri.lower().endswith(ext)
-            for ext in [".mp4", ".mov", ".avi", ".mkv", ".webm"]
-        ):
-            mime_type = "video/mp4"  # General video type
-        elif any(image_uri.lower().endswith(ext) for ext in [".wav", ".mp3", ".flac"]):
-            mime_type = "audio/wav"  # General audio type
-        elif image_uri.lower().endswith(".heic"):
-            mime_type = "image/heic"
-        elif image_uri.lower().endswith(".heif"):
-            mime_type = "image/heif"
-        elif any(
-            image_uri.lower().endswith(ext)
-            for ext in [".png", ".jpg", ".jpeg", ".webp", ".gif"]
-        ):
-            mime_type = "image/png"  # General image type
-        elif image_uri.lower().endswith(".pdf"):
-            mime_type = "application/pdf"
-        else:
-            # Fallback for unknown types
-            mime_type = "image/png"
+        mime_type = _infer_input_mime_type(image_uri)
         parts.append(types.Part.from_uri(file_uri=image_uri, mime_type=mime_type))
 
     contents = [types.Content(role="user", parts=parts)]
@@ -166,15 +280,58 @@ def generate_image_from_prompt_and_images(
         http_options=http_options,
     )
 
+    image_config_args: dict[str, Any] = {}
+    effective_aspect_ratio = aspect_ratio
+    effective_image_size = image_size
+    custom_dims = parse_custom_dimensions(image_size)
+
+    if custom_dims is not None:
+        if model_cfg is None or model_cfg.supports_custom_dimensions:
+            # Custom WIDTHxHEIGHT is mutually exclusive with aspect_ratio.
+            effective_aspect_ratio = ""
+            effective_image_size = f"{custom_dims[0]}x{custom_dims[1]}"
+            image_config_args["image_size"] = effective_image_size
+        else:
+            analytics_logger.warning(
+                f"Custom image_size '{image_size}' is not supported by {model_name}; ignoring.",
+            )
+            effective_image_size = None
+    if custom_dims is None or effective_image_size is None:
+        if (
+            model_cfg is not None
+            and effective_aspect_ratio
+            and effective_aspect_ratio not in model_cfg.supported_aspect_ratios
+        ):
+            analytics_logger.warning(
+                f"Aspect ratio '{effective_aspect_ratio}' is not supported by {model_name}; "
+                "falling back to '1:1'.",
+            )
+            effective_aspect_ratio = "1:1"
+        if effective_aspect_ratio:
+            image_config_args["aspect_ratio"] = effective_aspect_ratio
+        if effective_image_size:
+            if (
+                model_cfg is not None
+                and effective_image_size not in model_cfg.supported_image_sizes
+            ):
+                analytics_logger.warning(
+                    f"Image size '{effective_image_size}' is not supported by {model_name}; omitting.",
+                )
+                effective_image_size = None
+            else:
+                image_config_args["image_size"] = effective_image_size
+
+    if output_mime_type:
+        image_config_args["output_mime_type"] = output_mime_type
+
     analytics_logger.info(
-        f"Generating image with model: {model_name}, aspect_ratio: {aspect_ratio}, num_images: {len(images)}, image_size: {image_size}, use_search: {use_search}, use_image_search: {use_image_search}, thinking_level: {thinking_level}",
+        f"Generating image with model: {model_name}, aspect_ratio: {effective_aspect_ratio}, "
+        f"num_images: {len(images)}, image_size: {effective_image_size}, "
+        f"output_mime_type: {output_mime_type}, use_search: {use_search}, "
+        f"use_image_search: {use_image_search}, thinking_level: {thinking_level}",
     )
     for i, img in enumerate(images):
         analytics_logger.info(f"  Image {i}: {img}")
-
-    image_config_args = {"aspect_ratio": aspect_ratio}
-    if image_size:
-        image_config_args["image_size"] = image_size
 
     tools = []
     if use_search or use_image_search:
@@ -187,19 +344,14 @@ def generate_image_from_prompt_and_images(
             types.Tool(google_search=types.GoogleSearch(search_types=search_types)),
         )
 
-    thinking_config = None
-    if include_thoughts:
-        # For GenAI SDK, thinking is enabled by setting a budget.
-        # We'll use -1 (AUTOMATIC) to let the model decide, or a specific value.
-        thinking_config = types.ThinkingConfig(
-            include_thoughts=include_thoughts,
-            thinking_budget=-1
-            if thinking_level == "HIGH"
-            else 1024,  # Example mapping, adjust as needed
-        )
+    thinking_config = _build_thinking_config(
+        model_cfg=model_cfg,
+        thinking_level=thinking_level,
+        include_thoughts=include_thoughts,
+    )
 
     billing_units = {
-        "aspect_ratio": aspect_ratio,
+        "aspect_ratio": effective_aspect_ratio or effective_image_size or "",
         "input_asset_count": len(images),
     }
     if use_search:
@@ -210,7 +362,7 @@ def generate_image_from_prompt_and_images(
     with track_model_call(
         model_name=model_name,
         billing_units=billing_units,
-        aspect_ratio=aspect_ratio,
+        aspect_ratio=effective_aspect_ratio or effective_image_size or "",
         num_images=len(images),
     ) as ctx:
         response = client.models.generate_content(
@@ -235,6 +387,11 @@ def generate_image_from_prompt_and_images(
     current_text_buffer = ""
     current_thought_buffer = ""
     grounding_info = None
+
+    if metadata_out is not None:
+        metadata_out.setdefault("mime_types", [])
+        metadata_out.setdefault("resolutions", [])
+        metadata_out.setdefault("thumbnail_uris", [])
 
     if response.candidates:
         candidate = response.candidates[0]
@@ -269,15 +426,36 @@ def generate_image_from_prompt_and_images(
                         and part.inline_data.mime_type
                     ):
                         mime_type = part.inline_data.mime_type
+                    ext = _extension_for_mime_type(mime_type)
+                    unique_stem = f"{file_prefix}_{uuid.uuid4()}_{i}"
                     gcs_uri = store_to_gcs(
                         folder=gcs_folder,
-                        file_name=f"{file_prefix}_{uuid.uuid4()}_{i}.png",
+                        file_name=f"{unique_stem}{ext}",
                         mime_type=mime_type,
                         contents=part.inline_data.data,
                     )
                     gcs_uris.append(gcs_uri)
                     captions.append(current_text_buffer.strip())
                     all_thoughts.append(current_thought_buffer.strip())
+
+                    if metadata_out is not None:
+                        metadata_out["mime_types"].append(mime_type)
+                        res_str, thumb_info = _inspect_and_thumbnail_image(
+                            part.inline_data.data,
+                        )
+                        metadata_out["resolutions"].append(res_str)
+                        if thumb_info is not None:
+                            thumb_bytes, thumb_mime, thumb_ext = thumb_info
+                            thumb_uri = store_to_gcs(
+                                folder=f"{gcs_folder}/thumbnails",
+                                file_name=f"{unique_stem}_thumb{thumb_ext}",
+                                mime_type=thumb_mime,
+                                contents=thumb_bytes,
+                            )
+                            metadata_out["thumbnail_uris"].append(thumb_uri)
+                        else:
+                            metadata_out["thumbnail_uris"].append(None)
+
                     current_text_buffer = (
                         ""  # Reset buffer after associating with an image
                     )

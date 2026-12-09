@@ -805,6 +805,26 @@ def get_media_for_page_optimized(
                 ),
                 gcsuri=gcsuri,
                 gcs_uris=raw_item_data.get("gcs_uris", []),
+                thumbnail_uri=(
+                    str(raw_item_data.get("thumbnail_uri"))
+                    if raw_item_data.get("thumbnail_uri") is not None
+                    else None
+                ),
+                mime_type=(
+                    str(raw_item_data.get("mime_type"))
+                    if raw_item_data.get("mime_type") is not None
+                    else None
+                ),
+                model=(
+                    str(raw_item_data.get("model"))
+                    if raw_item_data.get("model") is not None
+                    else None
+                ),
+                image_size=(
+                    str(raw_item_data.get("image_size"))
+                    if raw_item_data.get("image_size") is not None
+                    else None
+                ),
                 source_images_gcs=raw_item_data.get("source_images_gcs", []),
                 prompt=(
                     str(raw_item_data.get("prompt"))

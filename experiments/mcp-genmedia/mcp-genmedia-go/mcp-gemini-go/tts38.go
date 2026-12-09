@@ -394,6 +394,9 @@ func extractTTS38Audio(resp *genai.GenerateContentResponse) ([]byte, string, err
 	var chunks [][]byte
 	mime := ""
 	for _, p := range resp.Candidates[0].Content.Parts {
+		if p == nil || p.Thought {
+			continue
+		}
 		if p.InlineData != nil && len(p.InlineData.Data) > 0 {
 			chunks = append(chunks, p.InlineData.Data)
 			if mime == "" {

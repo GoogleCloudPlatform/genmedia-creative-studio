@@ -295,6 +295,9 @@ func processGeminiImageResponse(ctx context.Context, resp *genai.GenerateContent
 	imageCount := 0
 	firstImageMime := ""
 	for _, candidate := range resp.Candidates {
+		if candidate == nil || candidate.Content == nil {
+			continue
+		}
 		for _, part := range candidate.Content.Parts {
 			if part == nil || part.Thought {
 				continue
@@ -325,6 +328,9 @@ func processGeminiImageResponse(ctx context.Context, resp *genai.GenerateContent
 	// image via the injectable write/upload seams.
 	imgIdx := 0
 	for _, candidate := range resp.Candidates {
+		if candidate == nil || candidate.Content == nil {
+			continue
+		}
 		for n, part := range candidate.Content.Parts {
 			if part == nil || part.Thought {
 				continue

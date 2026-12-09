@@ -559,6 +559,9 @@ func mapGeminiImageInteractionResponse(resp *InteractionResponse) (*GeminiImageI
 		}
 
 		for _, part := range step.Content {
+			if part.Type == "thought" {
+				continue
+			}
 			switch {
 			case part.Type == "text" || part.Text != "":
 				textBuilder.WriteString(part.Text)

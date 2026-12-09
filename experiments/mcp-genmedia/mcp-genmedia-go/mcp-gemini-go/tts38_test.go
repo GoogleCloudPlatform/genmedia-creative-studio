@@ -190,6 +190,20 @@ func TestExtractTTS38Audio(t *testing.T) {
 	if _, _, err := extractTTS38Audio(&genai.GenerateContentResponse{PromptFeedback: &genai.GenerateContentResponsePromptFeedback{BlockReason: "PROHIBITED_CONTENT"}}); err == nil || !strings.Contains(err.Error(), "PROHIBITED_CONTENT") {
 		t.Fatalf("expected block reason in error, got %v", err)
 	}
+
+	// Nil parts and thought-flagged draft audio parts must be ignored.
+	thoughtResp := &genai.GenerateContentResponse{Candidates: []*genai.Candidate{{Content: &genai.Content{Parts: []*genai.Part{
+		nil,
+		{Thought: true, InlineData: &genai.Blob{MIMEType: "audio/wav", Data: pcmToWAV([]byte{9, 9, 9, 9}, 24000, 1)}},
+		{InlineData: &genai.Blob{MIMEType: "audio/wav", Data: pcmToWAV(pcmA, 24000, 1)}},
+	}}}}}
+	got, gotMime, err := extractTTS38Audio(thoughtResp)
+	if err != nil || gotMime != "audio/wav" {
+		t.Fatalf("thought skip err=%v mime=%s", err, gotMime)
+	}
+	if string(stripWAVHeader(got)) != string(pcmA) {
+		t.Fatalf("thought draft audio leaked into output: got %v, want %v", stripWAVHeader(got), pcmA)
+	}
 }
 
 func callTTS(t *testing.T, args map[string]any) *mcp.CallToolResult {

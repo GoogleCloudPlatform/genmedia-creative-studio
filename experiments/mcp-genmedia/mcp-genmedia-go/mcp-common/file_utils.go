@@ -19,10 +19,52 @@ func ShortID() string {
 	return strings.ToLower(rand.Text()[:10])
 }
 
+// safeGCSDownloadFilename derives a synthetic, filesystem- and FFmpeg-safe
+// temporary filename for a downloaded GCS object while preserving a valid
+// alphanumeric extension (e.g. ".mp4", ".wav") so format detection continues
+// to work without trusting untrusted object names.
+func safeGCSDownloadFilename(fileURI, purpose string) string {
+	var pb strings.Builder
+	for _, r := range purpose {
+		switch {
+		case (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_':
+			pb.WriteRune(r)
+		case r == '-' && pb.Len() > 0:
+			pb.WriteRune(r)
+		default:
+			pb.WriteByte('_')
+		}
+	}
+	safePurpose := strings.Trim(pb.String(), "_-")
+	if safePurpose == "" {
+		safePurpose = "input"
+	}
+
+	ext := strings.ToLower(filepath.Ext(filepath.Base(fileURI)))
+	if !isSafeMediaExt(ext) {
+		ext = ""
+	}
+	return fmt.Sprintf("gcs_%s_%s%s", safePurpose, ShortID(), ext)
+}
+
+func isSafeMediaExt(ext string) bool {
+	if len(ext) < 2 || len(ext) > 10 || ext[0] != '.' {
+		return false
+	}
+	for i := 1; i < len(ext); i++ {
+		c := ext[i]
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') {
+			return false
+		}
+	}
+	return true
+}
+
 // PrepareInputFile handles the logic for making a file available locally for processing.
 // It checks if the given file URI is a GCS path (gs://...) or a local path.
 // If it's a GCS path, it downloads the file to a temporary local directory.
-// If it's a local path, it verifies that the file exists.
+// If it's a local path, it verifies that the file is an accessible regular file
+// and does not look like a CLI flag or contain control characters.
 // It returns the local path to the file and a cleanup function to remove any temporary files.
 func PrepareInputFile(ctx context.Context, fileURI, purpose string, gcpProjectID string) (localPath string, cleanupFunc func(), err error) {
 	cleanupFunc = func() {}
@@ -36,11 +78,7 @@ func PrepareInputFile(ctx context.Context, fileURI, purpose string, gcpProjectID
 			return "", cleanupFunc, fmt.Errorf("failed to create temp dir for GCS download: %w", errMkdir)
 		}
 
-		base := filepath.Base(fileURI)
-		if base == "." || base == "/" {
-			base = fmt.Sprintf("gcs_download_%s_%s", purpose, ShortID())
-		}
-		localPath = filepath.Join(tempDir, base)
+		localPath = filepath.Join(tempDir, safeGCSDownloadFilename(fileURI, purpose))
 
 		log.Printf("Downloading GCS file %s to temporary path %s for %s", fileURI, localPath, purpose)
 
@@ -57,8 +95,24 @@ func PrepareInputFile(ctx context.Context, fileURI, purpose string, gcpProjectID
 		return localPath, cleanupFunc, nil
 	}
 
-	if _, statErr := os.Stat(fileURI); os.IsNotExist(statErr) {
-		return "", cleanupFunc, fmt.Errorf("local input file %s does not exist for %s", fileURI, purpose)
+	if strings.TrimSpace(fileURI) == "" {
+		return "", cleanupFunc, fmt.Errorf("local input file path is empty for %s", purpose)
+	}
+	if strings.ContainsAny(fileURI, "\r\n\x00") {
+		return "", cleanupFunc, fmt.Errorf("local input file path %q contains invalid control characters for %s", fileURI, purpose)
+	}
+	if strings.HasPrefix(fileURI, "-") {
+		return "", cleanupFunc, fmt.Errorf("local input file path %q must not start with '-' for %s", fileURI, purpose)
+	}
+	info, statErr := os.Stat(fileURI)
+	if statErr != nil {
+		if os.IsNotExist(statErr) {
+			return "", cleanupFunc, fmt.Errorf("local input file %s does not exist for %s", fileURI, purpose)
+		}
+		return "", cleanupFunc, fmt.Errorf("cannot access local input file %s for %s: %w", fileURI, purpose, statErr)
+	}
+	if !info.Mode().IsRegular() {
+		return "", cleanupFunc, fmt.Errorf("local input path %s is not a regular file for %s", fileURI, purpose)
 	}
 	log.Printf("Using local input file %s for %s", fileURI, purpose)
 	return fileURI, cleanupFunc, nil

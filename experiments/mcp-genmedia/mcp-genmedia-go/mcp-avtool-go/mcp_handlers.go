@@ -851,16 +851,12 @@ func ffmpegConcatenateMediaHandler(ctx context.Context, request mcp.CallToolRequ
 			}()
 
 			concatListPath := filepath.Join(concatListTempDir, "concat_list_pcm.txt")
-			var fileListContent strings.Builder
-			for _, pcmPath := range actualPcmInputPaths {
-				absPath, absErr := filepath.Abs(pcmPath)
-				if absErr != nil {
-					span.RecordError(absErr)
-					return mcp.NewToolResultError(fmt.Sprintf("Failed to get absolute path for PCM file %s: %v", pcmPath, absErr)), nil
-				}
-				fmt.Fprintf(&fileListContent, "file '%s'\n", absPath)
+			fileListContent, listErr := formatFFmpegConcatFileList(actualPcmInputPaths)
+			if listErr != nil {
+				span.RecordError(listErr)
+				return mcp.NewToolResultError(fmt.Sprintf("Failed to build PCM concat list: %v", listErr)), nil
 			}
-			if errWriteList := os.WriteFile(concatListPath, []byte(fileListContent.String()), 0644); errWriteList != nil {
+			if errWriteList := os.WriteFile(concatListPath, []byte(fileListContent), 0644); errWriteList != nil {
 				span.RecordError(errWriteList)
 				return mcp.NewToolResultError(fmt.Sprintf("Failed to write PCM concat list file: %v", errWriteList)), nil
 			}
@@ -899,9 +895,7 @@ func ffmpegConcatenateMediaHandler(ctx context.Context, request mcp.CallToolRequ
 		commonChannels := "2"
 
 		for i, localInputFile := range localInputFilePaths {
-			baseName := filepath.Base(localInputFile)
-			ext := filepath.Ext(baseName)
-			standardizedOutputName := fmt.Sprintf("standardized_%d_%s.mp4", i, strings.TrimSuffix(baseName, ext))
+			standardizedOutputName := fmt.Sprintf("standardized_%d.mp4", i)
 			standardizedOutputPath := filepath.Join(standardizationTempDir, standardizedOutputName)
 
 			mediaInfoJSON, ffprobeErr := executeGetMediaInfo(ctx, localInputFile)
@@ -959,16 +953,12 @@ func ffmpegConcatenateMediaHandler(ctx context.Context, request mcp.CallToolRequ
 		}()
 
 		concatListPath := filepath.Join(concatListTempDir, "concat_list_std.txt")
-		var fileListContent strings.Builder
-		for _, sf := range standardizedFiles {
-			absPath, absErr := filepath.Abs(sf)
-			if absErr != nil {
-				span.RecordError(absErr)
-				return mcp.NewToolResultError(fmt.Sprintf("Failed to get absolute path for standardized file %s: %v", sf, absErr)), nil
-			}
-			fmt.Fprintf(&fileListContent, "file '%s'\n", absPath)
+		fileListContent, listErr := formatFFmpegConcatFileList(standardizedFiles)
+		if listErr != nil {
+			span.RecordError(listErr)
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to build standardized concat list: %v", listErr)), nil
 		}
-		if errWriteList := os.WriteFile(concatListPath, []byte(fileListContent.String()), 0644); errWriteList != nil {
+		if errWriteList := os.WriteFile(concatListPath, []byte(fileListContent), 0644); errWriteList != nil {
 			span.RecordError(errWriteList)
 			return mcp.NewToolResultError(fmt.Sprintf("Failed to write standardized concat list file: %v", errWriteList)), nil
 		}
@@ -1948,7 +1938,7 @@ func ffmpegLayerAudioHandler(ctx context.Context, request mcp.CallToolRequest, c
 
 	_, ffmpegErr := runFFmpegCommand(ctx, commandArgs...)
 	if ffmpegErr != nil {
-		if len(localInputFiles) == 1 && strings.Contains(ffmpegErr.Error(), "could not find tag for codec") || strings.Contains(ffmpegErr.Error(), "does not support stream copying") {
+		if shouldRetrySingleInputCopy(len(localInputFiles), ffmpegErr) {
 			log.Printf("Codec copy failed for single file layering, attempting re-encode. Original error: %v", ffmpegErr)
 			var reencodeArgs []string
 			reencodeArgs = append(reencodeArgs, "-y", "-i", localInputFiles[0])
@@ -1988,4 +1978,37 @@ func ffmpegLayerAudioHandler(ctx context.Context, request mcp.CallToolRequest, c
 		messageParts = append(messageParts, "No specific output location requested beyond temporary processing.")
 	}
 	return mcp.NewToolResultText(strings.Join(messageParts, " ")), nil
+}
+
+// formatFFmpegConcatFileList builds an FFmpeg concat demuxer script for the
+// given local file paths. Paths are converted to absolute paths, rejected if
+// they contain CR/LF/NUL (which cannot be represented safely in a line-oriented
+// concat script), and single-quote escaped per FFmpeg's concat demuxer syntax.
+func formatFFmpegConcatFileList(paths []string) (string, error) {
+	var b strings.Builder
+	for _, p := range paths {
+		absPath, err := filepath.Abs(p)
+		if err != nil {
+			return "", fmt.Errorf("failed to get absolute path for %q: %w", p, err)
+		}
+		if strings.ContainsAny(absPath, "\r\n\x00") {
+			return "", fmt.Errorf("concat input path %q contains forbidden control characters", p)
+		}
+		escaped := strings.ReplaceAll(absPath, "'", `'\''`)
+		fmt.Fprintf(&b, "file '%s'\n", escaped)
+	}
+	return b.String(), nil
+}
+
+// shouldRetrySingleInputCopy reports whether a failed single-input stream-copy
+// layering attempt should fall back to re-encoding. Multi-input amix failures
+// must never enter this fallback because it only re-encodes localInputFiles[0]
+// and would silently drop all remaining tracks.
+func shouldRetrySingleInputCopy(inputCount int, err error) bool {
+	if inputCount != 1 || err == nil {
+		return false
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "could not find tag for codec") ||
+		strings.Contains(msg, "does not support stream copying")
 }

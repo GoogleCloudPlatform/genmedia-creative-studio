@@ -251,6 +251,29 @@ func TestMapTranscribeResponse(t *testing.T) {
 		}
 	})
 
+	t.Run("skips thought and nil parts", func(t *testing.T) {
+		resp := &genai.GenerateContentResponse{
+			Candidates: []*genai.Candidate{
+				{Content: &genai.Content{Parts: []*genai.Part{
+					nil,
+					{Text: "internal reasoning", Thought: true},
+					{
+						Thought:            true,
+						AudioTranscription: &genai.Transcription{Text: "draft transcript", SpeakerLabel: "spk_0"},
+					},
+					{Text: "final transcript"},
+				}}},
+			},
+		}
+		got := mapTranscribeResponse("m", resp)
+		if got.Transcript != "final transcript" {
+			t.Errorf("Transcript = %q, want %q", got.Transcript, "final transcript")
+		}
+		if len(got.Segments) != 1 {
+			t.Errorf("len(Segments) = %d, want 1 (%+v)", len(got.Segments), got.Segments)
+		}
+	})
+
 	t.Run("nil response", func(t *testing.T) {
 		got := mapTranscribeResponse("m", nil)
 		if got.Transcript != "" || len(got.Segments) != 0 {

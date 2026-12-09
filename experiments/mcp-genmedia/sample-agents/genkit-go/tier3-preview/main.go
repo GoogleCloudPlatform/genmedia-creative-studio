@@ -594,7 +594,10 @@ video agent before approval.`
 	imageURI, imgErr := confirmLeaf(ctx, "image", imageDest, "")
 	if !approve {
 		// Reject path: the video, and therefore the mux, must NOT exist.
-		videoRes, _ := verify.VerifyRecursive(ctx, videoDest)
+		videoRes, err := verify.VerifyRecursive(ctx, videoDest)
+		if err != nil {
+			return fmt.Errorf("REJECT PATH VERIFICATION FAILED at %s: %w", videoDest, err)
+		}
 		if videoRes.Exists {
 			return fmt.Errorf("REJECT PATH VIOLATED: a video artifact exists at %s despite rejection: %v", videoDest, videoRes.Entries)
 		}

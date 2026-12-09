@@ -48,7 +48,7 @@ tiers consume without changes:
 
 ```
 genkit-go/
-  go.mod                 module .../sample-agents/genkit-go ; go 1.25.0 ; genkit/go v1.14.0
+  go.mod                 module .../sample-agents/genkit-go ; go 1.26.10 ; genkit/go v1.14.0
   bin/genmedia-launch    pinned, SHA-256-verifying download-on-launch script (copy of agent_tools')
   internal/
     genmedia/            the shared fan-out interface
@@ -74,7 +74,7 @@ samples, so every tier of this series leads with it.
 
 ## Prerequisites
 
-- **Go 1.25+** and the **Genkit CLI** (`npm i -g genkit-cli`) for the Dev UI.
+- **Go 1.26.10+** and the **Genkit CLI** (`npm i -g genkit-cli`) for the Dev UI.
 - A **Google Cloud project** with the Vertex AI API enabled, and Application
   Default Credentials (`gcloud auth application-default login`).
 - **`gcloud`** on your `PATH` — Tier 0 confirms the generated image by running
@@ -272,7 +272,7 @@ asserts every required tool is present before the flow runs.
 > surface is **not stable**, is **pinned to `genkit/go v1.14.0`**, and **may break on
 > upgrade**. Tier 3 is **additive and self-contained**: nothing in Tiers 0–2
 > depends on it, and the dependency floor is unchanged (`genkit/go v1.14.0` +
-> `mcp-go v0.33.0`, no `replace` directives). Treat it as a flourish that shows
+> `mcp-go v1.8.0`, no `replace` directives). Treat it as a flourish that shows
 > where Genkit Go is going — not as the series' foundation.
 
 Where Tier 2's **code** fixes the order of the four servers (still → clip → score
@@ -345,7 +345,7 @@ bucket; explicit Veo-3 model; Lyria's forced extension + global region), and
 its own output, and the program independently lists every destination at the end.
 
 > **The same journey elsewhere.** Delegation + human approval is a shape you can
-> also build in the sibling **ADK genmedia series** ([`../adk/`](../adk/)) and,
+> also build in the sibling **ADK genmedia series** ([`../adk-genmedia-series/`](../adk-genmedia-series/)) and,
 > stably, atop **Tier 2** ([`tier2-producer/`](tier2-producer/)) in this same
 > Genkit Go series — see [Related samples](#related-samples). Tier 3 is the
 > *preview* of doing it with Genkit's first-class agent primitives.
@@ -394,7 +394,7 @@ download bridge — `StdioConfig.Command` resolves it directly.
 | Thing | Pin | Where |
 |-------|-----|-------|
 | Genkit Go | `github.com/firebase/genkit/go v1.14.0` | `go.mod` |
-| Go | `go 1.25.0` | `go.mod` |
+| Go | `go 1.26.10` | `go.mod` |
 | genmedia release | `v3.18.0` | `internal/genmedia` `DefaultReleaseTag` + `bin/genmedia-launch` `PINNED_TAG` |
 | Orchestrating model | `vertexai/gemini-3.5-flash` (runs at `GEMINI_LOCATION`, default `global`) | `tier{0,1,2}-*/main.go` `modelName`; `tier3-preview/main.go` `defaultModel` |
 | Veo model (Tiers 1-3) | `veo-3.1-fast-generate-001` | `tier{1,2}-*/main.go` + `tier3-preview/main.go` `veoModel` |
@@ -413,7 +413,7 @@ through GitHub pull-request review. Keep a change scoped to one tier's `main.go`
 
 - **JavaScript Nano Banana** — [`../genkit/`](../genkit/): the JS peer of this
   Go Tier 0.
-- **ADK genmedia series** — [`../adk/`](../adk/): the same journey in Python/ADK;
+- **ADK genmedia series** — [`../adk-genmedia-series/`](../adk-genmedia-series/): the same journey in Python/ADK;
   a parallel sibling program (declarative agent graphs vs. Genkit's Dev-UI /
   traced deployable flows).
 - **`agent_tools` genmedia plugin** — [`../../../agent_tools/`](../../../agent_tools/):

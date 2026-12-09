@@ -19,17 +19,13 @@ package main
 import (
 	"context"
 	"flag"
-	"fmt"
 	"log"
-	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
 	common "github.com/GoogleCloudPlatform/genmedia-creative-studio/experiments/mcp-genmedia/mcp-genmedia-go/mcp-common"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
-	"github.com/rs/cors"
 	"google.golang.org/genai"
 )
 
@@ -358,48 +354,13 @@ func main() {
 		), nil
 	})
 
-	switch transport {
-	case "sse":
-		ssePort := 8081 // Default SSE port
-		if port != 0 {
-			ssePort = port
-		} else if p, err := strconv.Atoi(common.GetEnv("PORT", "")); err == nil {
-			ssePort = p
-		}
-		log.Printf("Starting Veo MCP Server (Version: %s, Transport: sse, Port: %d)", version, ssePort)
-		sseServer := server.NewSSEServer(s, server.WithBaseURL(fmt.Sprintf("http://localhost:%d", ssePort)))
-		if err := sseServer.Start(fmt.Sprintf(":%d", ssePort)); err != nil {
-			log.Fatalf("SSE Server error: %v", err)
-		}
-	case "http":
-		httpPort := 8080 // Default HTTP port
-		if port != 0 {
-			httpPort = port
-		} else if p, err := strconv.Atoi(common.GetEnv("PORT", "")); err == nil {
-			httpPort = p
-		}
-		log.Printf("Starting Veo MCP Server (Version: %s, Transport: http, Port: %d)", version, httpPort)
-		mcpHTTPHandler := server.NewStreamableHTTPServer(s) // Base path /mcp
-		c := cors.New(cors.Options{
-			AllowedOrigins:   []string{"*"},
-			AllowedMethods:   []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodOptions, http.MethodHead},
-			AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-CSRF-Token", "X-MCP-Progress-Token"},
-			ExposedHeaders:   []string{"Link"},
-			AllowCredentials: true,
-			MaxAge:           300,
-		})
-		handlerWithCORS := c.Handler(mcpHTTPHandler)
-		listenAddr := fmt.Sprintf(":%d", httpPort)
-		if err := http.ListenAndServe(listenAddr, handlerWithCORS); err != nil {
-			log.Fatalf("HTTP Server error: %v", err)
-		}
-	case "stdio":
-		log.Printf("Starting Veo MCP Server (Version: %s, Transport: stdio)", version)
-		if err := server.ServeStdio(s); err != nil {
-			log.Fatalf("STDIO Server error: %v", err)
-		}
-	default:
-		log.Fatalf("Unsupported transport type: %s. Please use 'stdio', 'sse', or 'http'.", transport)
+	if err := common.ServeMCP(s, common.ServeOptions{
+		ServiceName: serviceName,
+		Version:     version,
+		Transport:   transport,
+		Port:        port,
+	}); err != nil {
+		log.Fatalf("%v", err)
 	}
 
 	log.Println("Veo Server has stopped.")

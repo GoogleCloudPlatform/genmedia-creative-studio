@@ -20,8 +20,6 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -126,7 +124,7 @@ func nanobananaGenerateContentHandler(client *genai.Client, ctx context.Context,
 		if strings.HasPrefix(imgPath, "gs://") {
 			parts = append(parts, genai.NewPartFromURI(imgPath, inferMimeType(imgPath)))
 		} else {
-			imgData, err := os.ReadFile(imgPath)
+			imgData, err := common.ReadLocalInputFile(imgPath, common.DefaultMaxInlineInputBytes)
 			if err != nil {
 				return mcp.NewToolResultError(fmt.Sprintf("failed to read image file %s: %v", imgPath, err)), nil
 			}
@@ -191,12 +189,6 @@ func processInteractionImageResponse(ctx context.Context, res *common.GeminiImag
 			fileName = names[i]
 		} else {
 			fileName = defaultImageFilename(gentime, i, artifact.MimeType)
-		}
-
-		if outputDir != "" {
-			if _, statErr := os.Stat(filepath.Join(outputDir, fileName)); statErr == nil {
-				log.Printf("Warning: output file %q already exists in %s; overwriting (collision policy).", fileName, outputDir)
-			}
 		}
 
 		persisted, err := persistMediaOutputs(ctx, common.MediaArtifact{
@@ -327,14 +319,6 @@ func processImageResponse(ctx context.Context, resp *genai.GenerateContentRespon
 					fileName = defaultImageFilename(gentime, n, part.InlineData.MIMEType)
 				}
 				imgIdx++
-
-				// Collision policy: overwrite with a warning (design §4e). Surface
-				// a local collision before the shared seam truncates the file.
-				if outputDir != "" {
-					if _, statErr := os.Stat(filepath.Join(outputDir, fileName)); statErr == nil {
-						log.Printf("Warning: output file %q already exists in %s; overwriting (collision policy).", fileName, outputDir)
-					}
-				}
 
 				persisted, err := persistMediaOutputs(ctx, common.MediaArtifact{
 					Data:     part.InlineData.Data,

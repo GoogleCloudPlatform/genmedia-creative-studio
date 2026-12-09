@@ -100,7 +100,7 @@ func geminiGenerateContentHandler(client *genai.Client, ctx context.Context, req
 		if strings.HasPrefix(imgPath, "gs://") {
 			parts = append(parts, genai.NewPartFromURI(imgPath, inferMimeType(imgPath)))
 		} else {
-			imgData, err := os.ReadFile(imgPath)
+			imgData, err := common.ReadLocalInputFile(imgPath, common.DefaultMaxInlineInputBytes)
 			if err != nil {
 				return mcp.NewToolResultError(fmt.Sprintf("failed to read image file %s: %v", imgPath, err)), nil
 			}

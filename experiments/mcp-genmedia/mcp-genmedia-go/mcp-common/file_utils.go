@@ -95,27 +95,12 @@ func PrepareInputFile(ctx context.Context, fileURI, purpose string, gcpProjectID
 		return localPath, cleanupFunc, nil
 	}
 
-	if strings.TrimSpace(fileURI) == "" {
-		return "", cleanupFunc, fmt.Errorf("local input file path is empty for %s", purpose)
+	validatedPath, valErr := ValidateLocalInputPath(fileURI)
+	if valErr != nil {
+		return "", cleanupFunc, fmt.Errorf("%w (for %s)", valErr, purpose)
 	}
-	if strings.ContainsAny(fileURI, "\r\n\x00") {
-		return "", cleanupFunc, fmt.Errorf("local input file path %q contains invalid control characters for %s", fileURI, purpose)
-	}
-	if strings.HasPrefix(fileURI, "-") {
-		return "", cleanupFunc, fmt.Errorf("local input file path %q must not start with '-' for %s", fileURI, purpose)
-	}
-	info, statErr := os.Stat(fileURI)
-	if statErr != nil {
-		if os.IsNotExist(statErr) {
-			return "", cleanupFunc, fmt.Errorf("local input file %s does not exist for %s", fileURI, purpose)
-		}
-		return "", cleanupFunc, fmt.Errorf("cannot access local input file %s for %s: %w", fileURI, purpose, statErr)
-	}
-	if !info.Mode().IsRegular() {
-		return "", cleanupFunc, fmt.Errorf("local input path %s is not a regular file for %s", fileURI, purpose)
-	}
-	log.Printf("Using local input file %s for %s", fileURI, purpose)
-	return fileURI, cleanupFunc, nil
+	log.Printf("Using local input file %s for %s", validatedPath, purpose)
+	return validatedPath, cleanupFunc, nil
 }
 
 // HandleOutputPreparation creates a temporary directory for FFmpeg output and determines the final output filename.

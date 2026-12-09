@@ -25,7 +25,6 @@ import (
 	"encoding/base64"
 	"fmt"
 	"log"
-	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -508,14 +507,7 @@ func buildMediaInteractionPart(mediaPath, partType string, annotations []PartAnn
 			Annotations: annotations,
 		}, nil
 	}
-	info, err := os.Stat(mediaPath)
-	if err != nil {
-		return Part{}, fmt.Errorf("failed to read %s file %q: %w", partType, mediaPath, err)
-	}
-	if info.IsDir() {
-		return Part{}, fmt.Errorf("%s path %q is a directory, not a file", partType, mediaPath)
-	}
-	data, err := os.ReadFile(mediaPath)
+	data, err := ReadLocalInputFile(mediaPath, DefaultMaxInlineInputBytes)
 	if err != nil {
 		return Part{}, fmt.Errorf("failed to read %s file %q: %w", partType, mediaPath, err)
 	}

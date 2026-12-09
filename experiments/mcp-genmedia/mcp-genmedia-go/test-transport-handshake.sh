@@ -79,8 +79,8 @@ fi
 # ------------------------------------------------------------------------------
 echo -e "\n${BLUE}[Test 2/2] Verifying Streamable HTTP Transport Handshake...${NC}"
 
-# Start HTTP server in the background
-./${MODULE_DIR}/${BIN_NAME} -transport http -port ${PORT} &>/dev/null &
+# Start HTTP server in the background (local-dev auth bypass for loopback handshake test)
+MCP_AUTH_LOCAL_BYPASS=true ./${MODULE_DIR}/${BIN_NAME} -transport http -port ${PORT} &>/dev/null &
 SERVER_PID=$!
 
 # Ensure background server is terminated on exit

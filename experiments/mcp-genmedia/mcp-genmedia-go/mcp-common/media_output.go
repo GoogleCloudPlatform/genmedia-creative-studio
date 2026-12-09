@@ -100,6 +100,9 @@ func PersistMediaOutputs(ctx context.Context, art MediaArtifact, outputDir, gcsB
 			return out, fmt.Errorf("failed to create output directory: %w", err)
 		}
 		filePath := filepath.Join(outputDir, art.FileName)
+		if _, statErr := os.Stat(filePath); statErr == nil {
+			log.Printf("Warning: output file %q already exists in %s; overwriting (collision policy).", art.FileName, outputDir)
+		}
 		if err := os.WriteFile(filePath, art.Data, 0644); err != nil {
 			return out, fmt.Errorf("failed to write output file: %w", err)
 		}

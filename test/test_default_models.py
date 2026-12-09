@@ -59,14 +59,16 @@ def test_writers_workshop_defaults_to_neon_with_two_models():
     assert DEFAULTS.GEMINI_WRITERS_WORKSHOP_MODEL_ID == "gemini-4-neon"
 
 
-def test_interior_design_and_object_rotation_use_nano_banana_2_1():
-    assert DEFAULTS.INTERIOR_DESIGN_IMAGE_MODEL == "gemini-nano-banana-2.1"
-    assert DEFAULTS.OBJECT_ROTATION_IMAGE_MODEL == "gemini-nano-banana-2.1"
+def test_image_models_default_to_nano_banana_3():
+    assert DEFAULTS.GEMINI_IMAGE_GEN_MODEL == "gemini-nano-banana-3"
+    assert DEFAULTS.INTERIOR_DESIGN_IMAGE_MODEL == "gemini-nano-banana-3"
+    assert DEFAULTS.OBJECT_ROTATION_IMAGE_MODEL == "gemini-nano-banana-3"
 
 
 def test_image_defaults_are_registered_models():
     registered = {m.model_name for m in GEMINI_IMAGE_MODELS}
 
+    assert DEFAULTS.GEMINI_IMAGE_GEN_MODEL in registered
     assert DEFAULTS.INTERIOR_DESIGN_IMAGE_MODEL in registered
     assert DEFAULTS.OBJECT_ROTATION_IMAGE_MODEL in registered
 

@@ -17,6 +17,7 @@ from dataclasses import field
 import mesop as me
 
 from config.default import Default as cfg  # noqa: N813
+from config.gemini_image_models import DEFAULT_GEMINI_IMAGE_VERSION_ID
 from config.omni_models import DEFAULT_OMNI_VERSION_ID
 
 
@@ -62,7 +63,7 @@ class PageState:
     # Settings & Models
     aspect_ratio: str = "16:9"
     num_images: int = 4
-    selected_image_model: str = "nano-banana-2.1"
+    selected_image_model: str = DEFAULT_GEMINI_IMAGE_VERSION_ID
     selected_narrative_model: str = cfg.GEMINI_STORYBOARDER_NARRATIVE_MODEL_ID
     selected_video_model: str = DEFAULT_OMNI_VERSION_ID
 

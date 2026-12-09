@@ -14,6 +14,7 @@
 
 """Unit tests for Gemini Image Generation model registry and configuration."""
 
+import io
 import os
 import sys
 from contextlib import nullcontext
@@ -23,6 +24,7 @@ from typing import NoReturn
 from unittest.mock import MagicMock
 
 import pytest
+from PIL import Image
 
 os.environ.setdefault("PROJECT_ID", "test-project")
 os.environ.setdefault("LOCATION", "us-central1")
@@ -32,8 +34,11 @@ os.environ.setdefault("VEO_LOCATION", "us-central1")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from config.gemini_image_models import (
+    DEFAULT_GEMINI_IMAGE_MODEL_NAME,
+    DEFAULT_GEMINI_IMAGE_VERSION_ID,
     GEMINI_IMAGE_MODELS,
     get_gemini_image_model_config,
+    parse_custom_dimensions,
 )
 from models import gemini as gemini_mod
 
@@ -80,9 +85,50 @@ def test_gemini_25_flash_image_removed() -> None:
     assert get_gemini_image_model_config("2.5-flash") is None
 
     # Surviving models remain present.
+    assert "gemini-nano-banana-3" in model_names
     assert "gemini-nano-banana-2.1" in model_names
     assert "gemini-3.1-flash-image" in model_names
     assert "gemini-3.1-flash-lite-image" in model_names
+
+
+def test_gemini_nano_banana_3_config_lookup_and_capabilities() -> None:
+    """Pin doc- and live-verified capabilities for Nano Banana 3 (GA default)."""
+    assert DEFAULT_GEMINI_IMAGE_MODEL_NAME == "gemini-nano-banana-3"
+    assert DEFAULT_GEMINI_IMAGE_VERSION_ID == "nano-banana-3"
+
+    by_short = get_gemini_image_model_config("nano-banana-3")
+    by_full = get_gemini_image_model_config("gemini-nano-banana-3")
+    assert by_short is not None
+    assert by_full == by_short
+    assert by_short.model_name == "gemini-nano-banana-3"
+    assert by_short.display_name == "Gemini Nano Banana 3"
+    assert by_short.button_label == "3"
+    assert by_short.max_input_images == 14
+    assert by_short.requires_base_url is False
+    # 14 preset aspect ratios; 9:21 is NOT supported by NB3.
+    assert len(by_short.supported_aspect_ratios) == 14
+    assert "9:21" not in by_short.supported_aspect_ratios
+    assert by_short.supported_image_sizes == ["1K", "2K", "4K", "8K"]
+    assert by_short.supports_custom_dimensions is True
+    assert by_short.supports_search is True
+    assert by_short.supports_thinking is True
+    assert by_short.supported_thinking_levels == ["MINIMAL", "MEDIUM", "HIGH"]
+    assert by_short.supports_interactions is True
+    assert "image/heic" in by_short.supported_input_mime_types
+    assert "application/pdf" in by_short.supported_input_mime_types
+    assert "video/mp4" in by_short.supported_input_mime_types
+
+
+def test_parse_custom_dimensions() -> None:
+    """Validate NB3 custom WIDTHxHEIGHT parsing bounds (512..2048)."""
+    assert parse_custom_dimensions("1536x768") == (1536, 768)
+    assert parse_custom_dimensions("512x512") == (512, 512)
+    assert parse_custom_dimensions("2048X2048") == (2048, 2048)
+    assert parse_custom_dimensions("256x512") is None
+    assert parse_custom_dimensions("4096x2048") is None
+    assert parse_custom_dimensions("4K") is None
+    assert parse_custom_dimensions("") is None
+    assert parse_custom_dimensions(None) is None
 
 
 def test_gemini_nano_banana_21_config_lookup() -> None:
@@ -301,3 +347,119 @@ def test_generate_image_thought_only_inline_data_returns_empty(
     assert gcs_uris == []
     assert captions == []
     assert thoughts == []
+
+
+def test_generate_image_nb3_custom_dimensions_mime_and_thinking(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify NB3 custom WxH omits aspect_ratio, sets JPEG ext, and uses native thinking_level."""
+    buf = io.BytesIO()
+    Image.new("RGB", (2048, 1024), color=(20, 40, 60)).save(buf, format="JPEG")
+    jpeg_bytes = buf.getvalue()
+
+    parts = [
+        SimpleNamespace(
+            thought=False,
+            text=None,
+            inline_data=SimpleNamespace(data=jpeg_bytes, mime_type="image/jpeg"),
+        ),
+    ]
+    fake_response = SimpleNamespace(
+        candidates=[
+            SimpleNamespace(
+                grounding_metadata=None,
+                content=SimpleNamespace(parts=parts),
+            ),
+        ],
+    )
+    fake_client = MagicMock()
+    fake_client.models.generate_content.return_value = fake_response
+
+    uploads: list[tuple[str, str, str, int]] = []
+
+    def fake_store_to_gcs(
+        *,
+        folder: str,
+        file_name: str,
+        mime_type: str,
+        contents: bytes,
+    ) -> str:
+        uploads.append((folder, file_name, mime_type, len(contents)))
+        return f"gs://bucket/{folder}/{file_name}"
+
+    monkeypatch.setattr(gemini_mod.GeminiModelSetup, "init", lambda **_kw: fake_client)
+    monkeypatch.setattr(gemini_mod, "store_to_gcs", fake_store_to_gcs)
+    monkeypatch.setattr(
+        gemini_mod,
+        "track_model_call",
+        lambda **_kw: nullcontext({"billing_units": {}}),
+    )
+    monkeypatch.setattr(gemini_mod, "_extract_usage_metadata", lambda _resp: {})
+
+    meta: dict[str, object] = {}
+    gcs_uris, _, _, _, _ = gemini_mod.generate_image_from_prompt_and_images(
+        prompt="Wide coastal panorama",
+        images=["gs://bucket/ref.jpg"],
+        aspect_ratio="16:9",
+        image_size="1536x768",
+        thinking_level="MEDIUM",
+        include_thoughts=False,
+        output_mime_type="image/jpeg",
+        model_name="gemini-nano-banana-3",
+        metadata_out=meta,
+    )
+
+    call_kwargs = fake_client.models.generate_content.call_args.kwargs
+    gen_cfg = call_kwargs["config"]
+    assert gen_cfg.image_config.image_size == "1536x768"
+    assert gen_cfg.image_config.aspect_ratio is None
+    assert gen_cfg.image_config.output_mime_type == "image/jpeg"
+    assert gen_cfg.thinking_config is not None
+    assert gen_cfg.thinking_config.thinking_level == gemini_mod.types.ThinkingLevel.MEDIUM
+    assert gen_cfg.thinking_config.include_thoughts is None
+
+    # Input image MIME inferred accurately from .jpg
+    sent_parts = call_kwargs["contents"][0].parts
+    assert sent_parts[1].file_data.mime_type == "image/jpeg"
+
+    # Saved with real .jpg extension + thumbnail generated for >1536px asset
+    assert len(gcs_uris) == 1
+    assert gcs_uris[0].endswith(".jpg")
+    assert len(uploads) == 2
+    assert uploads[0][2] == "image/jpeg"
+    assert uploads[1][0].endswith("/thumbnails")
+    assert meta["mime_types"] == ["image/jpeg"]
+    assert meta["resolutions"] == ["2048x1024"]
+    assert meta["thumbnail_uris"][0] is not None
+
+
+def test_generate_image_nb3_rejects_9_21_and_low_thinking(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify NB3 falls back unsupported 9:21 aspect_ratio to 1:1 and omits unsupported LOW thinking."""
+    fake_response = SimpleNamespace(candidates=[])
+    fake_client = MagicMock()
+    fake_client.models.generate_content.return_value = fake_response
+
+    monkeypatch.setattr(gemini_mod.GeminiModelSetup, "init", lambda **_kw: fake_client)
+    monkeypatch.setattr(
+        gemini_mod,
+        "track_model_call",
+        lambda **_kw: nullcontext({"billing_units": {}}),
+    )
+    monkeypatch.setattr(gemini_mod, "_extract_usage_metadata", lambda _resp: {})
+
+    gemini_mod.generate_image_from_prompt_and_images(
+        prompt="Tall tower",
+        images=[],
+        aspect_ratio="9:21",
+        image_size="8K",
+        thinking_level="LOW",
+        include_thoughts=False,
+        model_name="gemini-nano-banana-3",
+    )
+
+    gen_cfg = fake_client.models.generate_content.call_args.kwargs["config"]
+    assert gen_cfg.image_config.aspect_ratio == "1:1"
+    assert gen_cfg.image_config.image_size == "8K"
+    assert gen_cfg.thinking_config is None

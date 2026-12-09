@@ -109,7 +109,7 @@ class Default:
     INIT_VERTEX: bool = True
     GEMINI_IMAGE_GEN_MODEL: str = os.environ.get(
         "GEMINI_IMAGE_GEN_MODEL",
-        "gemini-nano-banana-2.1",
+        "gemini-nano-banana-3",
     )
     GEMINI_IMAGE_GEN_LOCATION: str = os.environ.get(
         "GEMINI_IMAGE_GEN_LOCATION",
@@ -295,7 +295,7 @@ class Default:
     )
     INTERIOR_DESIGN_IMAGE_MODEL: str = os.environ.get(
         "INTERIOR_DESIGN_IMAGE_MODEL",
-        "gemini-nano-banana-2.1",
+        "gemini-nano-banana-3",
     )
     INTERIOR_DESIGN_VIDEO_DURATION: int = int(
         os.environ.get("INTERIOR_DESIGN_VIDEO_DURATION", "6"),
@@ -321,7 +321,7 @@ class Default:
     )
     OBJECT_ROTATION_IMAGE_MODEL: str = os.environ.get(
         "OBJECT_ROTATION_IMAGE_MODEL",
-        "gemini-nano-banana-2.1",
+        "gemini-nano-banana-3",
     )
 
     image_modifiers: list[str] = field(

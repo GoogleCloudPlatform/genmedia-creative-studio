@@ -14,17 +14,47 @@
 
 """Configuration and registry for Gemini Image Generation models."""
 
+import re
 from dataclasses import dataclass, field
+
+DEFAULT_GEMINI_IMAGE_MODEL_NAME = "gemini-nano-banana-3"
+DEFAULT_GEMINI_IMAGE_VERSION_ID = "nano-banana-3"
+
+MIN_CUSTOM_DIMENSION = 512
+MAX_CUSTOM_DIMENSION = 2048
+
+_CUSTOM_DIM_RE = re.compile(r"^(\d+)[xX](\d+)$")
+
+
+def parse_custom_dimensions(image_size: str | None) -> tuple[int, int] | None:
+    """Parse and validate a custom ``WIDTHxHEIGHT`` image size string.
+
+    Nano Banana 3 supports custom dimensions from 512x512 up to 2048x2048
+    (mutually exclusive with preset ``aspect_ratio``). Returns ``(width, height)``
+    when valid, or ``None`` otherwise.
+    """
+    if not image_size:
+        return None
+    match = _CUSTOM_DIM_RE.match(image_size.strip())
+    if not match:
+        return None
+    width, height = int(match.group(1)), int(match.group(2))
+    if not (
+        MIN_CUSTOM_DIMENSION <= width <= MAX_CUSTOM_DIMENSION
+        and MIN_CUSTOM_DIMENSION <= height <= MAX_CUSTOM_DIMENSION
+    ):
+        return None
+    return width, height
 
 
 @dataclass
 class GeminiImageModelConfig:
     """Configuration for a specific Gemini Image Generation model version."""
 
-    version_id: str  # Short ID for UI/Logic (e.g., "3.0-pro", "3.1-flash")
-    model_name: str  # Full API Model ID (e.g., "gemini-3.1-flash-image")
-    display_name: str  # Human-readable name (e.g., "Gemini 3.1 Flash")
-    button_label: str  # Label for the UI button (e.g., "Flash", "Pro", "2")
+    version_id: str  # Short ID for UI/Logic (e.g., "3.0-pro", "nano-banana-3")
+    model_name: str  # Full API Model ID (e.g., "gemini-nano-banana-3")
+    display_name: str  # Human-readable name (e.g., "Gemini Nano Banana 3")
+    button_label: str  # Label for the UI button (e.g., "Pro", "2", "2.1", "3")
 
     # Capabilities
     max_input_images: int
@@ -57,11 +87,19 @@ class GeminiImageModelConfig:
         ],
     )
 
-    # Future-proofing
+    # Capabilities & Feature Flags
     supports_negative_prompt: bool = False
     supports_person_generation_filter: bool = True
     supports_search: bool = False
     supports_thinking: bool = False
+    supported_thinking_levels: list[str] = field(
+        default_factory=lambda: ["MINIMAL", "HIGH"],
+    )
+    supports_custom_dimensions: bool = False
+    supported_output_mime_types: list[str] = field(
+        default_factory=lambda: ["image/png", "image/jpeg"],
+    )
+    supports_interactions: bool = False
 
 
 # Single source of truth
@@ -198,6 +236,55 @@ GEMINI_IMAGE_MODELS: list[GeminiImageModelConfig] = [
         ],
         supports_search=True,
         supports_thinking=True,
+    ),
+    GeminiImageModelConfig(
+        version_id=DEFAULT_GEMINI_IMAGE_VERSION_ID,
+        model_name=DEFAULT_GEMINI_IMAGE_MODEL_NAME,
+        display_name="Gemini Nano Banana 3",
+        button_label="3",
+        max_input_images=14,
+        max_output_images=1,
+        requires_base_url=False,
+        # Doc & live-verified: 14 preset aspect ratios (9:21 is NOT supported).
+        supported_aspect_ratios=[
+            "1:1",
+            "3:2",
+            "2:3",
+            "3:4",
+            "4:3",
+            "1:4",
+            "4:1",
+            "4:5",
+            "5:4",
+            "1:8",
+            "8:1",
+            "9:16",
+            "16:9",
+            "21:9",
+        ],
+        supported_image_sizes=["1K", "2K", "4K", "8K"],
+        supported_input_mime_types=[
+            "image/png",
+            "image/jpeg",
+            "image/webp",
+            "image/heic",
+            "image/heif",
+            "application/pdf",
+            "video/mp4",
+            "video/quicktime",
+            "video/x-matroska",
+            "video/webm",
+            "video/mpeg",
+            "video/x-flv",
+            "video/wmv",
+            "video/3gpp",
+        ],
+        supports_search=True,
+        supports_thinking=True,
+        supported_thinking_levels=["MINIMAL", "MEDIUM", "HIGH"],
+        supports_custom_dimensions=True,
+        supported_output_mime_types=["image/png", "image/jpeg"],
+        supports_interactions=True,
     ),
 ]
 

@@ -1,54 +1,91 @@
-.gitignore
+# Cloud Build / gcloud upload exclusions.
+# Keep aligned with .dockerignore so local `docker build` and `gcloud builds submit`
+# package only the Creative Studio runtime.
+#
+# NOTE: Do NOT use `#!include:.gitignore` — `.gitignore` ignores `dist`, which would
+# strip `assets/ffmpeg/ffmpeg/package/dist/` required at runtime by Pixie Compositor
+# and Worsfold Encoder.
+
+# Version control & CI
 .git/
 .github/
+.gitignore
+.gitattributes
+.geminiignore
 
-venv
-.venv
-__pycache__
-.ruff_cache
+# Local dev environments, caches & secrets
+venv/
+.venv/
+.security-audit-venv/
+__pycache__/
+*.py[cod]
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
 .env
 .env*
-.vscode
+.vscode/
 .DS_Store
-
-samples/
-
-.gemini/
-
 .commit.txt
+gha-creds-*.json
+*.db
+
+# Local agent / workspace state
+.gemini/
+.beads/
+.dolt/
+*.gate.lock*
+.antigravitycli/
+.jetskicli/
+.serena/
+.genkit/
+
+# Non-runtime directories (not imported or served by the Cloud Run container)
+experiments/
+docs-site/
+docs/
+deploy/
+archive/
+test/
+scripts/
+tools/
+samples/
+recaps/
+plans/
+local/
+**/node_modules/
+
+# Non-runtime root docs, templates & tooling metadata
+# (Keep README.md — referenced by pyproject.toml)
+AGENTS.md
+GEMINI.md
+CHANGELOG.md
+CONTRIBUTING.md
+FAQ.md
+developers_guide.md
+environment_variables.md
+dotenv.template
+build.sh
+devserver.sh
+idx-template.json
+idx-template.nix
+renovate.json
+release-please-config.json
+.release-please-manifest.json
+terraform.tfvars.example
 
 ### Terraform ###
-# Local .terraform directories
-**/.terraform/*
-
-# .tfstate files
+**/.terraform/
 *.tfstate
 *.tfstate.*
-
-# Crash log files
 crash.log
 crash.*.log
-
-# Exclude all .tfvars files, which are likely to contain sensitive data, such as
-# password, private keys, and other secrets. These should not be part of version
-# control as they are data points which are potentially sensitive and subject
-# to change depending on the environment.
 *.tfvars
 *.tfvars.json
-
-# Ignore override files as they are usually used to override resources locally and so
-# are not checked in
 override.tf
 override.tf.json
 *_override.tf
 *_override.tf.json
-
-# Include override files you do wish to add to version control using negated pattern
-# !example_override.tf
-
-# Include tfplan files to ignore the plan output of command: terraform plan -out=tfplan
-# example: *tfplan*
-
-# Ignore CLI configuration files
 .terraformrc
 terraform.rc
+.terraform.lock.hcl

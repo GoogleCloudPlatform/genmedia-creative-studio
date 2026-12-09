@@ -1,0 +1,93 @@
+# Docker build context exclusions.
+# Keep aligned with .gcloudignore so `COPY . .` in Dockerfile only packages the
+# Creative Studio runtime (excluding experiments, docs-site, deploy, tests, etc.).
+#
+# NOTE: Do NOT ignore `dist` globally — `assets/ffmpeg/ffmpeg/package/dist/` is
+# served at runtime by Pixie Compositor and Worsfold Encoder.
+
+# Version control, CI & build ignore/config files
+.git/
+.github/
+.gitignore
+.gitattributes
+.geminiignore
+.gcloudignore
+.dockerignore
+cloudbuild.yaml
+
+# Local dev environments, caches & secrets
+venv/
+.venv/
+.security-audit-venv/
+**/__pycache__/
+**/*.py[cod]
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
+.env
+.env*
+.vscode/
+.DS_Store
+.commit.txt
+gha-creds-*.json
+*.db
+
+# Local agent / workspace state
+.gemini/
+.beads/
+.dolt/
+*.gate.lock*
+.antigravitycli/
+.jetskicli/
+.serena/
+.genkit/
+
+# Non-runtime directories (not imported or served by the container)
+experiments/
+docs-site/
+docs/
+deploy/
+archive/
+test/
+scripts/
+tools/
+samples/
+recaps/
+plans/
+local/
+**/node_modules/
+
+# Non-runtime root docs, templates & tooling metadata
+# (Keep README.md — referenced by pyproject.toml)
+AGENTS.md
+GEMINI.md
+CHANGELOG.md
+CONTRIBUTING.md
+FAQ.md
+developers_guide.md
+environment_variables.md
+dotenv.template
+build.sh
+devserver.sh
+idx-template.json
+idx-template.nix
+renovate.json
+release-please-config.json
+.release-please-manifest.json
+terraform.tfvars.example
+
+### Terraform ###
+**/.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+*.tfvars
+*.tfvars.json
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+.terraform.lock.hcl

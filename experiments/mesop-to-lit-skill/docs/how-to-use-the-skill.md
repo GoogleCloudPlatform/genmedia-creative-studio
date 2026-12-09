@@ -261,7 +261,7 @@ an optional `client=None` is a legitimate minimal seam fix.
 The skill is proven, not aspirational:
 
 - **The Promptlandia checklist slice** was converted end-to-end with the skill (source in
-  `experiments/.../examples/promptlandia-checklist-slice/`). Observed, reproducible outcomes:
+  `experiments/mesop-to-lit-skill/examples/promptlandia-checklist-slice-webawesome/`). Observed, reproducible outcomes:
   - **Backend:** `pytest` → **15 passed** (happy path, 422 ×2, error-envelope, parse-fallback,
     CSP, 3 path-traversal variants, carried-over parser/service unit tests).
   - **Frontend:** `vitest run` → **16 passed** (`checklist-results`, `prompt-input`,

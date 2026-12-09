@@ -27,7 +27,7 @@ mesop-to-lit-skill/
                                          #   assist-scaffold/endpoints/components/testing)
     scripts/analyze_mesop_app.py         #   the deterministic, stdlib-only analyzer
   docs/how-to-use-the-skill.md           # operator-facing how-to (when to use, invoke, workflows, pitfalls)
-  examples/promptlandia-checklist-slice/ # the converted app SOURCE (proof; build artifacts excluded)
+  examples/promptlandia-checklist-slice-webawesome/ # the converted Web Awesome app SOURCE (proof; build artifacts excluded)
   evidence/                              # assessment reports, conversion results, quality-gate reviews
 ```
 
@@ -38,7 +38,7 @@ reports that back it.
 ## Status / evidence
 
 **Proven.** The skill was validated by converting the Promptlandia **checklist vertical slice**
-end-to-end with it (source in `examples/promptlandia-checklist-slice/`). The conversion is green on
+end-to-end with it (source in `examples/promptlandia-checklist-slice-webawesome/`). The conversion is green on
 all three gates — **backend `pytest` 15 passed**, **frontend `vitest` 16 passed**, **`vite build`
 clean**, and **no `mesop` imports remain**. The ASSESS half was additionally validated on a small
 app (`babel`) and on GMCS (~28k LOC, 42 routes) without crashing. The skill and the converted slice

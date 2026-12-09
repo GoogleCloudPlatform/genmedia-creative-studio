@@ -15,7 +15,6 @@
       "matchManagers": ["pip_requirements"],
       "matchFileNames": [
         "requirements.txt",
-        "experiments/babel/app/requirements.txt",
         "experiments/mcp-genmedia/sample-agents/adk/requirements.txt",
         "experiments/promptlandia/requirements.txt"
       ],

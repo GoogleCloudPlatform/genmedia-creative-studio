@@ -16,9 +16,6 @@
 ## Promptlandia
 /experiments/promptlandia/ @ghchinoy @dkashkin
 
-## Babel
-/experiments/babel/ @ghchinoy
-
 ## Creative Generative Workflow
 /experiments/creative-genmedia-workflow/ @GoogleCloudPlatform/google-cloud-aaie @mandieq
 

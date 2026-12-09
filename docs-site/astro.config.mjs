@@ -172,7 +172,7 @@ export default defineConfig({
 						{
 							label: 'Audio & Voice',
 							items: [
-								{ label: 'Babel', slug: 'experiments/babel' },
+								{ label: 'Babel (Archived)', slug: 'experiments/babel' },
 							]
 						}
 					]

@@ -44,7 +44,7 @@ the two can disagree, they are the ones that need care:
 | Component | Export generator command | Is the export consumed? |
 |---|---|---|
 | `.` (core app) | `uv export --format requirements-txt --no-hashes` | Near-vestigial. The Docker build uses `uv sync` (not the export), and CI uses `uv run`. The **only** consumer is `scripts/local_security_audit.sh`, whose `PIP_AUDIT_REQUIREMENTS` defaults to `requirements.txt`. |
-| `experiments/babel/app` | `uv pip compile pyproject.toml` | **Yes** — `experiments/babel/app/Dockerfile` runs `pip install -r requirements.txt`. |
+| `archive/babel/app` *(archived 2026-12-09)* | *(archived — `uv.lock` removed, manifests suffixed `.archived`)* | No longer applicable (tracked in `#2244`). |
 | `experiments/mcp-genmedia/sample-agents/adk` | `uv export --format requirements-txt --no-hashes` | No — there is no Dockerfile, and the component's README instructs `uv sync`, so nothing reads the export. |
 | `experiments/promptlandia` | `uv export --format requirements-txt` (with hashes) | No — no Dockerfile consumes it. |
 

@@ -7,13 +7,13 @@
     "url": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio.git",
     "source": "github"
   },
-  "version": "3.26.0",
+  "version": "3.26.1",
   "packages": [
     {
       "registry_type": "go",
       "registry_base_url": "https://pkg.go.dev",
       "identifier": "github.com/GoogleCloudPlatform/genmedia-creative-studio/experiments/mcp-genmedia/mcp-genmedia-go/mcp-omni-go",
-      "version": "3.26.0",
+      "version": "3.26.1",
       "transport": {
         "type": "stdio"
       },
@@ -26,11 +26,11 @@
           "name": "GOOGLE_CLOUD_PROJECT"
         },
         {
-            "description": "The Google Cloud region for the APIs (e.g., `us-central1`).",
-            "is_required": false,
-            "format": "string",
-            "is_secret": false,
-            "name": "LOCATION"
+          "description": "The Google Cloud region for the APIs (e.g., `us-central1`).",
+          "is_required": false,
+          "format": "string",
+          "is_secret": false,
+          "name": "LOCATION"
         }
       ]
     }

@@ -1,0 +1,35 @@
+# Exclude workspace files, secrets, compiled local binaries, and non-build docs
+# from Cloud Build uploads under experiments/mcp-genmedia/mcp-genmedia-go/.
+# Keep Dockerfile, .dockerignore, cloudbuild.yaml, VERSION, and Go module sources.
+.git/
+.gitignore
+.golangci.yml
+.goreleaser.yaml
+.DS_Store
+.env
+.env*
+*.log
+
+go.work
+go.work.sum
+
+mcp-avtool-go/mcp-avtool-go
+mcp-chirp3-go/mcp-chirp3-go
+mcp-gemini-go/mcp-gemini-go
+mcp-gemini-transcribe-go/mcp-gemini-transcribe-go
+mcp-imagen-go/mcp-imagen-go
+mcp-lyria-go/mcp-lyria-go
+mcp-nanobanana-go/mcp-nanobanana-go
+mcp-omni-go/mcp-omni-go
+mcp-veo-go/mcp-veo-go
+**/mcp-test-bin
+
+*.md
+**/*.md
+Makefile
+deploy-cloudrun.sh
+install.sh
+install-online.sh
+test-transport-handshake.sh
+**/verify.sh
+**/server.json

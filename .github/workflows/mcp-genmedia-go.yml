@@ -34,7 +34,7 @@ jobs:
       working-directory: experiments/mcp-genmedia/mcp-genmedia-go/mcp-common
 
     - name: Setup mcptools
-      run: go install github.com/f/mcptools/cmd/mcptools@latest
+      run: go install github.com/f/mcptools/cmd/mcptools@v0.7.1
 
 
     - name: Install golangci-lint

@@ -29,6 +29,13 @@ import (
 	common "github.com/GoogleCloudPlatform/genmedia-creative-studio/experiments/mcp-genmedia/mcp-genmedia-go/mcp-common"
 )
 
+// Package-level seams for unit testing without live Vertex Interactions API
+// calls or GCS writes. Production code uses the default common helpers.
+var (
+	generateOmniVideoFn = common.GenerateOmniVideo
+	renderOmniResultFn  = common.RenderOmniResult
+)
+
 // omniVideoGenerationHandler is a thin MCP wrapper around the shared mcp-common
 // Omni plumbing: it parses/validates the tool arguments via
 // common.ParseOmniToolArgs, calls the shared common.GenerateOmniVideo entry
@@ -62,7 +69,7 @@ func omniVideoGenerationHandler(ctx context.Context, request mcp.CallToolRequest
 	log.Printf("Calling GenerateOmniVideo Model=%s resolution=%q aspect_ratio=%q duration=%ds sample_count=%d images=%d videos=%d", parsed.Params.Model, parsed.Params.Resolution, parsed.Params.AspectRatio, parsed.Params.DurationSeconds, parsed.Params.SampleCount, len(parsed.Params.Images), len(parsed.Params.Videos))
 	startTime := time.Now()
 
-	result, err := common.GenerateOmniVideo(ctx, appConfig, parsed.Params)
+	result, err := generateOmniVideoFn(ctx, appConfig, parsed.Params)
 
 	apiCallDuration := time.Since(startTime)
 	log.Printf("GenerateOmniVideo call took: %v", apiCallDuration)
@@ -72,10 +79,13 @@ func omniVideoGenerationHandler(ctx context.Context, request mcp.CallToolRequest
 		span.RecordError(err)
 		return mcp.NewToolResultError(fmt.Sprintf("error generating Omni video: %v", err)), nil
 	}
+	if result == nil {
+		return mcp.NewToolResultError("error generating Omni video: empty result"), nil
+	}
 	span.SetAttributes(attribute.Int("video_count", len(result.Videos)))
 
 	// --- Render / persist output (shared) ---
-	content, err := common.RenderOmniResult(ctx, result, parsed.OutputDir, parsed.GCSBucketURI, parsed.OutputFilename)
+	content, err := renderOmniResultFn(ctx, result, parsed.OutputDir, parsed.GCSBucketURI, parsed.OutputFilename)
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}

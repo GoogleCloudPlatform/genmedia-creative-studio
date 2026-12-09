@@ -10,7 +10,54 @@
       "release-type": "simple",
       "package-name": "genmedia-mcp-servers",
       "changelog-path": "CHANGELOG.md",
-      "version-file": "VERSION"
+      "version-file": "VERSION",
+      "extra-files": [
+        {
+          "type": "json",
+          "path": "mcp-avtool-go/server.json",
+          "jsonpath": "$..version"
+        },
+        {
+          "type": "json",
+          "path": "mcp-chirp3-go/server.json",
+          "jsonpath": "$..version"
+        },
+        {
+          "type": "json",
+          "path": "mcp-gemini-go/server.json",
+          "jsonpath": "$..version"
+        },
+        {
+          "type": "json",
+          "path": "mcp-gemini-transcribe-go/server.json",
+          "jsonpath": "$..version"
+        },
+        {
+          "type": "json",
+          "path": "mcp-imagen-go/server.json",
+          "jsonpath": "$..version"
+        },
+        {
+          "type": "json",
+          "path": "mcp-lyria-go/server.json",
+          "jsonpath": "$..version"
+        },
+        {
+          "type": "json",
+          "path": "mcp-nanobanana-go/server.json",
+          "jsonpath": "$..version"
+        },
+        {
+          "type": "json",
+          "path": "mcp-omni-go/server.json",
+          "jsonpath": "$..version"
+        },
+        {
+          "type": "json",
+          "path": "mcp-veo-go/server.json",
+          "jsonpath": "$..version"
+        }
+      ]
     }
   }
 }

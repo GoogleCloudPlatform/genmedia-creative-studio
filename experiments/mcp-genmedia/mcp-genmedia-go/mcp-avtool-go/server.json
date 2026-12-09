@@ -1,0 +1,38 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-07-09/server.schema.json",
+  "name": "io.github.GoogleCloudPlatform/genmedia-creative-studio-mcp-avtool-go",
+  "description": "Provides audio and video compositing, conversion, trimming, resizing, loudness normalization, and media inspection using FFmpeg and FFprobe.",
+  "status": "active",
+  "repository": {
+    "url": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio.git",
+    "source": "github"
+  },
+  "version": "3.26.0",
+  "packages": [
+    {
+      "registry_type": "go",
+      "registry_base_url": "https://pkg.go.dev",
+      "identifier": "github.com/GoogleCloudPlatform/genmedia-creative-studio/experiments/mcp-genmedia/mcp-genmedia-go/mcp-avtool-go",
+      "version": "3.26.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "environment_variables": [
+        {
+          "description": "Your Google Cloud project ID.",
+          "is_required": true,
+          "format": "string",
+          "is_secret": false,
+          "name": "GOOGLE_CLOUD_PROJECT"
+        },
+        {
+          "description": "The Google Cloud region for the APIs (e.g., `us-central1`).",
+          "is_required": false,
+          "format": "string",
+          "is_secret": false,
+          "name": "LOCATION"
+        }
+      ]
+    }
+  ]
+}

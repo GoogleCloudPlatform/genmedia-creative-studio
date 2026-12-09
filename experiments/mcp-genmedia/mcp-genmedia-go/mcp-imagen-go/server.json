@@ -2,18 +2,18 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-07-09/server.schema.json",
   "name": "io.github.GoogleCloudPlatform/genmedia-creative-studio-mcp-imagen-go",
   "description": "Enables image generation using Google's Imagen models via Vertex AI.",
-  "status": "active",
+  "status": "deprecated",
   "repository": {
-    "url": "ssh://git@github.com/GoogleCloudPlatform/genmedia-creative-studio.git",
+    "url": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio.git",
     "source": "github"
   },
-  "version": "1.0.0",
+  "version": "3.26.0",
   "packages": [
     {
       "registry_type": "go",
       "registry_base_url": "https://pkg.go.dev",
-      "identifier": "github.com/GoogleCloudPlatform/genmedia-creative-studio/mcp-genmedia/mcp-genmedia-go/mcp-imagen-go",
-      "version": "1.0.0",
+      "identifier": "github.com/GoogleCloudPlatform/genmedia-creative-studio/experiments/mcp-genmedia/mcp-genmedia-go/mcp-imagen-go",
+      "version": "3.26.0",
       "transport": {
         "type": "stdio"
       },

@@ -4,7 +4,10 @@ steps:
     'build',
     '-t', '$_IMAGE',
     '--build-arg', 'SERVER_NAME=$_SERVER_NAME',
+    '--build-arg', 'VERSION=$_VERSION',
     '.'
   ]
+substitutions:
+  _VERSION: ''
 images:
 - '$_IMAGE'

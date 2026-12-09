@@ -1,0 +1,37 @@
+# Exclude workspace files, secrets, compiled local binaries, and non-build docs
+# from container builds under experiments/mcp-genmedia/mcp-genmedia-go/.
+.git/
+.gitignore
+.golangci.yml
+.goreleaser.yaml
+.DS_Store
+.env
+.env*
+*.log
+
+# Never copy go.work into single-module Docker builds (see GEMINI.md).
+go.work
+go.work.sum
+
+# Compiled local server binaries (all 9 servers + test binaries).
+mcp-avtool-go/mcp-avtool-go
+mcp-chirp3-go/mcp-chirp3-go
+mcp-gemini-go/mcp-gemini-go
+mcp-gemini-transcribe-go/mcp-gemini-transcribe-go
+mcp-imagen-go/mcp-imagen-go
+mcp-lyria-go/mcp-lyria-go
+mcp-nanobanana-go/mcp-nanobanana-go
+mcp-omni-go/mcp-omni-go
+mcp-veo-go/mcp-veo-go
+**/mcp-test-bin
+
+# Scripts and docs not needed by go build (keep VERSION!).
+*.md
+**/*.md
+Makefile
+deploy-cloudrun.sh
+install.sh
+install-online.sh
+test-transport-handshake.sh
+**/verify.sh
+**/server.json

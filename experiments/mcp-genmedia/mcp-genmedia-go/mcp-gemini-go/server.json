@@ -4,16 +4,16 @@
   "description": "Provides a multimodal interface to Google's Gemini models.",
   "status": "active",
   "repository": {
-    "url": "ssh://git@github.com/GoogleCloudPlatform/genmedia-creative-studio.git",
+    "url": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio.git",
     "source": "github"
   },
-  "version": "1.0.0",
+  "version": "3.26.0",
   "packages": [
     {
       "registry_type": "go",
       "registry_base_url": "https://pkg.go.dev",
-      "identifier": "github.com/GoogleCloudPlatform/genmedia-creative-studio/mcp-genmedia/mcp-genmedia-go/mcp-gemini-go",
-      "version": "1.0.0",
+      "identifier": "github.com/GoogleCloudPlatform/genmedia-creative-studio/experiments/mcp-genmedia/mcp-genmedia-go/mcp-gemini-go",
+      "version": "3.26.0",
       "transport": {
         "type": "stdio"
       },

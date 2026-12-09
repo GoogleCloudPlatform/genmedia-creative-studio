@@ -51,13 +51,14 @@ func OutputRoot() (string, error) {
 		return "", fmt.Errorf("cannot resolve absolute output root for %q: %w", root, err)
 	}
 
-	// Resolve symlinks when the root exists so a symlinked base cannot be used to
-	// escape confinement. If the root does not exist yet, fall back to the cleaned
-	// absolute path (EvalSymlinks errors on non-existent paths).
-	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
-		return resolved, nil
+	// Resolve symlinks through the deepest existing ancestor so a symlinked base
+	// cannot escape confinement and non-existent output roots still match
+	// canonical ancestor resolution (e.g. macOS /var -> /private/var).
+	resolved, err := resolveExistingAncestorSymlinks(abs)
+	if err != nil {
+		return "", fmt.Errorf("cannot resolve symlinks for output root %q: %w", root, err)
 	}
-	return abs, nil
+	return resolved, nil
 }
 
 // ResolveConfinedOutputDir validates a caller-supplied output directory against
@@ -114,9 +115,16 @@ func ResolveConfinedOutputDir(userDir string) (string, error) {
 
 	joined := filepath.Join(base, cleaned)
 
-	// Defense in depth: verify prefix containment. Even after the checks above, a
-	// relative path must resolve to a descendant of (or equal to) the base.
-	rel, err := filepath.Rel(base, joined)
+	// Walk up to the deepest existing path component (using Lstat so broken
+	// symlinks are caught rather than skipped) and resolve symlinks so an
+	// existing symlink inside base cannot redirect writes outside base.
+	resolvedTarget, err := resolveExistingAncestorSymlinks(joined)
+	if err != nil {
+		return "", fmt.Errorf("output directory %q failed symlink validation under %q: %w", userDir, base, err)
+	}
+
+	// Defense in depth: verify prefix containment after symlink resolution.
+	rel, err := filepath.Rel(base, resolvedTarget)
 	if err != nil {
 		return "", fmt.Errorf("output directory %q could not be resolved under the output root %q: %w", userDir, base, err)
 	}
@@ -124,7 +132,40 @@ func ResolveConfinedOutputDir(userDir string) (string, error) {
 		return "", fmt.Errorf("output directory %q escapes the output root %q", userDir, base)
 	}
 
-	return joined, nil
+	return resolvedTarget, nil
+}
+
+// resolveExistingAncestorSymlinks walks up from target until finding the
+// deepest component that exists according to os.Lstat, resolves symlinks on that
+// ancestor via filepath.EvalSymlinks, and re-joins the non-existent tail
+// segments. Broken symlinks fail closed because os.Lstat succeeds on the link
+// itself while filepath.EvalSymlinks returns an error.
+func resolveExistingAncestorSymlinks(target string) (string, error) {
+	cur := filepath.Clean(target)
+	var tail []string
+
+	for {
+		_, err := os.Lstat(cur)
+		if err == nil {
+			resolved, evalErr := filepath.EvalSymlinks(cur)
+			if evalErr != nil {
+				return "", evalErr
+			}
+			for i := len(tail) - 1; i >= 0; i-- {
+				resolved = filepath.Join(resolved, tail[i])
+			}
+			return resolved, nil
+		}
+		if !os.IsNotExist(err) {
+			return "", err
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return target, nil
+		}
+		tail = append(tail, filepath.Base(cur))
+		cur = parent
+	}
 }
 
 // hasDotDotSegment reports whether the (already forward-slash-normalized) path

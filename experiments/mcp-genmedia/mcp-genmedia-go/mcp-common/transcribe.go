@@ -30,7 +30,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"path"
 	"strings"
 	"time"
@@ -201,6 +200,8 @@ func Transcribe(ctx context.Context, client *genai.Client, p TranscribeParams) (
 	return mapTranscribeResponse(model, resp), nil
 }
 
+const maxTranscribeInlineBytes int64 = 50 * 1024 * 1024
+
 // buildTranscribeContents constructs the single-part audio content for the
 // request, reading the local file when needed.
 func buildTranscribeContents(p TranscribeParams) ([]*genai.Content, error) {
@@ -214,7 +215,7 @@ func buildTranscribeContents(p TranscribeParams) ([]*genai.Content, error) {
 	case p.GCSURI != "":
 		part = genai.NewPartFromURI(p.GCSURI, p.MimeType)
 	case p.LocalPath != "":
-		data, err := os.ReadFile(p.LocalPath)
+		data, err := ReadLocalInputFile(p.LocalPath, maxTranscribeInlineBytes)
 		if err != nil {
 			return nil, fmt.Errorf("transcribe: failed to read audio file %q: %w", p.LocalPath, err)
 		}

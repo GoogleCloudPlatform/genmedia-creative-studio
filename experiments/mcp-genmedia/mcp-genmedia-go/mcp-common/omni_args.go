@@ -29,7 +29,6 @@ import (
 	"fmt"
 	"log"
 	"math"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -348,14 +347,6 @@ func RenderOmniResult(ctx context.Context, result *OmniResult, outputDir, gcsBuc
 			fileName = names[n]
 		}
 
-		// Collision policy: overwrite with a warning (design §4e). Surface a local
-		// collision before the shared seam truncates the file.
-		if outputDir != "" {
-			if _, statErr := os.Stat(filepath.Join(outputDir, fileName)); statErr == nil {
-				log.Printf("Warning: output file %q already exists in %s; overwriting (collision policy).", fileName, outputDir)
-			}
-		}
-
 		persisted, err := PersistMediaOutputs(ctx, MediaArtifact{
 			Data:     videoBytes,
 			MimeType: mimeType,
@@ -436,19 +427,7 @@ func parseMediaRefs(arg any, kind string) ([]OmniMediaRef, error) {
 			refs = append(refs, OmniMediaRef{URI: path, MimeType: mimeType})
 			continue
 		}
-		// Guard against inlining an oversized file: stat first, and reject files
-		// above the inline cap with a hint to use a gs:// URI instead.
-		info, statErr := os.Stat(path)
-		if statErr != nil {
-			return nil, fmt.Errorf("failed to read %s file %q: %w", kind, path, statErr)
-		}
-		if info.IsDir() {
-			return nil, fmt.Errorf("%s path %q is a directory, not a file (expected a local media file or a gs:// URI)", kind, path)
-		}
-		if info.Size() > maxInlineMediaBytes {
-			return nil, fmt.Errorf("%s file %q is %d bytes, exceeding the %d-byte inline limit; upload it to GCS and pass a gs:// URI instead", kind, path, info.Size(), maxInlineMediaBytes)
-		}
-		data, err := os.ReadFile(path)
+		data, err := ReadLocalInputFile(path, maxInlineMediaBytes)
 		if err != nil {
 			return nil, fmt.Errorf("failed to read %s file %q: %w", kind, path, err)
 		}

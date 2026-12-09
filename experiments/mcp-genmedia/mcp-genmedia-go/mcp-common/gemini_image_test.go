@@ -362,3 +362,40 @@ func TestBuildMixedOutputFilenames(t *testing.T) {
 		t.Errorf("mixed ext = %v, want %v", got, want)
 	}
 }
+
+func TestBuildGeminiImageInteractionRequestBlocksLocalInputsOverHTTP(t *testing.T) {
+	dir := t.TempDir()
+	basePath := filepath.Join(dir, "base.png")
+	maskPath := filepath.Join(dir, "mask.png")
+	_ = os.WriteFile(basePath, []byte("BASEPNG"), 0o600)
+	_ = os.WriteFile(maskPath, []byte("MASKPNG"), 0o600)
+
+	SetActiveTransport("http")
+	t.Cleanup(func() { SetActiveTransport("stdio") })
+	t.Setenv(InputRootEnvVar, "")
+
+	req, err := ParseGeminiImageArgs(map[string]any{
+		"prompt":     "edit mask",
+		"base_image": basePath,
+		"mask_image": maskPath,
+	}, &Config{})
+	if err != nil {
+		t.Fatalf("ParseGeminiImageArgs: %v", err)
+	}
+	if _, err := buildGeminiImageInteractionRequest(req); err == nil || !strings.Contains(err.Error(), "disabled over http") {
+		t.Fatalf("expected HTTP local-input rejection for base_image/mask_image, got: %v", err)
+	}
+
+	// gs:// URIs remain allowed over HTTP transport.
+	gcsReq, err := ParseGeminiImageArgs(map[string]any{
+		"prompt":     "edit mask",
+		"base_image": "gs://bucket/base.png",
+		"mask_image": "gs://bucket/mask.png",
+	}, &Config{})
+	if err != nil {
+		t.Fatalf("ParseGeminiImageArgs(gcs): %v", err)
+	}
+	if _, err := buildGeminiImageInteractionRequest(gcsReq); err != nil {
+		t.Fatalf("expected gs:// mask inputs to succeed over HTTP, got: %v", err)
+	}
+}

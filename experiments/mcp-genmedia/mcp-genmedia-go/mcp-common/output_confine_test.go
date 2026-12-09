@@ -85,6 +85,49 @@ func TestResolveConfinedOutputDir(t *testing.T) {
 			}
 		}
 	})
+
+	t.Run("rejects symlink escaping output root", func(t *testing.T) {
+		outside := t.TempDir()
+		escapeLink := filepath.Join(base, "escape_link")
+		if err := os.Symlink(outside, escapeLink); err != nil {
+			t.Fatalf("Symlink: %v", err)
+		}
+		if _, err := ResolveConfinedOutputDir("escape_link"); err == nil {
+			t.Fatal("expected symlink pointing outside root to be rejected")
+		}
+		if _, err := ResolveConfinedOutputDir("escape_link/new_child"); err == nil {
+			t.Fatal("expected non-existent child under escaping symlink to be rejected")
+		}
+	})
+
+	t.Run("rejects broken symlink inside output root", func(t *testing.T) {
+		dangling := filepath.Join(base, "dangling_link")
+		if err := os.Symlink(filepath.Join(t.TempDir(), "does_not_exist"), dangling); err != nil {
+			t.Fatalf("Symlink: %v", err)
+		}
+		if _, err := ResolveConfinedOutputDir("dangling_link/out"); err == nil {
+			t.Fatal("expected broken symlink to fail closed")
+		}
+	})
+
+	t.Run("allows symlink staying inside output root", func(t *testing.T) {
+		realSub := filepath.Join(base, "real_sub")
+		if err := os.MkdirAll(realSub, 0o755); err != nil {
+			t.Fatalf("MkdirAll: %v", err)
+		}
+		internalLink := filepath.Join(base, "alias_sub")
+		if err := os.Symlink(realSub, internalLink); err != nil {
+			t.Fatalf("Symlink: %v", err)
+		}
+		got, err := ResolveConfinedOutputDir("alias_sub/nested")
+		if err != nil {
+			t.Fatalf("unexpected error for in-root symlink: %v", err)
+		}
+		want := filepath.Join(resolvedBase, "real_sub", "nested")
+		if got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	})
 }
 
 // TestOutputRootDefaultsToWorkingDir confirms the root defaults to the process

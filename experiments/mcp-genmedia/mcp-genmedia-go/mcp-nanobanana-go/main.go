@@ -19,11 +19,8 @@ package main
 import (
 	"context"
 	"flag"
-	"fmt"
 	"log"
-	"net/http"
 	"os"
-	"strconv"
 	"time"
 
 	common "github.com/GoogleCloudPlatform/genmedia-creative-studio/experiments/mcp-genmedia/mcp-genmedia-go/mcp-common"
@@ -114,37 +111,12 @@ func main() {
 	}
 	s.AddTool(tool, handlerWithClient)
 
-	switch transport {
-	case "sse":
-		ssePort := 8081 // Default SSE port
-		if port != 0 {
-			ssePort = port
-		} else if p, err := strconv.Atoi(os.Getenv("PORT")); err == nil {
-			ssePort = p
-		}
-		log.Printf("Starting %s MCP Server (Version: %s, Transport: sse, Port: %d)", serviceName, version, ssePort)
-		sseServer := server.NewSSEServer(s, server.WithBaseURL(fmt.Sprintf("http://localhost:%d", ssePort)))
-		if err := sseServer.Start(fmt.Sprintf(":%d", ssePort)); err != nil {
-			log.Fatalf("SSE Server error: %v", err)
-		}
-	case "http":
-		httpPort := 8080 // Default HTTP port
-		if port != 0 {
-			httpPort = port
-		} else if p, err := strconv.Atoi(os.Getenv("PORT")); err == nil {
-			httpPort = p
-		}
-		log.Printf("Starting %s MCP Server (Version: %s, Transport: http, Port: %d)", serviceName, version, httpPort)
-		http.Handle("/mcp", server.NewStreamableHTTPServer(s))
-		if err := http.ListenAndServe(fmt.Sprintf(":%d", httpPort), nil); err != nil {
-			log.Fatalf("HTTP Server error: %v", err)
-		}
-	case "stdio":
-		log.Printf("Starting %s MCP Server (Version: %s, Transport: stdio)", serviceName, version)
-		if err := server.ServeStdio(s); err != nil {
-			log.Fatalf("STDIO Server error: %v", err)
-		}
-	default:
-		log.Fatalf("Unsupported transport type: %s. Please use 'stdio', 'sse', or 'http'.", transport)
+	if err := common.ServeMCP(s, common.ServeOptions{
+		ServiceName: serviceName,
+		Version:     version,
+		Transport:   transport,
+		Port:        port,
+	}); err != nil {
+		log.Fatalf("%v", err)
 	}
 }

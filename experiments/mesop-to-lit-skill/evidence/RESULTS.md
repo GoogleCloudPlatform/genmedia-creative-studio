@@ -264,8 +264,7 @@ A dedicated spike test slice was created at `examples/promptlandia-checklist-sli
 - **Full backward compatibility:** Material 3 is preserved via `--target-ui material-web` in `analyze_mesop_app.py` and dedicated recipes in the skill references.
 
 ## 4. Where everything lives
-- Converted app (M3 reference): `examples/promptlandia-checklist-slice/` (backend root + `web/`).
-- Converted app (Web Awesome spike): `examples/promptlandia-checklist-slice-webawesome/` (backend root + `web/`).
+- Converted app (Web Awesome default): `examples/promptlandia-checklist-slice-webawesome/` (backend root + `web/`). *(The earlier Material Web reference slice `examples/promptlandia-checklist-slice/` was removed to avoid duplicate maintenance; its history remains in git.)*
 - ASSIST skill refs: `skill/mesop-to-lit/references/assist-{scaffold,endpoints,components,testing}.md`
   + the filled ASSIST section in `skill/mesop-to-lit/SKILL.md`.
 - Project log: `project-log/conv-dev.md`.

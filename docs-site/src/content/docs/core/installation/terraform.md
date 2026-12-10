@@ -32,3 +32,7 @@ To deploy into multiple projects, isolate the state per environment using any on
 - A **different state bucket** per project (`terraform init -backend-config="bucket=..."`), or
 - A **different `prefix`** per project (`terraform init -backend-config="prefix=creative-studio/<env>"`), or
 - Separate **Terraform workspaces** (`terraform workspace new <env>`).
+
+## Static Compliance & OSCAL Mapping
+
+All Terraform modules under `deploy/terraform/` are continuously scanned on pull requests by `Terraform Compliance CI` (Checkov built-in GCP/Kubernetes rules plus custom NIST SP 800-53 policies `CKV_GMCS_GCP_1..5` defined in `deploy/terraform/policies/` and configured in `deploy/terraform/.checkov.yaml`). See **[Compliance & OSCAL](/genmedia-creative-studio/core/compliance/)** for the full Terraform control-to-code mapping, shared responsibility boundaries, and SSP import instructions.

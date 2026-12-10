@@ -104,3 +104,9 @@ When adding a new generative model, page, or creative workflow to GenMedia Creat
 3. **Default `person_generation` conservatively:** Use `allow_adult` for human-capable video workflows and `dont_allow` for architectural or product-only scenes unless the workflow explicitly requires `allow_all`.
 4. **Never disable safety filters on user-facing generation:** Keep Vertex AI's default safety settings on generation paths; reserve `BLOCK_NONE` strictly for internal evaluation/audit helpers.
 5. **Preserve provenance metadata:** Persist C2PA manifests and avoid lossy re-encoding steps that strip embedded Content Credentials or SynthID watermarks.
+
+---
+
+## 5. Related Compliance Documentation
+
+For how these Responsible AI and provenance controls align with **NIST AI RMF 1.0** alongside GenMedia Creative Studio's **NIST SP 800-53 Rev 5 OSCAL Component Definition** and shared responsibility boundaries, see **[Compliance & OSCAL](/genmedia-creative-studio/core/compliance/)**.

@@ -101,6 +101,7 @@ export default defineConfig({
 						{ label: 'Using the Studio', slug: 'core/usage' },
 						{ label: 'Architecture', slug: 'core/architecture' },
 						{ label: 'Responsible AI & Safety', slug: 'core/responsible-ai' },
+						{ label: 'Compliance & OSCAL', slug: 'core/compliance' },
 						{
 							label: 'Foundation Models',
 							items: [

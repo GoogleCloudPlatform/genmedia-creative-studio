@@ -1,0 +1,57 @@
+// OSCAL 3-layer compliance-as-code stack and shared responsibility boundary.
+digraph core_oscal_compliance {
+  label = "GenMedia Creative Studio · OSCAL 3-layer stack & shared responsibility";
+  rankdir = LR;
+  ranksep = 0.55;
+  nodesep = 0.35;
+  compound = true;
+
+  subgraph cluster_control {
+    label = "1. Control Layer (NIST)";
+    catalog [label="NIST SP 800-53 Rev 5\nOSCAL Catalog (v1.3.0)", class="code"];
+    airmf   [label="NIST AI RMF 1.0\nGOVERN · MAP · MEASURE · MANAGE", class="agent-violet"];
+  }
+
+  subgraph cluster_impl {
+    label = "2. Implementation Layer (Repository)";
+    class = "accent";
+    app_comp [label="Core App (software)\n13 controls · Python/FastAPI", class="primary"];
+    tf_comp  [label="Terraform (service)\n9 controls · Cloud Run / GKE", class="agent-blue"];
+    compdef  [label="component-definition.json\nOSCAL v1.1.3", class="code positive"];
+  }
+
+  subgraph cluster_shared {
+    label = "Shared Responsibility Inputs";
+    gcp_inh  [label="GCP Inherited Controls\nIAP · KMS · Vertex AI · Cloud Run", class="store"];
+    cust_cfg [label="Customer Configured\nALLOWED_HOSTS · SHARED_LIBRARY\nIAP Groups · Org Policies", class="emphasis"];
+  }
+
+  subgraph cluster_assess {
+    label = "3. Assessment Layer (CI Evidence)";
+    py_ci    [label="Python Tests CI\n19 suites · 238 tests", class="code"];
+    tf_ci    [label="Terraform Compliance CI\nCheckov + CKV_GMCS_*", class="code"];
+    oscal_ci [label="OSCAL Validation CI\nNIST v1.1.3 Schema + Drift", class="code"];
+  }
+
+  ssp  [label="Enterprise SSP\nCustomer Authorization Boundary", class="terminal positive"];
+  poam [label="Assessment Results (AR)\n& POA&M Tracking (bd)", class="terminal"];
+
+  catalog -> compdef  [label="source href", class="primary"];
+  airmf   -> app_comp [label="RAI · SynthID · C2PA", class="async"];
+
+  app_comp -> compdef [class="primary"];
+  tf_comp  -> compdef [class="primary"];
+
+  compdef  -> ssp [label="import component-def", class="primary"];
+  gcp_inh  -> ssp [label="leveraged controls", class="muted"];
+  cust_cfg -> ssp [label="parameters & IAM", class="emphasis"];
+
+  app_comp -> py_ci    [label="security tests", class="muted"];
+  tf_comp  -> tf_ci    [label="87 checks", class="muted"];
+  compdef  -> oscal_ci [label="schema & drift", class="primary"];
+
+  py_ci    -> poam [label="JUnit XML", class="async"];
+  tf_ci    -> poam [label="SARIF + JUnit", class="async"];
+  oscal_ci -> poam [label="Drift JUnit", class="async"];
+  poam     -> ssp  [label="continuous evidence", class="positive"];
+}

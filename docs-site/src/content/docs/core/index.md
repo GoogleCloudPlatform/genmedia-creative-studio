@@ -26,6 +26,7 @@ Current featureset:
 - **Text & Ideation:** [Gemini Writers Workshop](/genmedia-creative-studio/core/foundation-models/writers-workshop/)
 - **Creative Workflows:** [Storyboarder](/genmedia-creative-studio/core/workflows/storyboarder/), [Character Consistency](/genmedia-creative-studio/core/workflows/character-consistency/), [Shop the Look](/genmedia-creative-studio/core/workflows/shop-the-look/), [Interior Design](/genmedia-creative-studio/core/workflows/interior-design/), [Virtual Try-On](/genmedia-creative-studio/core/workflows/virtual-try-on/), [Starter Pack](/genmedia-creative-studio/core/workflows/starter-pack/), [Motion Portraits](/genmedia-creative-studio/core/workflows/motion-portraits/), [Pixie Compositor](/genmedia-creative-studio/core/workflows/pixie-compositor/)
 - **Studio Asset Library:** Persistent Firestore & Cloud Storage media browser with provenance inspection
+- **Compliance-as-Code (OSCAL):** Validated NIST OSCAL v1.1.3 Component Definition (`compliance/oscal/component-definition.json`) mapping Core App and Terraform controls to NIST SP 800-53 Rev 5 and NIST AI RMF, backed by automated security, Checkov, and OSCAL drift CI gates ([Compliance & OSCAL](/genmedia-creative-studio/core/compliance/))
 
 Built using [Mesop](https://mesop-dev.github.io/mesop/), an open-source Python UI framework used at Google for rapid AI app development, and the [Studio-style app scaffold](https://github.com/ghchinoy/studio-scaffold).
 

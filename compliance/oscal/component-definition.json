@@ -1,0 +1,1826 @@
+{
+  "component-definition": {
+    "uuid": "c466a63a-d9fe-4228-b92a-200819dd80dd",
+    "metadata": {
+      "title": "GenMedia Creative Studio Core Application and Terraform Deployment OSCAL Component Definition",
+      "last-modified": "2026-12-10T15:00:00Z",
+      "version": "1.27.0",
+      "oscal-version": "1.1.3",
+      "roles": [
+        {
+          "id": "provider",
+          "title": "Application and IaC Maintainer (GenMedia Creative Studio)"
+        },
+        {
+          "id": "cloud-provider",
+          "title": "Cloud Infrastructure Provider (Google Cloud Platform)"
+        },
+        {
+          "id": "customer",
+          "title": "Deploying Organization / System Owner"
+        }
+      ],
+      "parties": [
+        {
+          "uuid": "f6946a85-8934-4216-a496-d83177c1e40a",
+          "type": "organization",
+          "name": "GenMedia Creative Studio Maintainers",
+          "links": [
+            {
+              "href": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio",
+              "rel": "website"
+            }
+          ]
+        },
+        {
+          "uuid": "3e0b058a-0b5a-45a0-8d53-818da03a9147",
+          "type": "organization",
+          "name": "Google Cloud Platform",
+          "links": [
+            {
+              "href": "https://cloud.google.com/security/compliance",
+              "rel": "website"
+            }
+          ]
+        }
+      ],
+      "remarks": "Reusable NIST OSCAL Component Definition for importing GenMedia Creative Studio security controls into a deploying organization's System Security Plan (SSP). Each deploying organization owns its GCP project boundary, IAM group membership, organization policies, and full SSP."
+    },
+    "components": [
+      {
+        "uuid": "72382b37-cf9c-4393-93bf-e3d9708edc6c",
+        "type": "software",
+        "title": "GenMedia Creative Studio Core Application",
+        "description": "Python 3.14 FastAPI + Mesop web application providing generative media workflows over Google Cloud Vertex AI, Cloud Storage, Firestore, and Cloud Tasks.",
+        "purpose": "Serves the GenMedia Creative Studio interactive UI, media proxy, signed-URL endpoints, and Cloud Tasks callbacks on TCP port 8080.",
+        "props": [
+          {
+            "name": "runtime",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "value": "python-3.14-fastapi-mesop"
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "value": "main.py"
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "value": "Dockerfile"
+          }
+        ],
+        "responsible-roles": [
+          {
+            "role-id": "provider",
+            "party-uuids": [
+              "f6946a85-8934-4216-a496-d83177c1e40a"
+            ]
+          },
+          {
+            "role-id": "cloud-provider",
+            "party-uuids": [
+              "3e0b058a-0b5a-45a0-8d53-818da03a9147"
+            ]
+          },
+          {
+            "role-id": "customer"
+          }
+        ],
+        "protocols": [
+          {
+            "uuid": "94a4b6f5-e6f7-449c-8fdb-f272365edc56",
+            "name": "http",
+            "title": "Application ASGI/WSGI HTTP server (TLS terminated at Cloud Run or External HTTPS Load Balancer)",
+            "port-ranges": [
+              {
+                "start": 8080,
+                "end": 8080,
+                "transport": "TCP"
+              }
+            ]
+          }
+        ],
+        "control-implementations": [
+          {
+            "uuid": "ddfbb331-541a-475f-b28a-46ff4a98aab5",
+            "source": "#23da20a5-c890-4cd0-b16d-54e1ba167050",
+            "description": "NIST SP 800-53 Rev 5 security controls implemented by the GenMedia Creative Studio Core Application, with explicit delineation of Google Cloud inherited and customer-configured responsibilities.",
+            "implemented-requirements": [
+              {
+                "uuid": "5ebe8041-a781-4c23-9fe4-fed5e4dcdb1a",
+                "control-id": "ia-2",
+                "description": "Application Implemented: In deployed (non-local) environments, common/verified_identity.py (verify_iap_assertion, get_verified_user_identity) cryptographically verifies the ES256 X-Goog-IAP-JWT-Assertion header against Google IAP public certs (https://www.gstatic.com/iap/verify/public_key), asserting issuer https://cloud.google.com/iap, configured audience IAP_JWT_AUDIENCE, and token expiry; plaintext identity headers are never trusted. main.py (set_request_context) rejects unauthenticated requests to non-public paths with HTTP 403 when REQUIRE_AUTHENTICATED_USER is true. Startup guards validate_identity_config (config/default.py) and validate_serving_environment (main.py) fail fast if IAP_JWT_AUDIENCE is unset in iap mode or if local mock auth is detected under managed-platform markers (K_SERVICE or KUBERNETES_SERVICE_HOST). common/identity.py (set_internal_scope_headers) strips all client-supplied copies of X-Internal-Verified-User-Email and X-Internal-Session-Id before writing server-verified values across the ASGI-to-WSGI bridge. GCP Inherited: Identity-Aware Proxy (IAP) edge authentication, Google Identity MFA/SSO, and IAP signing key rotation. Customer Configured: Setting non-local APP_ENV, per-environment IAP_JWT_AUDIENCE, REQUIRE_AUTHENTICATED_USER=true, and IAP user/group IAM policies.",
+                "props": [
+                  {
+                    "name": "implementation-status",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "partial"
+                  },
+                  {
+                    "name": "responsibility",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "shared"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "common/verified_identity.py"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "common/identity.py"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "main.py"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "config/default.py"
+                  },
+                  {
+                    "name": "env-var",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "APP_ENV"
+                  },
+                  {
+                    "name": "env-var",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "IAP_JWT_AUDIENCE"
+                  },
+                  {
+                    "name": "env-var",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "REQUIRE_AUTHENTICATED_USER"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "test/test_verified_identity.py"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "test/test_identity.py"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": ".github/workflows/python-tests.yml"
+                  }
+                ],
+                "responsible-roles": [
+                  {
+                    "role-id": "provider",
+                    "party-uuids": [
+                      "f6946a85-8934-4216-a496-d83177c1e40a"
+                    ]
+                  },
+                  {
+                    "role-id": "cloud-provider",
+                    "party-uuids": [
+                      "3e0b058a-0b5a-45a0-8d53-818da03a9147"
+                    ]
+                  },
+                  {
+                    "role-id": "customer"
+                  }
+                ]
+              },
+              {
+                "uuid": "b3eb5d20-ba9a-4dbd-9722-add36d48e806",
+                "control-id": "ia-5",
+                "description": "Application Implemented: No static service-account JSON keys or hardcoded credentials are stored in source code. Runtime calls use Application Default Credentials (google.auth.default()) and IAM signBlob impersonated credentials (impersonated_credentials.Credentials scoped to devstorage.read_only) to mint short-lived V4 GCS signed URLs: 15-minute expiration on /api/get_signed_url (main.py) and 60-minute validity with a 50-minute bounded in-memory cache on display URLs (common/utils.py). Task endpoints validate Google-signed OIDC bearer tokens rather than shared static secrets (common/task_auth.py). GCP Inherited: Keyless IAM service account token minting, Workload Identity credential issuance, and IAP certificate rotation. Customer Configured: Configuring SERVICE_ACCOUNT_EMAIL and storing any optional external secrets out-of-band in Secret Manager.",
+                "props": [
+                  {
+                    "name": "implementation-status",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "partial"
+                  },
+                  {
+                    "name": "responsibility",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "shared"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "main.py"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "common/utils.py"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "common/task_auth.py"
+                  },
+                  {
+                    "name": "env-var",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "SERVICE_ACCOUNT_EMAIL"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "test/test_signed_url_endpoint.py"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "test/test_signed_display_urls.py"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": ".github/workflows/python-tests.yml"
+                  }
+                ],
+                "set-parameters": [
+                  {
+                    "param-id": "ia-05_odp.01",
+                    "values": [
+                      "15 minutes for /api/get_signed_url V4 signed URLs; 60 minutes validity (50-minute cache TTL) for signed display URLs"
+                    ]
+                  }
+                ],
+                "responsible-roles": [
+                  {
+                    "role-id": "provider",
+                    "party-uuids": [
+                      "f6946a85-8934-4216-a496-d83177c1e40a"
+                    ]
+                  },
+                  {
+                    "role-id": "cloud-provider",
+                    "party-uuids": [
+                      "3e0b058a-0b5a-45a0-8d53-818da03a9147"
+                    ]
+                  },
+                  {
+                    "role-id": "customer"
+                  }
+                ]
+              },
+              {
+                "uuid": "4655cca6-dbfd-4bb9-acfa-5bbbdc58e880",
+                "control-id": "ia-8",
+                "description": "Application Implemented: Non-user service-to-service callbacks from Cloud Tasks to POST /api/veo/thumbnail (routers/veo_router.py) are authenticated server-side by common/task_auth.py (authorize_cloud_task_caller, verify_oidc_token). In deployed environments the endpoint fails closed (HTTP 403) unless the Authorization Bearer OIDC token verifies cryptographically against Google OAuth2 certificates with issuer https://accounts.google.com, target URL audience {API_BASE_URL}/api/veo/thumbnail, email_verified=true, and exact email match to SERVICE_ACCOUNT_EMAIL. common/tasks.py (enqueue_thumbnail_task) attaches the OIDC token when K_SERVICE is present. GCP Inherited: Cloud Tasks OIDC token minting and Google OAuth2 key management. Customer Configured: Ensuring API_BASE_URL, SERVICE_ACCOUNT_EMAIL, and THUMBNAIL_QUEUE_ID match the deployed topology (automated by Terraform).",
+                "props": [
+                  {
+                    "name": "implementation-status",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "implemented"
+                  },
+                  {
+                    "name": "responsibility",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "shared"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "common/task_auth.py"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "common/tasks.py"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "routers/veo_router.py"
+                  },
+                  {
+                    "name": "env-var",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "API_BASE_URL"
+                  },
+                  {
+                    "name": "env-var",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "SERVICE_ACCOUNT_EMAIL"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "test/test_veo_thumbnail_authz.py"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "test/test_veo_router_authz.py"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": ".github/workflows/python-tests.yml"
+                  }
+                ],
+                "responsible-roles": [
+                  {
+                    "role-id": "provider",
+                    "party-uuids": [
+                      "f6946a85-8934-4216-a496-d83177c1e40a"
+                    ]
+                  },
+                  {
+                    "role-id": "cloud-provider",
+                    "party-uuids": [
+                      "3e0b058a-0b5a-45a0-8d53-818da03a9147"
+                    ]
+                  }
+                ]
+              },
+              {
+                "uuid": "a1a2d462-4148-45f2-a493-494cbb348a4f",
+                "control-id": "ac-3",
+                "description": "Application Implemented: Server-side Firestore ownership and read authorization is centralized in common/authz.py (enforce_ownership, authorize_snapshot, authorize_existing_document, authorize_attribution, authorize_read) using exclusively the server-derived verified user email. All write, update, and delete paths are strictly owner-scoped and prevent attribution forgery. Single-document reads default to owner-only and return an indistinguishable None/404 for missing or unauthorized documents (eliminating existence oracles); common/metadata.py (get_media_item_by_id) opts into read-only cross-user access only when SHARED_LIBRARY is enabled. Media proxy (/media/{bucket}/{path}), /api/get_signed_url, and /api/convert_to_gif (main.py) enforce deployed-env authentication and a fail-closed GCS bucket allowlist (common/storage.py:_allowed_proxy_buckets, _is_proxy_bucket_allowed) returning generic HTTP 404 for disallowed buckets, with GIF conversion bounded by GIF_MAX_SOURCE_MB (200 MB) and GIF_MAX_DURATION_S (60 s). GCP Inherited: Cloud Run, IAP, Cloud Storage, and Firestore IAM enforcement. Customer Configured: Setting SHARED_LIBRARY (true for org-shared read-only library vs. false for strict owner-only read tenancy), configuring bucket variables (GENMEDIA_BUCKET, VIDEO_BUCKET, IMAGE_BUCKET, MEDIA_BUCKET, GCS_ASSETS_BUCKET), and managing IAP access groups.",
+                "props": [
+                  {
+                    "name": "implementation-status",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "partial"
+                  },
+                  {
+                    "name": "responsibility",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "shared"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "common/authz.py"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "common/metadata.py"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "common/storage.py"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "main.py"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "routers/veo_router.py"
+                  },
+                  {
+                    "name": "env-var",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "SHARED_LIBRARY"
+                  },
+                  {
+                    "name": "env-var",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "GENMEDIA_BUCKET"
+                  },
+                  {
+                    "name": "env-var",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "GIF_MAX_SOURCE_MB"
+                  },
+                  {
+                    "name": "env-var",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "GIF_MAX_DURATION_S"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "test/test_authz_ownership.py"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "test/test_read_authz.py"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "test/test_library_tenancy.py"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "test/test_media_chooser_authz.py"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "test/test_media_proxy_bucket_allowlist.py"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "test/test_convert_to_gif_authz.py"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "test/test_veo_router_authz.py"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": ".github/workflows/python-tests.yml"
+                  }
+                ],
+                "responsible-roles": [
+                  {
+                    "role-id": "provider",
+                    "party-uuids": [
+                      "f6946a85-8934-4216-a496-d83177c1e40a"
+                    ]
+                  },
+                  {
+                    "role-id": "cloud-provider",
+                    "party-uuids": [
+                      "3e0b058a-0b5a-45a0-8d53-818da03a9147"
+                    ]
+                  },
+                  {
+                    "role-id": "customer"
+                  }
+                ]
+              },
+              {
+                "uuid": "b443282a-a7fd-41e5-bc8d-a74cc5085b49",
+                "control-id": "ac-6",
+                "description": "Application Implemented: Signed-URL impersonated credentials in main.py and common/utils.py request only the read-only scope https://www.googleapis.com/auth/devstorage.read_only. Unused workflows such as Object Rotation are disabled by default via EDIT_IMAGES_ENABLED=false (config/default.py) so /object-rotation is not imported or registered in main.py unless explicitly enabled. Write/delete operations remain strictly owner-only even when SHARED_LIBRARY is enabled. GCP Inherited: Cloud Run gVisor container sandboxing, GKE Autopilot runtime isolation, and GCP IAM policy enforcement. Customer Configured: Restricting end-user IAM roles to roles/iap.httpsResourceAccessor and reviewing optional feature flags.",
+                "props": [
+                  {
+                    "name": "implementation-status",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "partial"
+                  },
+                  {
+                    "name": "responsibility",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "shared"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "config/default.py"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "main.py"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "Dockerfile"
+                  },
+                  {
+                    "name": "env-var",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "EDIT_IMAGES_ENABLED"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "test/test_authz_ownership.py"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "test/test_signed_url_endpoint.py"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": ".github/workflows/python-tests.yml"
+                  }
+                ],
+                "responsible-roles": [
+                  {
+                    "role-id": "provider",
+                    "party-uuids": [
+                      "f6946a85-8934-4216-a496-d83177c1e40a"
+                    ]
+                  },
+                  {
+                    "role-id": "cloud-provider",
+                    "party-uuids": [
+                      "3e0b058a-0b5a-45a0-8d53-818da03a9147"
+                    ]
+                  },
+                  {
+                    "role-id": "customer"
+                  }
+                ],
+                "remarks": "Open POA&M hardening candidate: root Dockerfile does not yet declare a non-root USER directive; Cloud Run gVisor and GKE Autopilot provide platform container isolation in the interim."
+              },
+              {
+                "uuid": "8f9dab71-61f2-4b50-81dd-73bcc9874ac3",
+                "control-id": "sc-8",
+                "description": "Application Implemented: add_global_csp middleware in main.py invokes common/http_security.py (should_send_hsts) to emit Strict-Transport-Security: max-age=31536000; includeSubDomains on deployed non-local hosts, alongside a global Content-Security-Policy header on every HTTP response. GCP Inherited: TLS 1.2/1.3 termination at Cloud Run or the External HTTPS Load Balancer with Google-managed certificates, plus encrypted Google backbone transport to Vertex AI, GCS, Firestore, and Cloud Tasks. Customer Configured: Providing custom domain DNS records when use_lb=true and setting non-local APP_ENV.",
+                "props": [
+                  {
+                    "name": "implementation-status",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "partial"
+                  },
+                  {
+                    "name": "responsibility",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "shared"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "common/http_security.py"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "main.py"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "test/test_http_security.py"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": ".github/workflows/python-tests.yml"
+                  }
+                ],
+                "set-parameters": [
+                  {
+                    "param-id": "sc-08_odp",
+                    "values": [
+                      "confidentiality",
+                      "integrity"
+                    ]
+                  }
+                ],
+                "responsible-roles": [
+                  {
+                    "role-id": "provider",
+                    "party-uuids": [
+                      "f6946a85-8934-4216-a496-d83177c1e40a"
+                    ]
+                  },
+                  {
+                    "role-id": "cloud-provider",
+                    "party-uuids": [
+                      "3e0b058a-0b5a-45a0-8d53-818da03a9147"
+                    ]
+                  },
+                  {
+                    "role-id": "customer"
+                  }
+                ]
+              },
+              {
+                "uuid": "4a5f9c5b-8e3a-41bc-a79f-5990df4b1b56",
+                "control-id": "sc-23",
+                "description": "Application Implemented: HostAllowlistMiddleware (main.py) backed by common/http_security.py (resolve_allowed_hosts, effective_host) restricts accepted Host and X-Forwarded-Host headers to explicit literal hostnames from ALLOWED_HOSTS (or API_BASE_URL fallback), rejecting wildcards and returning HTTP 400 (or WebSocket close 1008) on disallowed hosts so Mesop's Origin-versus-Host CSRF guard on /__ui__ cannot be bypassed via spoofed forwarded headers. CORSMiddleware in main.py is disabled by default (same-origin only) and rejects wildcard '*' origins unless explicitly configured via CORS_ALLOWED_ORIGINS or CORS_ORIGIN_REGEX. Session cookies are set with HttpOnly and SameSite=Lax (main.py), and common/storage.py (get_or_create_session) rotates to a fresh UUID4 session if a presented cookie matches a session record owned by a different verified identity. GCP Inherited: IAP signed session cookie validation. Customer Configured: Setting ALLOWED_HOSTS (populated automatically by Terraform) and keeping CORS_ALLOWED_ORIGINS scoped strictly to trusted origins.",
+                "props": [
+                  {
+                    "name": "implementation-status",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "partial"
+                  },
+                  {
+                    "name": "responsibility",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "shared"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "common/http_security.py"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "main.py"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "common/storage.py"
+                  },
+                  {
+                    "name": "env-var",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "ALLOWED_HOSTS"
+                  },
+                  {
+                    "name": "env-var",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "CORS_ALLOWED_ORIGINS"
+                  },
+                  {
+                    "name": "env-var",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "CORS_ORIGIN_REGEX"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "test/test_host_header_csrf.py"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "test/test_cors_policy.py"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "test/test_authz_ownership.py"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": ".github/workflows/python-tests.yml"
+                  }
+                ],
+                "responsible-roles": [
+                  {
+                    "role-id": "provider",
+                    "party-uuids": [
+                      "f6946a85-8934-4216-a496-d83177c1e40a"
+                    ]
+                  },
+                  {
+                    "role-id": "cloud-provider",
+                    "party-uuids": [
+                      "3e0b058a-0b5a-45a0-8d53-818da03a9147"
+                    ]
+                  },
+                  {
+                    "role-id": "customer"
+                  }
+                ]
+              },
+              {
+                "uuid": "88143f28-dcd4-4337-9950-6b1038aa8568",
+                "control-id": "si-11",
+                "description": "Application Implemented: unhandled_exception_handler in main.py delegates to common/http_security.py (public_error_body) so deployed environments return only a generic JSON error message plus the request correlation_id, suppressing exception text and stack traces (exposed only for LOCAL_APP_ENVS). API handlers (/media/{bucket}/{path}, /api/get_signed_url, /api/convert_to_gif) log exception details server-side with correlation_id_var and return sanitized 404/500 responses without exposing internal errors or distinguishing disallowed buckets from missing objects.",
+                "props": [
+                  {
+                    "name": "implementation-status",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "implemented"
+                  },
+                  {
+                    "name": "responsibility",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "application"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "common/http_security.py"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "main.py"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "test/test_http_security.py"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "test/test_signed_url_endpoint.py"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "test/test_media_proxy_bucket_allowlist.py"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": ".github/workflows/python-tests.yml"
+                  }
+                ],
+                "set-parameters": [
+                  {
+                    "param-id": "si-11_odp",
+                    "values": [
+                      "Authorized Cloud Logging operators and maintainers via server-side correlation IDs"
+                    ]
+                  }
+                ],
+                "responsible-roles": [
+                  {
+                    "role-id": "provider",
+                    "party-uuids": [
+                      "f6946a85-8934-4216-a496-d83177c1e40a"
+                    ]
+                  }
+                ]
+              },
+              {
+                "uuid": "7b330175-9e69-492e-9641-4e59efc6c670",
+                "control-id": "au-3",
+                "description": "Application Implemented: Outermost set_correlation_id middleware (main.py) backed by common/http_security.py (resolve_correlation_id) assigns a sanitized X-Correlation-ID (matching [A-Za-z0-9._-]{1,64} or generated UUID4) to every HTTP request including early 400/403/500 rejections, stores it in correlation_id_var for server logs, and echoes it in the response header. Security verification failures (common/verified_identity.py, routers/veo_router.py) and structured telemetry events (common/analytics.py) log request context to Cloud Logging. GCP Inherited: Cloud Logging ingestion, Load Balancer HTTP access logs (log_config.enable=true), and GCP Admin Activity Audit Logs. Customer Configured: Enabling Data Access Audit Logs, log retention policies, and SIEM export sinks.",
+                "props": [
+                  {
+                    "name": "implementation-status",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "partial"
+                  },
+                  {
+                    "name": "responsibility",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "shared"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "common/http_security.py"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "common/analytics.py"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "main.py"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "test/test_http_security.py"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "test/test_telemetry.py"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": ".github/workflows/python-tests.yml"
+                  }
+                ],
+                "responsible-roles": [
+                  {
+                    "role-id": "provider",
+                    "party-uuids": [
+                      "f6946a85-8934-4216-a496-d83177c1e40a"
+                    ]
+                  },
+                  {
+                    "role-id": "cloud-provider",
+                    "party-uuids": [
+                      "3e0b058a-0b5a-45a0-8d53-818da03a9147"
+                    ]
+                  },
+                  {
+                    "role-id": "customer"
+                  }
+                ]
+              },
+              {
+                "uuid": "55974987-5b54-432b-9117-d5b0b7770ab9",
+                "control-id": "cm-7",
+                "description": "Application Implemented: Required Google Cloud APIs are minimized to a single canonical 16-API allowlist in deploy/scripts/apis.txt kept in parity with deploy/terraform/modules/project-services/variables.tf and gated in CI (.github/workflows/terraform-compliance.yml). Build context exclusion rules in .dockerignore and .gcloudignore strip non-runtime directories (experiments/, docs-site/, docs/, deploy/, archive/, test/, scripts/, tools/, .beads/) from built container images, guarded by test/test_build_context_ignores.py. Optional routes (Object Rotation) stay disabled by default via EDIT_IMAGES_ENABLED=false. Customer Configured: Enforcing GCP Organization Policy service restrictions (gcp.restrictServiceUsage) and disabling unused features.",
+                "props": [
+                  {
+                    "name": "implementation-status",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "partial"
+                  },
+                  {
+                    "name": "responsibility",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "shared"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "deploy/scripts/apis.txt"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": ".dockerignore"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": ".gcloudignore"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "test/test_build_context_ignores.py"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": ".github/workflows/python-tests.yml"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": ".github/workflows/terraform-compliance.yml"
+                  },
+                  {
+                    "name": "gcp-api",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "aiplatform.googleapis.com"
+                  },
+                  {
+                    "name": "gcp-api",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "artifactregistry.googleapis.com"
+                  },
+                  {
+                    "name": "gcp-api",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "certificatemanager.googleapis.com"
+                  },
+                  {
+                    "name": "gcp-api",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "cloudbuild.googleapis.com"
+                  },
+                  {
+                    "name": "gcp-api",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "cloudresourcemanager.googleapis.com"
+                  },
+                  {
+                    "name": "gcp-api",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "cloudtasks.googleapis.com"
+                  },
+                  {
+                    "name": "gcp-api",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "compute.googleapis.com"
+                  },
+                  {
+                    "name": "gcp-api",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "containerscanning.googleapis.com"
+                  },
+                  {
+                    "name": "gcp-api",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "firestore.googleapis.com"
+                  },
+                  {
+                    "name": "gcp-api",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "iamcredentials.googleapis.com"
+                  },
+                  {
+                    "name": "gcp-api",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "iap.googleapis.com"
+                  },
+                  {
+                    "name": "gcp-api",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "logging.googleapis.com"
+                  },
+                  {
+                    "name": "gcp-api",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "run.googleapis.com"
+                  },
+                  {
+                    "name": "gcp-api",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "serviceusage.googleapis.com"
+                  },
+                  {
+                    "name": "gcp-api",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "storage.googleapis.com"
+                  },
+                  {
+                    "name": "gcp-api",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "texttospeech.googleapis.com"
+                  }
+                ],
+                "set-parameters": [
+                  {
+                    "param-id": "cm-07_odp.06",
+                    "values": [
+                      "16 canonical GCP APIs declared in deploy/scripts/apis.txt; optional secretmanager.googleapis.com and container.googleapis.com remain dormant unless enabled"
+                    ]
+                  }
+                ],
+                "responsible-roles": [
+                  {
+                    "role-id": "provider",
+                    "party-uuids": [
+                      "f6946a85-8934-4216-a496-d83177c1e40a"
+                    ]
+                  },
+                  {
+                    "role-id": "customer"
+                  }
+                ]
+              },
+              {
+                "uuid": "72f1338e-2484-4f8d-b9d2-e87c11bec52b",
+                "control-id": "cm-8",
+                "description": "Application Implemented: All direct and transitive Python runtime dependencies are declared in pyproject.toml and cryptographically locked in uv.lock (with derived requirements.txt synced from uv export), and application release metadata (VERSION, BUILD_COMMIT, BUILD_DATE) is exposed via config/default.py. GCP Inherited: Artifact Registry container digest inventory and Cloud Asset Inventory. Customer Configured: Integrating project Cloud Asset Inventory into enterprise CMDB and SBOM tracking.",
+                "props": [
+                  {
+                    "name": "implementation-status",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "partial"
+                  },
+                  {
+                    "name": "responsibility",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "shared"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "pyproject.toml"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "uv.lock"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "config/default.py"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": ".github/workflows/python-tests.yml"
+                  }
+                ],
+                "responsible-roles": [
+                  {
+                    "role-id": "provider",
+                    "party-uuids": [
+                      "f6946a85-8934-4216-a496-d83177c1e40a"
+                    ]
+                  },
+                  {
+                    "role-id": "cloud-provider",
+                    "party-uuids": [
+                      "3e0b058a-0b5a-45a0-8d53-818da03a9147"
+                    ]
+                  },
+                  {
+                    "role-id": "customer"
+                  }
+                ]
+              },
+              {
+                "uuid": "f315819a-a3ba-49fa-861f-22ebd5844692",
+                "control-id": "sa-10",
+                "description": "Application Implemented: All GitHub Actions workflows in .github/workflows/ pin every third-party action to a full 40-character commit SHA, declare minimal permissions (contents: read) with persist-credentials: false, avoid secrets: inherit, and are continuously gated on PRs by check_action_pins, zizmor, and Google GitHub Admin Actions Security scans. Core security unit tests (.github/workflows/python-tests.yml), Terraform compliance checks (.github/workflows/terraform-compliance.yml), and OSCAL schema/drift validation (.github/workflows/oscal-validation.yml) run automatically on pull requests and emit machine-readable JUnit XML and SARIF reports. Customer Configured: Enforcing branch protection, signed commits, and peer review gates in downstream mirrors.",
+                "props": [
+                  {
+                    "name": "implementation-status",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "implemented"
+                  },
+                  {
+                    "name": "responsibility",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "application"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": ".github/workflows/python-tests.yml"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": ".github/workflows/terraform-compliance.yml"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": ".github/workflows/oscal-validation.yml"
+                  }
+                ],
+                "responsible-roles": [
+                  {
+                    "role-id": "provider",
+                    "party-uuids": [
+                      "f6946a85-8934-4216-a496-d83177c1e40a"
+                    ]
+                  },
+                  {
+                    "role-id": "customer"
+                  }
+                ]
+              },
+              {
+                "uuid": "ce8f4a21-6843-4b23-a575-ee638b9f6ec2",
+                "control-id": "si-2",
+                "description": "Application Implemented: Automated dependency updates are managed via Renovate (renovate.json) and pyproject.toml enforces explicit minimum security floor pins for transitive packages (Werkzeug, PyJWT, urllib3, certifi, opentelemetry-api, pillow) so lockfile re-resolution cannot silently downgrade below patched versions. Core security regression tests execute on every dependency PR. GCP Inherited: Cloud Run managed runtime patching, GKE Autopilot automated node upgrades, and Artifact Registry container vulnerability scanning. Customer Configured: Redeploying rebuilt images within organizational vulnerability remediation SLAs.",
+                "props": [
+                  {
+                    "name": "implementation-status",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "partial"
+                  },
+                  {
+                    "name": "responsibility",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "shared"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "renovate.json"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "pyproject.toml"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": ".github/workflows/python-tests.yml"
+                  }
+                ],
+                "responsible-roles": [
+                  {
+                    "role-id": "provider",
+                    "party-uuids": [
+                      "f6946a85-8934-4216-a496-d83177c1e40a"
+                    ]
+                  },
+                  {
+                    "role-id": "cloud-provider",
+                    "party-uuids": [
+                      "3e0b058a-0b5a-45a0-8d53-818da03a9147"
+                    ]
+                  },
+                  {
+                    "role-id": "customer"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "uuid": "1a46235e-a23e-4510-a7c8-ec0a3aac58cb",
+        "type": "service",
+        "title": "GenMedia Creative Studio Terraform Deployment Modules",
+        "description": "Modular Terraform infrastructure-as-code definitions under deploy/terraform/ provisioning Google Cloud Run or GKE Autopilot compute, IAM service accounts and conditional bindings, GCS buckets, Firestore Native database, Cloud Tasks, Artifact Registry, Secret Manager containers, and External HTTPS Load Balancer with IAP.",
+        "purpose": "Codifies repeatable, least-privilege Google Cloud infrastructure baselines for deploying GenMedia Creative Studio into customer-owned GCP projects.",
+        "props": [
+          {
+            "name": "iac-engine",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "value": "terraform"
+          },
+          {
+            "name": "terraform-module",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "value": "deploy/terraform/cloudrun/main.tf"
+          },
+          {
+            "name": "terraform-module",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "value": "deploy/terraform/gke/main.tf"
+          }
+        ],
+        "responsible-roles": [
+          {
+            "role-id": "provider",
+            "party-uuids": [
+              "f6946a85-8934-4216-a496-d83177c1e40a"
+            ]
+          },
+          {
+            "role-id": "cloud-provider",
+            "party-uuids": [
+              "3e0b058a-0b5a-45a0-8d53-818da03a9147"
+            ]
+          },
+          {
+            "role-id": "customer"
+          }
+        ],
+        "control-implementations": [
+          {
+            "uuid": "299dd12a-3417-44a6-84df-21f984984161",
+            "source": "#23da20a5-c890-4cd0-b16d-54e1ba167050",
+            "description": "NIST SP 800-53 Rev 5 infrastructure security controls implemented declaratively by deploy/terraform/ modules and verified in CI by Checkov static compliance checks.",
+            "implemented-requirements": [
+              {
+                "uuid": "4394b882-d047-4586-b91a-4fd097f29257",
+                "control-id": "ac-3",
+                "description": "IaC Implemented: deploy/terraform/modules/data-stores/main.tf (google_storage_bucket.assets) enforces public_access_prevention=\"enforced\", uniform_bucket_level_access=true, and explicit CORS origin allowlisting (var.cors_domains); deploy/terraform/modules/artifact-registry/main.tf (module.source_bucket) likewise sets public_access_prevention=\"enforced\". deploy/terraform/modules/cloud-run-service/main.tf sets ingress=INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER and default_uri_disabled=true behind the IAP-enabled External HTTPS Load Balancer (deploy/terraform/modules/networking-lb/main.tf, enable_iap=true) when use_lb=true, or enables native Cloud Run IAP (iap_enabled=true) when use_lb=false, granting roles/run.invoker strictly to the IAP service identity. deploy/terraform/modules/gke-workload/main.tf attaches a GCE BackendConfig with IAP enabled (var.enable_iap). GCP Inherited: Cloud Storage, Cloud Run, and GKE Ingress IAP/IAM control-plane enforcement. Customer Configured: Supplying initial_user, managing roles/iap.httpsResourceAccessor group membership, and selecting use_lb/domain parameters.",
+                "props": [
+                  {
+                    "name": "implementation-status",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "partial"
+                  },
+                  {
+                    "name": "responsibility",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "shared"
+                  },
+                  {
+                    "name": "terraform-module",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "deploy/terraform/modules/data-stores/main.tf"
+                  },
+                  {
+                    "name": "terraform-module",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "deploy/terraform/modules/cloud-run-service/main.tf"
+                  },
+                  {
+                    "name": "terraform-module",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "deploy/terraform/modules/networking-lb/main.tf"
+                  },
+                  {
+                    "name": "terraform-module",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "deploy/terraform/modules/artifact-registry/main.tf"
+                  },
+                  {
+                    "name": "terraform-module",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "deploy/terraform/modules/gke-workload/main.tf"
+                  },
+                  {
+                    "name": "checkov-check",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "CKV_GCP_114"
+                  },
+                  {
+                    "name": "checkov-check",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "CKV_GCP_28"
+                  },
+                  {
+                    "name": "checkov-check",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "CKV_GCP_29"
+                  },
+                  {
+                    "name": "checkov-check",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "CKV_GCP_101"
+                  },
+                  {
+                    "name": "checkov-check",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "CKV_GCP_102"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": ".github/workflows/terraform-compliance.yml"
+                  }
+                ],
+                "responsible-roles": [
+                  {
+                    "role-id": "provider",
+                    "party-uuids": [
+                      "f6946a85-8934-4216-a496-d83177c1e40a"
+                    ]
+                  },
+                  {
+                    "role-id": "cloud-provider",
+                    "party-uuids": [
+                      "3e0b058a-0b5a-45a0-8d53-818da03a9147"
+                    ]
+                  },
+                  {
+                    "role-id": "customer"
+                  }
+                ]
+              },
+              {
+                "uuid": "63175d84-9b5a-49c2-bd7d-24a23c61e5ab",
+                "control-id": "ac-6",
+                "description": "IaC Implemented: deploy/terraform/modules/iam/main.tf provisions dedicated runtime (service-creative-studio) and build (builds-creative-studio) service accounts rather than the default Compute Engine service account, and never assigns basic project roles (Owner/Editor/Viewer). Firestore database access (creative_studio_db_access, roles/datastore.user) is constrained by an IAM CEL condition (resource.name==\"${var.firestore_db_id}\"). GCS permissions are bucket-scoped (google_storage_bucket_iam_member), Secret Manager bindings are secret-scoped (deploy/terraform/modules/secret-manager/main.tf), Cloud Run binds template.service_account=var.runtime_sa_email (deploy/terraform/modules/cloud-run-service/main.tf), and GKE binds its Kubernetes ServiceAccount to the runtime Google SA via Workload Identity (roles/iam.workloadIdentityUser, deploy/terraform/modules/gke-workload/main.tf). Hard-enforced in CI by CKV_GMCS_GCP_2, CKV_GMCS_GCP_3, CKV_GCP_117, CKV_GCP_42, and CKV_GCP_46. GCP Inherited: GCP IAM CEL evaluation and Workload Identity Federation. Customer Configured: Supplying minimal deployer_members (additive, empty by default) and periodically recertifying IAM grants.",
+                "props": [
+                  {
+                    "name": "implementation-status",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "partial"
+                  },
+                  {
+                    "name": "responsibility",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "shared"
+                  },
+                  {
+                    "name": "terraform-module",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "deploy/terraform/modules/iam/main.tf"
+                  },
+                  {
+                    "name": "terraform-module",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "deploy/terraform/modules/cloud-run-service/main.tf"
+                  },
+                  {
+                    "name": "terraform-module",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "deploy/terraform/modules/secret-manager/main.tf"
+                  },
+                  {
+                    "name": "terraform-module",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "deploy/terraform/modules/gke-workload/main.tf"
+                  },
+                  {
+                    "name": "checkov-check",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "CKV_GMCS_GCP_2"
+                  },
+                  {
+                    "name": "checkov-check",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "CKV_GMCS_GCP_3"
+                  },
+                  {
+                    "name": "checkov-check",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "CKV_GCP_117"
+                  },
+                  {
+                    "name": "checkov-check",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "CKV_GCP_42"
+                  },
+                  {
+                    "name": "checkov-check",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "CKV_GCP_46"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "deploy/terraform/policies/firestore_iam_condition.yaml"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "deploy/terraform/policies/cloud_run_service_account.yaml"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": ".github/workflows/terraform-compliance.yml"
+                  }
+                ],
+                "responsible-roles": [
+                  {
+                    "role-id": "provider",
+                    "party-uuids": [
+                      "f6946a85-8934-4216-a496-d83177c1e40a"
+                    ]
+                  },
+                  {
+                    "role-id": "cloud-provider",
+                    "party-uuids": [
+                      "3e0b058a-0b5a-45a0-8d53-818da03a9147"
+                    ]
+                  },
+                  {
+                    "role-id": "customer"
+                  }
+                ],
+                "remarks": "Open POA&M hardening candidate: creative_studio_sa_token_creator currently grants roles/iam.serviceAccountTokenCreator at project scope (for IAM signBlob) rather than scoped to the runtime service account resource; retained in Checkov SARIF (CKV_GCP_41, CKV_GCP_49)."
+              },
+              {
+                "uuid": "71196f59-8677-46d8-9a39-41999697d2dd",
+                "control-id": "ia-2",
+                "description": "IaC Implemented: deploy/terraform/cloudrun/main.tf injects APP_ENV, REQUIRE_AUTHENTICATED_USER=\"true\", and deterministic IAP_JWT_AUDIENCE for both native Cloud Run and LB-backed topologies, protected by plan/apply preconditions (terraform_data.nonprod_app_env_guard and terraform_data.prod_app_env_guard) that fail if var.environment resolves to any local dev value. deploy/terraform/modules/gke-cluster/main.tf enables GKE Autopilot (enable_autopilot=true) and Workload Identity (workload_identity_config.workload_pool), hard-enforced in CI by CKV_GMCS_GCP_4. GCP Inherited: IAP authentication edge and GKE Autopilot Workload Identity Metadata Server. Customer Configured: Setting non-local var.environment (e.g., staging or prod), configuring IAP OAuth consent, and managing authorized IAP principals.",
+                "props": [
+                  {
+                    "name": "implementation-status",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "partial"
+                  },
+                  {
+                    "name": "responsibility",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "shared"
+                  },
+                  {
+                    "name": "terraform-module",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "deploy/terraform/cloudrun/main.tf"
+                  },
+                  {
+                    "name": "terraform-module",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "deploy/terraform/modules/gke-cluster/main.tf"
+                  },
+                  {
+                    "name": "checkov-check",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "CKV_GMCS_GCP_4"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "deploy/terraform/policies/gke_autopilot_workload_identity.yaml"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": ".github/workflows/terraform-compliance.yml"
+                  }
+                ],
+                "responsible-roles": [
+                  {
+                    "role-id": "provider",
+                    "party-uuids": [
+                      "f6946a85-8934-4216-a496-d83177c1e40a"
+                    ]
+                  },
+                  {
+                    "role-id": "cloud-provider",
+                    "party-uuids": [
+                      "3e0b058a-0b5a-45a0-8d53-818da03a9147"
+                    ]
+                  },
+                  {
+                    "role-id": "customer"
+                  }
+                ],
+                "remarks": "Open POA&M item (gmcs-eay / draft PR #1926): deploy/terraform/gke/main.tf does not yet wire APP_ENV, REQUIRE_AUTHENTICATED_USER, and IAP_JWT_AUDIENCE in parity with deploy/terraform/cloudrun/main.tf."
+              },
+              {
+                "uuid": "8b71eb03-3a2f-4920-b143-599a9aff4bd5",
+                "control-id": "sc-8",
+                "description": "IaC Implemented: deploy/terraform/modules/networking-lb/main.tf provisions an EXTERNAL_MANAGED HTTPS Load Balancer (terraform-google-modules/lb-http) with ssl=true, https_redirect=true, backend protocol=HTTPS, Google-managed SSL certificates (managed_ssl_certificate_domains=[var.domain]), and access logging enabled. deploy/terraform/modules/gke-workload/main.tf provisions a GCE ManagedCertificate CRD for TLS on var.domain. GCP Inherited: Google-managed TLS certificate issuance/renewal and TLS 1.2/1.3 cipher enforcement. Customer Configured: DNS records for var.domain and optional custom SSL policies or Cloud Armor WAF rules.",
+                "props": [
+                  {
+                    "name": "implementation-status",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "partial"
+                  },
+                  {
+                    "name": "responsibility",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "shared"
+                  },
+                  {
+                    "name": "terraform-module",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "deploy/terraform/modules/networking-lb/main.tf"
+                  },
+                  {
+                    "name": "terraform-module",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "deploy/terraform/modules/gke-workload/main.tf"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": ".github/workflows/terraform-compliance.yml"
+                  }
+                ],
+                "set-parameters": [
+                  {
+                    "param-id": "sc-08_odp",
+                    "values": [
+                      "confidentiality",
+                      "integrity"
+                    ]
+                  }
+                ],
+                "responsible-roles": [
+                  {
+                    "role-id": "provider",
+                    "party-uuids": [
+                      "f6946a85-8934-4216-a496-d83177c1e40a"
+                    ]
+                  },
+                  {
+                    "role-id": "cloud-provider",
+                    "party-uuids": [
+                      "3e0b058a-0b5a-45a0-8d53-818da03a9147"
+                    ]
+                  },
+                  {
+                    "role-id": "customer"
+                  }
+                ]
+              },
+              {
+                "uuid": "a0a2df9a-9d12-46d4-a435-03cc8af359f4",
+                "control-id": "sc-12",
+                "description": "IaC Implemented: deploy/terraform/modules/secret-manager/main.tf creates Secret Manager secret containers (google_secret_manager_secret with automatic replication) and per-secret roles/secretmanager.secretAccessor IAM bindings for the runtime service account while intentionally never authoring secret versions or plaintext secret values in Terraform state. deploy/terraform/modules/cloud-run-service/main.tf wires secret_env via secret_key_ref references. GCP Inherited: Secret Manager AES-256 encryption, Google-managed KMS key lifecycle, and Google-managed TLS key management. Customer Configured: Loading secret payloads out-of-band, defining rotation schedules, and optionally attaching Cloud KMS CMEK keys.",
+                "props": [
+                  {
+                    "name": "implementation-status",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "partial"
+                  },
+                  {
+                    "name": "responsibility",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "shared"
+                  },
+                  {
+                    "name": "terraform-module",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "deploy/terraform/modules/secret-manager/main.tf"
+                  },
+                  {
+                    "name": "terraform-module",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "deploy/terraform/modules/cloud-run-service/main.tf"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": ".github/workflows/terraform-compliance.yml"
+                  }
+                ],
+                "responsible-roles": [
+                  {
+                    "role-id": "provider",
+                    "party-uuids": [
+                      "f6946a85-8934-4216-a496-d83177c1e40a"
+                    ]
+                  },
+                  {
+                    "role-id": "cloud-provider",
+                    "party-uuids": [
+                      "3e0b058a-0b5a-45a0-8d53-818da03a9147"
+                    ]
+                  },
+                  {
+                    "role-id": "customer"
+                  }
+                ]
+              },
+              {
+                "uuid": "be457eef-dfdf-4c1b-b1a8-b5f9ccaca4b6",
+                "control-id": "sc-28",
+                "description": "IaC Implemented: deploy/terraform/modules/data-stores/main.tf enforces uniform_bucket_level_access=true, public_access_prevention=\"enforced\", and configurable object lifecycle retention (asset_lifecycle_age_days) on the GCS assets bucket, and configures the Firestore Native database (create-studio-asset-metadata) with app_engine_integration_mode=\"DISABLED\". GCP Inherited: Default Google-managed AES-256 encryption at rest across Cloud Storage, Firestore, Artifact Registry, and Secret Manager. Customer Configured: Attaching Customer-Managed Encryption Keys (CMEK / Cloud KMS) if mandated by organizational policy (tracked as Checkov SARIF advisory CKV_GCP_84) and tuning asset_lifecycle_age_days.",
+                "props": [
+                  {
+                    "name": "implementation-status",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "partial"
+                  },
+                  {
+                    "name": "responsibility",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "shared"
+                  },
+                  {
+                    "name": "terraform-module",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "deploy/terraform/modules/data-stores/main.tf"
+                  },
+                  {
+                    "name": "checkov-check",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "CKV_GCP_29"
+                  },
+                  {
+                    "name": "checkov-check",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "CKV_GCP_114"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "deploy/terraform/.checkov.yaml"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": ".github/workflows/terraform-compliance.yml"
+                  }
+                ],
+                "set-parameters": [
+                  {
+                    "param-id": "sc-28_odp.01",
+                    "values": [
+                      "confidentiality",
+                      "integrity"
+                    ]
+                  },
+                  {
+                    "param-id": "sc-28_odp.02",
+                    "values": [
+                      "GCS media asset bucket objects and Firestore asset metadata documents"
+                    ]
+                  }
+                ],
+                "responsible-roles": [
+                  {
+                    "role-id": "provider",
+                    "party-uuids": [
+                      "f6946a85-8934-4216-a496-d83177c1e40a"
+                    ]
+                  },
+                  {
+                    "role-id": "cloud-provider",
+                    "party-uuids": [
+                      "3e0b058a-0b5a-45a0-8d53-818da03a9147"
+                    ]
+                  },
+                  {
+                    "role-id": "customer"
+                  }
+                ]
+              },
+              {
+                "uuid": "146435f3-fe90-490f-aa92-7062868e6678",
+                "control-id": "cp-9",
+                "description": "IaC Implemented: deploy/terraform/modules/data-stores/main.tf (google_firestore_database.create_studio_asset_metadata) enables continuous Point-in-Time Recovery (point_in_time_recovery_enablement=\"POINT_IN_TIME_RECOVERY_ENABLED\") and sets delete_protection_state=\"DELETE_PROTECTION_ENABLED\" with deletion_policy=\"ABANDON\" by default (enable_data_deletion=false in prod.tfvars and nonprod.tfvars); GCS buckets likewise default force_destroy=false. Hard-enforced in CI by CKV_GMCS_GCP_1. GCP Inherited: Managed Firestore PITR 7-day version history and multi-zone storage durability. Customer Configured: Keeping enable_data_deletion=false in production, scheduling long-term Firestore exports if >7-day recovery is required, and periodically testing recovery drills.",
+                "props": [
+                  {
+                    "name": "implementation-status",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "partial"
+                  },
+                  {
+                    "name": "responsibility",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "shared"
+                  },
+                  {
+                    "name": "terraform-module",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "deploy/terraform/modules/data-stores/main.tf"
+                  },
+                  {
+                    "name": "terraform-module",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "deploy/terraform/environments/prod.tfvars"
+                  },
+                  {
+                    "name": "checkov-check",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "CKV_GMCS_GCP_1"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "deploy/terraform/policies/firestore_pitr.yaml"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": ".github/workflows/terraform-compliance.yml"
+                  }
+                ],
+                "set-parameters": [
+                  {
+                    "param-id": "cp-09_odp.01",
+                    "values": [
+                      "Firestore Native database (create-studio-asset-metadata) via continuous Point-in-Time Recovery (7-day window)"
+                    ]
+                  }
+                ],
+                "responsible-roles": [
+                  {
+                    "role-id": "provider",
+                    "party-uuids": [
+                      "f6946a85-8934-4216-a496-d83177c1e40a"
+                    ]
+                  },
+                  {
+                    "role-id": "cloud-provider",
+                    "party-uuids": [
+                      "3e0b058a-0b5a-45a0-8d53-818da03a9147"
+                    ]
+                  },
+                  {
+                    "role-id": "customer"
+                  }
+                ]
+              },
+              {
+                "uuid": "0e51483d-4daf-4b1c-a81a-73e0b5c380c4",
+                "control-id": "si-2",
+                "description": "IaC Implemented: deploy/terraform/modules/project-services/variables.tf activates containerscanning.googleapis.com and deploy/terraform/modules/artifact-registry/main.tf configures vulnerability_scanning_config.enablement_config=\"INHERITED\" plus image retention cleanup policies (keep-recent-releases and gc-old-untagged), hard-enforced in CI by CKV_GMCS_GCP_5. deploy/terraform/modules/gke-cluster/main.tf subscribes the Autopilot cluster to a managed release_channel for automated security updates. GCP Inherited: Artifact Analysis container CVE scanning and GKE Autopilot node patching. Customer Configured: Triaging Artifact Registry CVE findings, deploying patched container digests, and enabling non-dry-run image cleanup (cleanup_policy_dry_run=false).",
+                "props": [
+                  {
+                    "name": "implementation-status",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "partial"
+                  },
+                  {
+                    "name": "responsibility",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "shared"
+                  },
+                  {
+                    "name": "terraform-module",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "deploy/terraform/modules/artifact-registry/main.tf"
+                  },
+                  {
+                    "name": "terraform-module",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "deploy/terraform/modules/project-services/variables.tf"
+                  },
+                  {
+                    "name": "terraform-module",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "deploy/terraform/modules/gke-cluster/main.tf"
+                  },
+                  {
+                    "name": "checkov-check",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "CKV_GMCS_GCP_5"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "deploy/terraform/policies/artifact_registry_vuln_scanning.yaml"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": ".github/workflows/terraform-compliance.yml"
+                  }
+                ],
+                "responsible-roles": [
+                  {
+                    "role-id": "provider",
+                    "party-uuids": [
+                      "f6946a85-8934-4216-a496-d83177c1e40a"
+                    ]
+                  },
+                  {
+                    "role-id": "cloud-provider",
+                    "party-uuids": [
+                      "3e0b058a-0b5a-45a0-8d53-818da03a9147"
+                    ]
+                  },
+                  {
+                    "role-id": "customer"
+                  }
+                ]
+              },
+              {
+                "uuid": "0b956c12-77a1-461b-8e59-6c46920d41a6",
+                "control-id": "cm-7",
+                "description": "IaC Implemented: deploy/terraform/modules/project-services/variables.tf enables only the 16 canonical GCP APIs matching deploy/scripts/apis.txt, keeping optional APIs (secretmanager.googleapis.com and container.googleapis.com) dormant unless explicitly opted in via enable_secret_manager_api or enable_container_api. deploy/terraform/modules/cloud-run-service/main.tf bounds CPU, memory, request concurrency, timeout, and max_instance_count and configures /readyz startup and /healthz liveness probes. Parity with deploy/scripts/apis.txt is enforced on every PR by .github/workflows/terraform-compliance.yml. Customer Configured: Avoiding ad-hoc manual API enablement outside Terraform.",
+                "props": [
+                  {
+                    "name": "implementation-status",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "implemented"
+                  },
+                  {
+                    "name": "responsibility",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "iac"
+                  },
+                  {
+                    "name": "terraform-module",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "deploy/terraform/modules/project-services/variables.tf"
+                  },
+                  {
+                    "name": "terraform-module",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "deploy/terraform/modules/cloud-run-service/main.tf"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "deploy/scripts/apis.txt"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": ".github/workflows/terraform-compliance.yml"
+                  }
+                ],
+                "responsible-roles": [
+                  {
+                    "role-id": "provider",
+                    "party-uuids": [
+                      "f6946a85-8934-4216-a496-d83177c1e40a"
+                    ]
+                  },
+                  {
+                    "role-id": "customer"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "back-matter": {
+      "resources": [
+        {
+          "uuid": "23da20a5-c890-4cd0-b16d-54e1ba167050",
+          "title": "NIST Special Publication 800-53 Revision 5.1.1 Security and Privacy Controls Catalog (OSCAL JSON)",
+          "description": "Official NIST OSCAL JSON catalog of SP 800-53 Rev 5 controls pinned to usnistgov/oscal-content release tag v1.3.0 (OSCAL 1.1.x).",
+          "rlinks": [
+            {
+              "href": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.3.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+              "media-type": "application/oscal.catalog+json",
+              "hashes": [
+                {
+                  "algorithm": "SHA-256",
+                  "value": "81cf2de45ede9aef3de7ce09d65ea9d32f662c483bbf916f6e346292b22f7763"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "uuid": "45418c1c-e54f-4919-8863-4c2c3624e26f",
+          "title": "Canonical Required Google Cloud APIs Inventory",
+          "description": "Single-source required GCP APIs list verified for parity with Terraform project-services/variables.tf.",
+          "rlinks": [
+            {
+              "href": "deploy/scripts/apis.txt",
+              "media-type": "text/plain"
+            }
+          ]
+        },
+        {
+          "uuid": "cde09762-4144-48a5-93f8-b8d508425b84",
+          "title": "Core & Security Unit Tests CI Workflow",
+          "description": "GitHub Actions workflow executing all 19 core and security pytest suites and uploading python-security-junit-report JUnit XML artifacts.",
+          "rlinks": [
+            {
+              "href": ".github/workflows/python-tests.yml",
+              "media-type": "application/yaml"
+            }
+          ]
+        },
+        {
+          "uuid": "a9cc521f-c72c-4968-88cc-f1cab0a45638",
+          "title": "Terraform Static Compliance CI Workflow & Checkov Policy Configuration",
+          "description": "GitHub Actions workflow and Checkov configuration running built-in GCP/K8s rules plus custom CKV_GMCS_GCP_1..5 policies and uploading JUnit XML and SARIF artifacts.",
+          "rlinks": [
+            {
+              "href": ".github/workflows/terraform-compliance.yml",
+              "media-type": "application/yaml"
+            },
+            {
+              "href": "deploy/terraform/.checkov.yaml",
+              "media-type": "application/yaml"
+            }
+          ]
+        },
+        {
+          "uuid": "d9fe59be-4cac-409a-a651-2555c0cbd0da",
+          "title": "Google Cloud Security & Compliance Resource Center",
+          "description": "Platform compliance documentation and shared responsibility references for inherited Google Cloud controls (FedRAMP, SOC 2, ISO 27001, Assured Workloads).",
+          "rlinks": [
+            {
+              "href": "https://cloud.google.com/security/compliance",
+              "media-type": "text/html"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -17,7 +17,7 @@ In the NIST OSCAL 3-layer architecture:
 
 1. **Control Layer:** Defines baselines such as the pinned NIST SP 800-53 Rev 5 OSCAL Catalog (`usnistgov/oscal-content@v1.3.0`) and NIST AI RMF 1.0 governance categories.
 2. **Implementation Layer:** GenMedia Creative Studio ships a reusable **Component Definition** containing two components — the **Core Application (`software`)** and **Terraform Deployment Modules (`service`)** — which your compliance team imports into your organization's **System Security Plan (SSP)** alongside Google Cloud's inherited controls and your local configuration parameters.
-3. **Assessment Layer:** Automated GitHub Actions workflows continuously test those controls and emit machine-readable **JUnit XML** and **SARIF 2.1.0** artifacts for downstream **Assessment Results (AR)** and **POA&M** evidence collection.
+3. **Assessment Layer:** Automated GitHub Actions workflows continuously test those controls and emit machine-readable **JUnit XML** and **SARIF 2.1.0** artifacts that transform into NIST OSCAL `v1.1.3` **Assessment Results (AR)** and **POA&M** projections (see **[Assessment Results & POA&M](/genmedia-creative-studio/core/assessment-results/)**).
 
 ---
 
@@ -121,7 +121,7 @@ Beyond traditional NIST SP 800-53 controls, GenMedia Creative Studio encodes its
 
 ## Continuous CI Verification & Open POA&M Transparency
 
-Three GitHub Actions workflows continuously validate the claims in `compliance/oscal/component-definition.json` and publish machine-readable artifacts (30-day retention):
+Three GitHub Actions workflows continuously validate the claims in `compliance/oscal/component-definition.json` and publish machine-readable artifacts (30-day retention). For step-by-step instructions on downloading these CI artifacts, generating schema-valid OSCAL `v1.1.3` `assessment-results.json` via `scripts/oscal/generate_assessment_results.py`, and projecting Beads (`bd`) issues to OSCAL POA&M without duplicating state, see **[Assessment Results & POA&M](/genmedia-creative-studio/core/assessment-results/)**.
 
 1. **`Python Tests CI` (`.github/workflows/python-tests.yml`):** Executes all 19 core and security unit test suites (238 tests) and uploads `python-security-junit-report` (`core-security-junit.xml`).
 2. **`Terraform Compliance CI` (`.github/workflows/terraform-compliance.yml`):** Enforces `apis.txt` ↔ Terraform parity and runs Checkov with `deploy/terraform/.checkov.yaml` and custom policies `CKV_GMCS_GCP_1..5`, uploading `terraform-compliance-reports` (`terraform-compliance-junit.xml` + `terraform-compliance.sarif`).

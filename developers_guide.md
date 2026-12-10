@@ -265,3 +265,18 @@ Add your new page to `config/navigation.json` to make it accessible in the UI.
   "group": "workflows"
 }
 ```
+
+## Dependency Management (uv & lockfiles)
+
+This project's Python components are managed with [`uv`](https://docs.astral.sh/uv/), and **`uv.lock` is the single source of truth** for dependencies. Some components also commit an exported `requirements.txt`, but that file is a *derived artifact* — never hand-edit a single line in it. When you change dependencies, run a full re-resolve with `uv lock --upgrade`, then regenerate any committed export with that component's exact command. For the full convention, the reasoning, and the real drift incident behind it, see the [uv lockfile conventions](docs/repo-management/uv-lockfile-conventions.md).
+
+## Security, Compliance & OSCAL Verification
+
+When modifying authentication, authorization, HTTP security headers, Terraform IAM/storage modules, enabled GCP APIs (`deploy/scripts/apis.txt`), or Responsible AI / model-registry files, keep the repository's NIST OSCAL Component Definition (`compliance/oscal/component-definition.json`) in sync and run the drift and Assessment Results unit tests locally:
+
+```bash
+uv run pytest test/test_oscal_compliance.py test/test_oscal_assessment_results.py -v
+```
+
+- See **[Compliance & OSCAL](https://googlecloudplatform.github.io/genmedia-creative-studio/core/compliance/)** for the NIST SP 800-53 Rev 5 and NIST AI RMF 1.0 control-to-code mappings.
+- See **[Assessment Results & POA&M](https://googlecloudplatform.github.io/genmedia-creative-studio/core/assessment-results/)** for the CI evidence pipeline (`Python Tests CI`, `Terraform Compliance CI`, `OSCAL Compliance Validation CI`), `scripts/oscal/generate_assessment_results.py` usage, and the Beads (`bd`) POA&M workflow.

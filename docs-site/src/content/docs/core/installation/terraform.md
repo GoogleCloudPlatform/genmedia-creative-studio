@@ -35,4 +35,7 @@ To deploy into multiple projects, isolate the state per environment using any on
 
 ## Static Compliance & OSCAL Mapping
 
-All Terraform modules under `deploy/terraform/` are continuously scanned on pull requests by `Terraform Compliance CI` (Checkov built-in GCP/Kubernetes rules plus custom NIST SP 800-53 policies `CKV_GMCS_GCP_1..5` defined in `deploy/terraform/policies/` and configured in `deploy/terraform/.checkov.yaml`). See **[Compliance & OSCAL](/genmedia-creative-studio/core/compliance/)** for the full Terraform control-to-code mapping, shared responsibility boundaries, and SSP import instructions.
+All Terraform modules under `deploy/terraform/` are continuously scanned on pull requests by `Terraform Compliance CI` (Checkov built-in GCP/Kubernetes rules plus custom NIST SP 800-53 policies `CKV_GMCS_GCP_1..5` defined in `deploy/terraform/policies/` and configured in `deploy/terraform/.checkov.yaml`).
+
+- See **[Compliance & OSCAL](/genmedia-creative-studio/core/compliance/)** for the full Terraform control-to-code mapping, shared responsibility boundaries, and SSP import instructions.
+- See **[Assessment Results & POA&M](/genmedia-creative-studio/core/assessment-results/)** for downloading Checkov JUnit XML / SARIF artifacts, generating OSCAL `v1.1.3` `assessment-results.json`, and triaging `soft-fail-on` baseline deviations vs. open POA&M items.

@@ -1,0 +1,109 @@
+name: OSCAL Compliance Validation CI
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - "compliance/oscal/**"
+      - "common/verified_identity.py"
+      - "common/identity.py"
+      - "common/task_auth.py"
+      - "common/tasks.py"
+      - "common/authz.py"
+      - "common/http_security.py"
+      - "common/storage.py"
+      - "common/metadata.py"
+      - "common/utils.py"
+      - "common/analytics.py"
+      - "main.py"
+      - "config/default.py"
+      - "routers/veo_router.py"
+      - "Dockerfile"
+      - ".dockerignore"
+      - ".gcloudignore"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "renovate.json"
+      - "deploy/scripts/apis.txt"
+      - "deploy/terraform/**"
+      - "test/test_oscal_compliance.py"
+      - ".github/workflows/oscal-validation.yml"
+      - ".github/workflows/python-tests.yml"
+      - ".github/workflows/terraform-compliance.yml"
+  pull_request:
+    paths:
+      - "compliance/oscal/**"
+      - "common/verified_identity.py"
+      - "common/identity.py"
+      - "common/task_auth.py"
+      - "common/tasks.py"
+      - "common/authz.py"
+      - "common/http_security.py"
+      - "common/storage.py"
+      - "common/metadata.py"
+      - "common/utils.py"
+      - "common/analytics.py"
+      - "main.py"
+      - "config/default.py"
+      - "routers/veo_router.py"
+      - "Dockerfile"
+      - ".dockerignore"
+      - ".gcloudignore"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "renovate.json"
+      - "deploy/scripts/apis.txt"
+      - "deploy/terraform/**"
+      - "test/test_oscal_compliance.py"
+      - ".github/workflows/oscal-validation.yml"
+      - ".github/workflows/python-tests.yml"
+      - ".github/workflows/terraform-compliance.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-oscal:
+    name: OSCAL Schema & Drift Validation
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "latest"
+
+      - name: Set up Python 3.14
+        run: uv python install 3.14
+
+      - name: Validate Component Definition against Official NIST OSCAL v1.1.3 JSON Schema
+        run: |
+          SCHEMA_VERSION="v1.1.3"
+          EXPECTED_SHA256="9bde069f8f65ec82ea626348cc40ae5d42b0f74c1a2a8b9289a1604bf521a15c"
+          SCHEMA_FILE="/tmp/oscal_component_schema_${SCHEMA_VERSION}.json"
+          curl -fsSL "https://github.com/usnistgov/OSCAL/releases/download/${SCHEMA_VERSION}/oscal_component_schema.json" -o "${SCHEMA_FILE}"
+          echo "${EXPECTED_SHA256}  ${SCHEMA_FILE}" | sha256sum -c -
+          uvx --python 3.14 --from "check-jsonschema==0.40.0" check-jsonschema \
+            --schemafile "${SCHEMA_FILE}" \
+            compliance/oscal/component-definition.json
+
+      - name: Run OSCAL Structural Integrity & Control-to-Code Drift Tests
+        run: |
+          mkdir -p oscal-results
+          uv run --no-project --python 3.14 --with "pytest==9.1.1" \
+            pytest test/test_oscal_compliance.py \
+            -v \
+            --junitxml=oscal-results/oscal-compliance-junit.xml
+
+      - name: Upload OSCAL validation JUnit XML report
+        if: success() || failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: oscal-validation-junit-report
+          path: oscal-results/oscal-compliance-junit.xml
+          retention-days: 30
+          if-no-files-found: warn

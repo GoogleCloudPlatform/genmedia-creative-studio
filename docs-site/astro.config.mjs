@@ -102,6 +102,7 @@ export default defineConfig({
 						{ label: 'Architecture', slug: 'core/architecture' },
 						{ label: 'Responsible AI & Safety', slug: 'core/responsible-ai' },
 						{ label: 'Compliance & OSCAL', slug: 'core/compliance' },
+						{ label: 'Assessment Results & POA&M', slug: 'core/assessment-results' },
 						{
 							label: 'Foundation Models',
 							items: [

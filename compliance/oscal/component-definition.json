@@ -3,7 +3,7 @@
     "uuid": "c466a63a-d9fe-4228-b92a-200819dd80dd",
     "metadata": {
       "title": "GenMedia Creative Studio Core Application and Terraform Deployment OSCAL Component Definition",
-      "last-modified": "2026-12-10T15:00:00Z",
+      "last-modified": "2026-12-10T22:42:02Z",
       "version": "1.27.0",
       "oscal-version": "1.1.3",
       "roles": [
@@ -68,6 +68,304 @@
             "name": "source-file",
             "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
             "value": "Dockerfile"
+          },
+          {
+            "name": "ai-rmf-category",
+            "ns": "https://nist.gov/ai-rmf",
+            "class": "govern",
+            "group": "ai-rmf-model-registry",
+            "value": "GOVERN-1.2",
+            "remarks": "Curated, version-controlled model registries (config/veo_models.py, config/gemini_image_models.py, config/imagen_models.py, config/omni_models.py, config/lyria_models.py, config/gemini_tts.py) declare explicit capability schemas, deprecation paths, and safety/provenance flags (supports_c2pa, supports_person_generation_filter) instead of ad-hoc hardcoded model IDs."
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-model-registry",
+            "value": "config/veo_models.py"
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-model-registry",
+            "value": "config/gemini_image_models.py"
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-model-registry",
+            "value": "config/imagen_models.py"
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-model-registry",
+            "value": "config/omni_models.py"
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-model-registry",
+            "value": "config/lyria_models.py"
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-model-registry",
+            "value": "config/gemini_tts.py"
+          },
+          {
+            "name": "evidence-path",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-model-registry",
+            "value": "test/test_gemini_image_models.py"
+          },
+          {
+            "name": "ai-rmf-category",
+            "ns": "https://nist.gov/ai-rmf",
+            "class": "govern",
+            "group": "ai-rmf-governance",
+            "value": "GOVERN-1.5",
+            "remarks": "Documented Responsible AI contributor guardrails (docs-site/src/content/docs/core/responsible-ai.md) prohibit disabling safety filters on user-facing generation endpoints, mandate preserving MST CC-BY-4.0 attribution and C2PA provenance metadata, and allocate shared responsibilities between application code, Vertex AI safety filters, and deploying organizations."
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-governance",
+            "value": "docs-site/src/content/docs/core/responsible-ai.md"
+          },
+          {
+            "name": "ai-rmf-category",
+            "ns": "https://nist.gov/ai-rmf",
+            "class": "map",
+            "group": "ai-rmf-intended-use",
+            "value": "MAP-1.1",
+            "remarks": "Per-workflow person_generation policy boundaries default conservatively to allow_adult across Veo (state/veo_state.py, models/veo.py, components/veo/generation_controls.py), Character Consistency (models/character_consistency.py), Motion Portraits (pages/portraits.py), and Storyboarder (models/storyboard_video.py), and hardcode dont_allow for architectural Interior Design walkthroughs (models/workflow_video.py)."
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-intended-use",
+            "value": "state/veo_state.py"
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-intended-use",
+            "value": "models/veo.py"
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-intended-use",
+            "value": "components/veo/generation_controls.py"
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-intended-use",
+            "value": "models/character_consistency.py"
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-intended-use",
+            "value": "models/storyboard_video.py"
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-intended-use",
+            "value": "models/workflow_video.py"
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-intended-use",
+            "value": "pages/portraits.py"
+          },
+          {
+            "name": "ai-rmf-category",
+            "ns": "https://nist.gov/ai-rmf",
+            "class": "map",
+            "group": "ai-rmf-inclusive-representation",
+            "value": "MAP-2.3",
+            "remarks": "Inclusive virtual model taxonomy (config/virtual_model_options.json, models/virtual_model_generator.py) implements the 10-point Monk Skin Tone Scale (MST-1 through MST-10, CC BY 4.0 cited), presentation-based gender wording, and neutral geometric silhouettes uniformly sampled across Virtual Try-On (pages/vto.py), Starter Pack (models/starter_pack.py), and the VTO Composite Card matrix (pages/test_vto_prompt_generator.py)."
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-inclusive-representation",
+            "value": "config/virtual_model_options.json"
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-inclusive-representation",
+            "value": "models/virtual_model_generator.py"
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-inclusive-representation",
+            "value": "pages/vto.py"
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-inclusive-representation",
+            "value": "models/starter_pack.py"
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-inclusive-representation",
+            "value": "pages/test_vto_prompt_generator.py"
+          },
+          {
+            "name": "ai-rmf-category",
+            "ns": "https://nist.gov/ai-rmf",
+            "class": "measure",
+            "group": "ai-rmf-safety-measurement",
+            "value": "MEASURE-2.6",
+            "remarks": "common/error_handling.py (classify_error) classifies Vertex AI RAI moderation and recitation refusals as ErrorCategory.SAFETY_FILTER (retryable: False) so common/analytics.py tracks safety filter counts distinctly from transient capacity or timeout errors, paired with internal audio/image critique helpers (models/gemini.py) for quality inspection."
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-safety-measurement",
+            "value": "common/error_handling.py"
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-safety-measurement",
+            "value": "common/analytics.py"
+          },
+          {
+            "name": "evidence-path",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-safety-measurement",
+            "value": "test/test_telemetry.py"
+          },
+          {
+            "name": "ai-rmf-category",
+            "ns": "https://nist.gov/ai-rmf",
+            "class": "measure",
+            "group": "ai-rmf-media-provenance",
+            "value": "MEASURE-2.7",
+            "remarks": "Cryptographic media provenance combines locked-on SynthID digital watermarking for Imagen (state.imagen_watermark=True in components/imagen/advanced_controls.py with visible SynthID badge in components/imagen/image_output.py) and C2PA Content Credentials manifest extraction (services/c2pa_service.py via c2pa-python, models/lyria.py) displayed via the <content-credentials> Lit component (components/content_credentials/) across Gemini Image, Lyria 3, Veo, and Library cards."
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-media-provenance",
+            "value": "services/c2pa_service.py"
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-media-provenance",
+            "value": "components/content_credentials/content_credentials.py"
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-media-provenance",
+            "value": "components/content_credentials/content_credentials.js"
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-media-provenance",
+            "value": "components/imagen/advanced_controls.py"
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-media-provenance",
+            "value": "components/imagen/image_output.py"
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-media-provenance",
+            "value": "models/lyria.py"
+          },
+          {
+            "name": "ai-rmf-category",
+            "ns": "https://nist.gov/ai-rmf",
+            "class": "manage",
+            "group": "ai-rmf-safety-controls",
+            "value": "MANAGE-2.2",
+            "remarks": "User-facing Gemini generation calls retain Vertex AI default safety thresholds (HarmBlockThreshold.BLOCK_NONE in models/gemini.py is restricted solely to internal analyze_audio and critique_images inspection helpers); Imagen requests pass include_rai_reason=True (models/image_models.py); Virtual Try-On defaults to block_low_and_above with UI safety_filter_level controls (models/vto.py, pages/vto.py); and SAFETY_FILTER refusals are non-retryable (common/error_handling.py)."
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-safety-controls",
+            "value": "models/gemini.py"
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-safety-controls",
+            "value": "models/image_models.py"
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-safety-controls",
+            "value": "models/vto.py"
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-safety-controls",
+            "value": "pages/vto.py"
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-safety-controls",
+            "value": "common/error_handling.py"
+          },
+          {
+            "name": "ai-rmf-category",
+            "ns": "https://nist.gov/ai-rmf",
+            "class": "manage",
+            "group": "ai-rmf-operational-guardrails",
+            "value": "MANAGE-2.4",
+            "remarks": "Centralized model registries support controlled deprecation and fallback routing (config/veo_models.py), unused workflows stay disabled via feature flags (EDIT_IMAGES_ENABLED=false in config/default.py), and media processing/compute caps bound abuse via GIF_MAX_SOURCE_MB, GIF_MAX_DURATION_S, and Cloud Run max_instance_count/timeout limits (deploy/terraform/modules/cloud-run-service/main.tf)."
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-operational-guardrails",
+            "value": "config/default.py"
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-operational-guardrails",
+            "value": "config/veo_models.py"
+          },
+          {
+            "name": "source-file",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-operational-guardrails",
+            "value": "deploy/terraform/modules/cloud-run-service/main.tf"
+          }
+        ],
+        "links": [
+          {
+            "href": "#8b024499-d728-4aad-b3d8-f7d55a7ebb77",
+            "rel": "reference",
+            "text": "NIST AI Risk Management Framework (AI RMF 1.0, NIST AI 100-1)"
+          },
+          {
+            "href": "#644ea11a-848a-4d34-bf2a-4a2d0dee61b1",
+            "rel": "reference",
+            "text": "GenMedia Creative Studio Responsible AI & Safety Alignment Guide"
           }
         ],
         "responsible-roles": [
@@ -782,6 +1080,12 @@
                     "name": "evidence-path",
                     "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
                     "value": ".github/workflows/python-tests.yml"
+                  },
+                  {
+                    "name": "ai-rmf-category",
+                    "ns": "https://nist.gov/ai-rmf",
+                    "class": "measure",
+                    "value": "MEASURE-2.6"
                   }
                 ],
                 "responsible-roles": [
@@ -816,6 +1120,12 @@
                     "name": "responsibility",
                     "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
                     "value": "shared"
+                  },
+                  {
+                    "name": "ai-rmf-category",
+                    "ns": "https://nist.gov/ai-rmf",
+                    "class": "manage",
+                    "value": "MANAGE-2.4"
                   },
                   {
                     "name": "source-file",
@@ -951,7 +1261,7 @@
               {
                 "uuid": "72f1338e-2484-4f8d-b9d2-e87c11bec52b",
                 "control-id": "cm-8",
-                "description": "Application Implemented: All direct and transitive Python runtime dependencies are declared in pyproject.toml and cryptographically locked in uv.lock (with derived requirements.txt synced from uv export), and application release metadata (VERSION, BUILD_COMMIT, BUILD_DATE) is exposed via config/default.py. GCP Inherited: Artifact Registry container digest inventory and Cloud Asset Inventory. Customer Configured: Integrating project Cloud Asset Inventory into enterprise CMDB and SBOM tracking.",
+                "description": "Application Implemented: All direct and transitive Python runtime dependencies are declared in pyproject.toml and cryptographically locked in uv.lock (with derived requirements.txt synced from uv export), curated generative AI model registries (config/veo_models.py, config/gemini_image_models.py, config/imagen_models.py, config/omni_models.py, config/lyria_models.py, config/gemini_tts.py) maintain an explicit inventory of enabled foundation models and capability schemas, and application release metadata (VERSION, BUILD_COMMIT, BUILD_DATE) is exposed via config/default.py. GCP Inherited: Artifact Registry container digest inventory and Cloud Asset Inventory. Customer Configured: Integrating project Cloud Asset Inventory into enterprise CMDB and SBOM tracking.",
                 "props": [
                   {
                     "name": "implementation-status",
@@ -962,6 +1272,12 @@
                     "name": "responsibility",
                     "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
                     "value": "shared"
+                  },
+                  {
+                    "name": "ai-rmf-category",
+                    "ns": "https://nist.gov/ai-rmf",
+                    "class": "govern",
+                    "value": "GOVERN-1.2"
                   },
                   {
                     "name": "source-file",
@@ -977,6 +1293,16 @@
                     "name": "source-file",
                     "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
                     "value": "config/default.py"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "config/gemini_image_models.py"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "test/test_gemini_image_models.py"
                   },
                   {
                     "name": "evidence-path",
@@ -1817,6 +2143,32 @@
             {
               "href": "https://cloud.google.com/security/compliance",
               "media-type": "text/html"
+            }
+          ]
+        },
+        {
+          "uuid": "8b024499-d728-4aad-b3d8-f7d55a7ebb77",
+          "title": "NIST Artificial Intelligence Risk Management Framework (AI RMF 1.0, NIST AI 100-1)",
+          "description": "Official NIST AI RMF 1.0 framework defining the GOVERN, MAP, MEASURE, and MANAGE functions referenced by GenMedia Creative Studio's GenAI governance properties.",
+          "rlinks": [
+            {
+              "href": "https://www.nist.gov/itl/ai-risk-management-framework",
+              "media-type": "text/html"
+            },
+            {
+              "href": "https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.100-1.pdf",
+              "media-type": "application/pdf"
+            }
+          ]
+        },
+        {
+          "uuid": "644ea11a-848a-4d34-bf2a-4a2d0dee61b1",
+          "title": "GenMedia Creative Studio Responsible AI & Safety Alignment Guide",
+          "description": "Repository documentation detailing inclusive Monk Skin Tone Scale taxonomy, per-workflow person_generation and Vertex AI safety filter policies, and SynthID/C2PA provenance controls.",
+          "rlinks": [
+            {
+              "href": "docs-site/src/content/docs/core/responsible-ai.md",
+              "media-type": "text/markdown"
             }
           ]
         }

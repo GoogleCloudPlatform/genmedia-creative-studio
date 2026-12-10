@@ -1,5 +1,5 @@
-# Render semantic .dot diagrams to *-light.webp and *-dark.webp using Luminous Graphviz.
-THEME   ?= ../../../../../../../../graphviz-style/theme/luminous.gvpr
+# Render semantic .dot diagrams to *-light.webp and *-dark.webp using Lustrous Graphviz.
+THEME   ?= ../../../../../../../../graphviz-style/theme/lustrous.gvpr
 SOURCES := $(wildcard *.dot)
 WEBP    := $(foreach t,light dark,$(SOURCES:.dot=-$(t).webp))
 PNG     := $(WEBP:.webp=.png)

@@ -36,3 +36,7 @@ The above diagram depicts the components that make up the Creative Studio soluti
 
 - [Artifact Registry](https://cloud.google.com/artifact-registry/docs/overview) - Used to store the container images for the web aplication
 - [Cloud Storage](https://cloud.google.com/storage) - A bucket is used to store a compressed file of the source used for the build
+
+## Security & Compliance Architecture
+
+For the machine-readable NIST OSCAL Component Definition (`compliance/oscal/component-definition.json`), NIST SP 800-53 Rev 5 control-to-code matrix, and Cloud Run / GKE shared responsibility boundaries, see **[Compliance & OSCAL](/genmedia-creative-studio/core/compliance/)**.

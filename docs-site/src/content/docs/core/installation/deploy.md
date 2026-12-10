@@ -387,3 +387,7 @@ the next `terraform apply` (or `gcloud services enable <api>`) turns it on.
 
 **Rollback:** delete `deploy/scripts/deploy.sh` — it provisions nothing, so removing it has no
 infrastructure impact.
+
+### Security & OSCAL Compliance
+
+For the shared responsibility matrix covering Cloud Run (LB + IAP or native Cloud Run IAP), customer-configured security parameters (`ALLOWED_HOSTS`, `IAP_JWT_AUDIENCE`, `SHARED_LIBRARY`), and importing `compliance/oscal/component-definition.json` into an enterprise SSP, see **[Compliance & OSCAL](/genmedia-creative-studio/core/compliance/)**.

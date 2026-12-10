@@ -40,6 +40,7 @@ Current featureset:
 - **Text & Ideation:** Gemini Writers Workshop
 - **Creative Workflows:** Storyboarder, Character Consistency, Shop the Look, Interior Design, Virtual Try-On, Starter Pack, Motion Portraits, Pixie Compositor
 - **Studio Asset Library:** Persistent Firestore & Cloud Storage media browser with provenance inspection
+- **Compliance-as-Code (OSCAL):** Validated NIST OSCAL v1.1.3 Component Definition ([`compliance/oscal/component-definition.json`](compliance/oscal/component-definition.json)) mapping Core App and Terraform controls to NIST SP 800-53 Rev 5 and NIST AI RMF, backed by automated security, Checkov, and OSCAL drift CI gates ([Compliance & OSCAL Guide](https://googlecloudplatform.github.io/genmedia-creative-studio/core/compliance/))
 
 Built using [Mesop](https://mesop-dev.github.io/mesop/), an open-source Python UI framework used at Google for rapid AI app development, and the [Studio-style app scaffold](https://github.com/ghchinoy/studio-scaffold).
 
@@ -115,6 +116,7 @@ Production deployments are provisioned with Terraform and secured behind Identit
 For architecture deep-dives, foundation model guides, workflow walkthroughs, and troubleshooting, visit the **[Documentation Hub](https://googlecloudplatform.github.io/genmedia-creative-studio/)**:
 
 - **[Using the Studio](https://googlecloudplatform.github.io/genmedia-creative-studio/core/usage/)** & **[Architecture](https://googlecloudplatform.github.io/genmedia-creative-studio/core/architecture/)**
+- **[Responsible AI & Safety](https://googlecloudplatform.github.io/genmedia-creative-studio/core/responsible-ai/)** & **[Compliance & OSCAL](https://googlecloudplatform.github.io/genmedia-creative-studio/core/compliance/)**
 - **[FAQ](https://googlecloudplatform.github.io/genmedia-creative-studio/core/faq/)**
 - **[Changelog & Notices](https://googlecloudplatform.github.io/genmedia-creative-studio/core/changelog/)**
 

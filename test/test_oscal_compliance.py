@@ -28,6 +28,7 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parent.parent
 COMPONENT_DEF_PATH = REPO_ROOT / "compliance" / "oscal" / "component-definition.json"
 EXPECTED_NS = "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal"
+AI_RMF_NS = "https://nist.gov/ai-rmf"
 
 UUID_V4_RE = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
@@ -37,6 +38,9 @@ RFC3339_TZ_RE = re.compile(
 )
 SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$")
 CONTROL_ID_RE = re.compile(r"^[a-z]{2,4}-[0-9]+(?:\.[0-9]+)?$")
+AI_RMF_CATEGORY_RE = re.compile(r"^(GOVERN|MAP|MEASURE|MANAGE)-[0-9]+\.[0-9]+$")
+REQUIRED_AI_RMF_FUNCTIONS = {"GOVERN", "MAP", "MEASURE", "MANAGE"}
+MIN_AI_RMF_REMARKS_LEN = 60
 PLACEHOLDER_RE = re.compile(
     r"^(?:tbd|todo|placeholder|n/a|none|compliant|handled by cloud)\.?$",
     re.IGNORECASE,
@@ -221,9 +225,70 @@ def test_internal_references_resolve(oscal_doc: dict[str, object]) -> None:
 
 def test_custom_props_are_namespaced(oscal_doc: dict[str, object]) -> None:
     for path, prop in _all_props(oscal_doc):
-        assert prop.get("ns") == EXPECTED_NS, (
-            f"Custom prop at {path} missing expected ns {EXPECTED_NS!r}: {prop}"
+        name = str(prop.get("name", ""))
+        expected = AI_RMF_NS if name.startswith("ai-rmf-") else EXPECTED_NS
+        assert prop.get("ns") == expected, (
+            f"Custom prop at {path} missing expected ns {expected!r}: {prop}"
         )
+
+
+def test_nist_ai_rmf_properties_cover_all_functions_and_groups(
+    oscal_doc: dict[str, object],
+) -> None:
+    components = oscal_doc.get("components", [])
+    assert isinstance(components, list)
+    software_components = [
+        c for c in components if isinstance(c, dict) and c.get("type") == "software"
+    ]
+    assert software_components, "Expected Core Application software component"
+    core_app = software_components[0]
+
+    props = core_app.get("props", [])
+    assert isinstance(props, list)
+    ai_rmf_props = [
+        p for p in props if isinstance(p, dict) and p.get("name") == "ai-rmf-category"
+    ]
+    assert ai_rmf_props, "Expected NIST AI RMF ai-rmf-category props on Core App"
+
+    grouped_sources: dict[str, list[str]] = {}
+    for prop in props:
+        if isinstance(prop, dict) and prop.get("name") == "source-file":
+            group = prop.get("group")
+            if isinstance(group, str) and group:
+                grouped_sources.setdefault(group, []).append(str(prop["value"]))
+
+    seen_functions: set[str] = set()
+    for prop in ai_rmf_props:
+        assert prop.get("ns") == AI_RMF_NS
+        val = str(prop.get("value", ""))
+        match = AI_RMF_CATEGORY_RE.match(val)
+        assert match, f"Non-canonical NIST AI RMF category: {val!r}"
+        fn_name = match.group(1)
+        seen_functions.add(fn_name)
+        assert prop.get("class") == fn_name.lower(), (
+            f"Expected class={fn_name.lower()!r} for {val!r}, got {prop.get('class')!r}"
+        )
+        group = str(prop.get("group", ""))
+        assert group, f"AI RMF prop {val!r} must declare a group linking source files"
+        assert grouped_sources.get(group), (
+            f"AI RMF group {group!r} ({val}) has no paired source-file props"
+        )
+        remarks = str(prop.get("remarks", "")).strip()
+        assert len(remarks) >= MIN_AI_RMF_REMARKS_LEN, (
+            f"AI RMF prop {val!r} remarks too brief"
+        )
+
+    assert seen_functions == REQUIRED_AI_RMF_FUNCTIONS, (
+        f"Missing NIST AI RMF functions: {REQUIRED_AI_RMF_FUNCTIONS - seen_functions}"
+    )
+
+    links = core_app.get("links", [])
+    assert isinstance(links, list)
+    link_texts = " ".join(
+        str(link.get("text", "")) for link in links if isinstance(link, dict)
+    )
+    assert "AI RMF" in link_texts
+    assert "Responsible AI" in link_texts
 
 
 def test_implemented_requirements_quality_and_shared_responsibility(

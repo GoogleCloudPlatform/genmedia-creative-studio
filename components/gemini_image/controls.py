@@ -70,7 +70,19 @@ def gemini_image_controls(
             if str(state.image_size) in upscale_sizes
             else upscale_sizes[0]
         )
-        with me.box(style=me.Style(display="flex", flex_direction="row", gap=16)):
+        show_upscale_mime = (
+            on_output_mime_type_change is not None and len(supported_mimes) > 1
+        )
+        with me.box(
+            style=me.Style(
+                display="grid",
+                grid_template_columns="minmax(0, 1fr) minmax(0, 1fr)"
+                if show_upscale_mime
+                else "minmax(0, 1fr)",
+                gap=12,
+                width="100%",
+            ),
+        ):
             me.select(
                 label="Target Size",
                 options=[
@@ -78,9 +90,9 @@ def gemini_image_controls(
                 ],
                 on_selection_change=on_image_size_change,
                 value=current_size,
-                style=me.Style(flex_grow=1),
+                style=me.Style(width="100%", min_width=0),
             )
-            if on_output_mime_type_change is not None and len(supported_mimes) > 1:
+            if show_upscale_mime:
                 me.select(
                     label="Output Format",
                     options=[
@@ -92,7 +104,7 @@ def gemini_image_controls(
                     ],
                     on_selection_change=on_output_mime_type_change,
                     value=str(getattr(state, "output_mime_type", "image/png")),
-                    style=me.Style(flex_grow=1),
+                    style=me.Style(width="100%", min_width=0),
                 )
         if current_size == "8K":
             me.text(
@@ -132,20 +144,27 @@ def gemini_image_controls(
             )
 
     if use_custom:
-        with me.box(style=me.Style(display="flex", flex_direction="row", gap=12)):
+        with me.box(
+            style=me.Style(
+                display="grid",
+                grid_template_columns="minmax(0, 1fr) minmax(0, 1fr)",
+                gap=12,
+                width="100%",
+            ),
+        ):
             me.input(
                 label=f"Width ({MIN_CUSTOM_DIMENSION}–{MAX_CUSTOM_DIMENSION})",
                 value=str(getattr(state, "custom_width", "1536")),
                 on_blur=on_custom_width_blur,
                 type="number",
-                style=me.Style(flex_grow=1),
+                style=me.Style(width="100%", min_width=0),
             )
             me.input(
                 label=f"Height ({MIN_CUSTOM_DIMENSION}–{MAX_CUSTOM_DIMENSION})",
                 value=str(getattr(state, "custom_height", "768")),
                 on_blur=on_custom_height_blur,
                 type="number",
-                style=me.Style(flex_grow=1),
+                style=me.Style(width="100%", min_width=0),
             )
         me.text(
             "Custom dimensions override preset Aspect Ratio.",
@@ -156,30 +175,42 @@ def gemini_image_controls(
             ),
         )
     else:
-        with me.box(style=me.Style(display="flex", flex_direction="row", gap=16)):
-            if model_config and model_config.supported_aspect_ratios:
-                me.select(
-                    label="Aspect Ratio",
-                    options=[
-                        me.SelectOption(label=ar, value=ar)
-                        for ar in model_config.supported_aspect_ratios
-                    ],
-                    on_selection_change=on_aspect_ratio_change,
-                    value=str(state.aspect_ratio),
-                    style=me.Style(flex_grow=1),
-                )
+        has_ar = bool(model_config and model_config.supported_aspect_ratios)
+        has_size = bool(model_config and model_config.supported_image_sizes)
+        if has_ar or has_size:
+            with me.box(
+                style=me.Style(
+                    display="grid",
+                    grid_template_columns="minmax(0, 1fr) minmax(0, 1fr)"
+                    if (has_ar and has_size)
+                    else "minmax(0, 1fr)",
+                    gap=12,
+                    width="100%",
+                ),
+            ):
+                if has_ar:
+                    me.select(
+                        label="Aspect Ratio",
+                        options=[
+                            me.SelectOption(label=ar, value=ar)
+                            for ar in model_config.supported_aspect_ratios
+                        ],
+                        on_selection_change=on_aspect_ratio_change,
+                        value=str(state.aspect_ratio),
+                        style=me.Style(width="100%", min_width=0),
+                    )
 
-            if model_config and model_config.supported_image_sizes:
-                me.select(
-                    label="Image Size",
-                    options=[
-                        me.SelectOption(label=size, value=size)
-                        for size in model_config.supported_image_sizes
-                    ],
-                    on_selection_change=on_image_size_change,
-                    value=str(state.image_size),
-                    style=me.Style(flex_grow=1, width="65%"),
-                )
+                if has_size:
+                    me.select(
+                        label="Image Size",
+                        options=[
+                            me.SelectOption(label=size, value=size)
+                            for size in model_config.supported_image_sizes
+                        ],
+                        on_selection_change=on_image_size_change,
+                        value=str(state.image_size),
+                        style=me.Style(width="100%", min_width=0),
+                    )
 
         if str(state.image_size) == "8K":
             me.text(
@@ -202,9 +233,12 @@ def gemini_image_controls(
     if show_mime or show_bg:
         with me.box(
             style=me.Style(
-                display="flex",
-                flex_direction="row",
-                gap=16,
+                display="grid",
+                grid_template_columns="minmax(0, 1fr) minmax(0, 1fr)"
+                if (show_bg and show_mime)
+                else "minmax(0, 1fr)",
+                gap=12,
+                width="100%",
                 margin=me.Margin(top=12),
             ),
         ):
@@ -220,7 +254,7 @@ def gemini_image_controls(
                     ],
                     on_selection_change=on_background_change,
                     value=current_bg,
-                    style=me.Style(flex_grow=1),
+                    style=me.Style(width="100%", min_width=0),
                 )
             if show_mime:
                 me.select(
@@ -237,7 +271,7 @@ def gemini_image_controls(
                     if is_transparent
                     else str(getattr(state, "output_mime_type", "image/png")),
                     disabled=is_transparent,
-                    style=me.Style(flex_grow=1),
+                    style=me.Style(width="100%", min_width=0),
                 )
         if is_transparent:
             me.text(
@@ -304,10 +338,11 @@ def gemini_image_controls(
         )
         with me.box(
             style=me.Style(
-                display="flex",
-                flex_direction="row",
+                display="grid",
+                grid_template_columns="auto minmax(0, 1fr)",
                 gap=12,
                 align_items="center",
+                width="100%",
                 margin=me.Margin(bottom=16),
             ),
         ):
@@ -324,5 +359,5 @@ def gemini_image_controls(
                 ],
                 on_selection_change=on_thinking_level_change,
                 value=str(state.thinking_level),
-                style=me.Style(flex_grow=1),
+                style=me.Style(width="100%", min_width=0),
             )

@@ -25,7 +25,7 @@ import requests
 from google import genai
 from google.cloud.aiplatform import telemetry
 from google.genai import types
-from PIL import Image
+from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 from tenacity import (
     retry,
@@ -41,6 +41,8 @@ from config.default import Default  # Import Default for cfg
 from config.evaluators import GEMINI_TTS_EVALUATOR
 from config.gemini_image_models import (
     INTERACTIONS_API_REVISION,
+    MAX_MASK_EDIT_DIMENSION,
+    NB3_MASK_EDIT_SIZES,
     NB3_SVG_LAYERING_SIZES,
     GeminiImageModelConfig,
     get_gemini_image_model_config,
@@ -403,32 +405,52 @@ def normalize_binary_mask_png(
 def ensure_opaque_base_image_png(
     image_bytes: bytes,
     background_rgb: tuple[int, int, int] = (255, 255, 255),
+    max_dimension: int = MAX_MASK_EDIT_DIMENSION,
 ) -> tuple[bytes, tuple[int, int], bool]:
-    """Ensure a base image for NB3 binary mask editing has no alpha channel (opaque RGB).
+    """Prepare a base image for NB3 binary mask editing (opaque RGB, <= max_dimension).
 
     Nano Banana 3's binary mask editing API rejects 4-channel RGBA/LA base images
-    with HTTP 400 ``invalid_request``. Returns ``(bytes, (width, height), was_flattened)``.
-    Opaque RGB/L/CMYK images are returned unmodified (``was_flattened=False``).
+    and base images larger than ``max_dimension`` (2048 px on either edge) with
+    HTTP 400 ``invalid_request``. Also applies EXIF orientation transposition so
+    smartphone JPEGs align with the browser-rendered mask canvas.
+
+    Returns ``(bytes, (width, height), was_modified)``. Opaque images already
+    within ``max_dimension`` (and without EXIF rotation) are returned unmodified
+    (``was_modified=False``).
     """
     if not image_bytes:
         raise GenerationError("Base image bytes are empty.")
     try:
         with Image.open(io.BytesIO(image_bytes)) as opened:
-            dims = opened.size
+            exif_orientation = opened.getexif().get(274, 1)
+            needs_exif = exif_orientation not in (1, None)
+            img = ImageOps.exif_transpose(opened) if needs_exif else opened
+            width, height = img.size
             has_alpha_channel = (
-                "A" in opened.getbands()
-                or opened.mode in ("RGBA", "LA", "PA")
-                or (opened.mode == "P" and "transparency" in opened.info)
+                "A" in img.getbands()
+                or img.mode in ("RGBA", "LA", "PA")
+                or (img.mode == "P" and "transparency" in img.info)
             )
-            if not has_alpha_channel:
-                return image_bytes, dims, False
+            needs_resize = max_dimension > 0 and max(width, height) > max_dimension
+            if not has_alpha_channel and not needs_resize and not needs_exif:
+                return image_bytes, (width, height), False
 
-            rgba = opened.convert("RGBA")
-            flat = Image.new("RGB", dims, background_rgb)
-            flat.paste(rgba, mask=rgba.getchannel("A"))
+            if has_alpha_channel:
+                rgba = img.convert("RGBA")
+                rgb = Image.new("RGB", (width, height), background_rgb)
+                rgb.paste(rgba, mask=rgba.getchannel("A"))
+            else:
+                rgb = img.convert("RGB")
+
+            if needs_resize:
+                scale = max_dimension / float(max(width, height))
+                new_w = min(max_dimension, max(1, round(width * scale)))
+                new_h = min(max_dimension, max(1, round(height * scale)))
+                rgb = rgb.resize((new_w, new_h), Image.Resampling.LANCZOS)
+
             buf = io.BytesIO()
-            flat.save(buf, format="PNG", optimize=True)
-            return buf.getvalue(), dims, True
+            rgb.save(buf, format="PNG", optimize=True)
+            return buf.getvalue(), rgb.size, True
     except GenerationError:
         raise
     except Exception as exc:
@@ -704,8 +726,10 @@ def _build_nb3_interaction_request(
 
     generation_config = {}
     custom_dims = parse_custom_dimensions(image_size)
-    if custom_dims is not None and (
-        model_cfg is None or model_cfg.supports_custom_dimensions
+    if (
+        custom_dims is not None
+        and not is_mask_edit
+        and (model_cfg is None or model_cfg.supports_custom_dimensions)
     ):
         generation_config["image_config"] = {
             "image_size": f"{custom_dims[0]}x{custom_dims[1]}",
@@ -726,7 +750,11 @@ def _build_nb3_interaction_request(
             img_format["aspect_ratio"] = effective_aspect
 
         if image_size and custom_dims is None:
-            if (
+            if is_mask_edit and image_size not in NB3_MASK_EDIT_SIZES:
+                analytics_logger.warning(
+                    f"Image size '{image_size}' is not supported for binary mask editing; omitting.",
+                )
+            elif (
                 model_cfg is not None
                 and image_size not in model_cfg.supported_image_sizes
             ):

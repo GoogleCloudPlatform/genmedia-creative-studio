@@ -1395,6 +1395,17 @@ def test_nb3_binary_mask_normalization_and_data_url_decoding() -> None:
         # Opaque center pixel preserved
         assert flat_img.getpixel((8, 6)) == (255, 200, 0)
 
+    # 6. Oversized base images (> 2048px) are proportionally downscaled for NB3 mask edit
+    oversized_bytes = _make_png_bytes((3226, 2914), transparent=False)
+    out_scaled, scaled_dims, was_scaled = gemini_mod.ensure_opaque_base_image_png(
+        oversized_bytes,
+    )
+    assert was_scaled is True
+    assert scaled_dims == (2048, 1850)
+    with Image.open(io.BytesIO(out_scaled)) as scaled_img:
+        assert scaled_img.mode == "RGB"
+        assert scaled_img.size == (2048, 1850)
+
 
 def test_nb3_mask_edit_request_builder_and_gaos_wire_serialization() -> None:
     """Verify base_image+mask_image annotations, guards, and google-genai extra_body preservation."""
@@ -1444,6 +1455,24 @@ def test_nb3_mask_edit_request_builder_and_gaos_wire_serialization() -> None:
     }
     assert content[3]["type"] == "text"
     assert req["extra_body"]["input"] == req["input"]
+
+    # NB3 rejects image_size="4K"/"8K" on binary mask edit; builder must omit them
+    req_4k = gemini_mod._build_nb3_interaction_request(
+        model_name=nb3_cfg.model_name,
+        model_cfg=nb3_cfg,
+        prompt="Replace the sky",
+        images=[],
+        aspect_ratio="",
+        image_size="4K",
+        output_mime_type="image/png",
+        base_image="gs://b/portrait.jpg",
+        mask_image="gs://b/mask.png",
+        store_interaction=True,
+    )
+    assert req_4k["response_format"] == [
+        {"type": "text"},
+        {"type": "image", "mime_type": "image/png"},
+    ]
 
     # Validation guards
     with pytest.raises(GenerationError, match="provided together"):
@@ -1536,10 +1565,10 @@ def test_nb3_phase4_mask_edit_ui_events_and_persistence(
     from common.metadata import MediaItem
     from components.gemini_image.events import get_on_nb_mode_change
 
-    # 1. Switching to mask_edit promotes an existing uploaded raster image to base image
+    # 1. Switching to mask_edit resets unsupported 4K/8K image_size to "" and promotes raster upload
     ev_state = page_mod.PageState(
         selected_model="gemini-nano-banana-3",
-        image_size="8K",
+        image_size="4K",
         use_custom_dimensions=True,
         background="transparent",
         uploaded_image_gcs_uris=["gs://bucket/photo.png"],
@@ -1612,10 +1641,15 @@ def test_nb3_phase4_mask_edit_ui_events_and_persistence(
     monkeypatch.setattr(page_mod, "store_to_gcs", fake_store_to_gcs)
     opaque_base_bytes = _make_png_bytes((64, 64), transparent=False)
     rgba_base_bytes = _make_png_bytes((64, 64), transparent=True)
+    oversized_base_bytes = _make_png_bytes((3226, 2914), transparent=False)
     monkeypatch.setattr(
         page_mod,
         "download_from_gcs",
-        lambda uri: rgba_base_bytes if "rgba" in uri else opaque_base_bytes,
+        lambda uri: (
+            rgba_base_bytes
+            if "rgba" in uri
+            else (oversized_base_bytes if "oversized" in uri else opaque_base_bytes)
+        ),
     )
 
     captured_calls: list[dict[str, object]] = []
@@ -1715,6 +1749,25 @@ def test_nb3_phase4_mask_edit_ui_events_and_persistence(
     assert str(captured_calls[0]["base_image"]).startswith(
         "gs://bucket/gemini_image_gen_masks/base_opaque_",
     )
+
+    # 3b. Oversized (> 2048px) RGB base image is downscaled proportionally and mask matches exact dims
+    mask_state.mask_base_image_gcs_uri = "gs://bucket/oversized_photo.png"
+    mask_state.image_size = "4K"
+    uploaded_masks.clear()
+    captured_calls.clear()
+    persisted.clear()
+    list(page_mod._generate_and_save("Make this a helicopter", []))
+    assert len(uploaded_masks) == 2
+    assert uploaded_masks[0][1].startswith("base_opaque_")
+    assert uploaded_masks[1][1].startswith("mask_")
+    with Image.open(io.BytesIO(uploaded_masks[0][3])) as downscaled_base:
+        assert downscaled_base.mode == "RGB"
+        assert downscaled_base.size == (2048, 1850)
+    with Image.open(io.BytesIO(uploaded_masks[1][3])) as matched_mask:
+        assert matched_mask.mode == "RGB"
+        assert matched_mask.size == (2048, 1850)
+    assert captured_calls[0]["image_size"] is None
+    assert persisted[0].original_resolution == "2048x1850"
 
     # 4. Choose Base library chooser sets base image (not reference media) & has unique keys
     mask_state.uploaded_image_gcs_uris = []

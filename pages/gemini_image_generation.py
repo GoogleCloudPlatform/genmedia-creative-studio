@@ -1590,6 +1590,7 @@ def _generate_and_save(
     )
     mask_base_uri: str | None = None
     mask_gcs_uri: str | None = None
+    mask_target_resolution: str | None = None
 
     if is_upscale:
         if not input_gcs_uris:
@@ -1656,13 +1657,14 @@ def _generate_and_save(
             mask_base_uri = state.mask_base_image_gcs_uri
             try:
                 raw_base_bytes = download_from_gcs(state.mask_base_image_gcs_uri)
-                opaque_base_bytes, base_dims, was_flattened = (
+                opaque_base_bytes, base_dims, was_modified = (
                     ensure_opaque_base_image_png(raw_base_bytes)
                 )
                 target_dims = base_dims
-                if was_flattened:
+                if was_modified:
                     analytics_logger.info(
-                        "Flattened RGBA base image to opaque RGB PNG for NB3 binary mask editing.",
+                        f"Prepared mask base image (opaque RGB <= 2048px -> "
+                        f"{base_dims[0]}x{base_dims[1]}) for NB3 binary mask editing.",
                     )
                     mask_base_uri = store_to_gcs(
                         folder="gemini_image_gen_masks",
@@ -1672,16 +1674,19 @@ def _generate_and_save(
                     )
             except Exception as base_ex:
                 analytics_logger.warning(
-                    f"Could not inspect base image for alpha flattening: {base_ex}",
+                    f"Could not inspect base image for NB3 mask preparation: {base_ex}",
                 )
                 if target_dims is None:
                     target_dims = _parse_resolution_dims(
                         get_image_resolution(state.mask_base_image_gcs_uri),
                     )
-            normalized_mask_bytes, _, white_pixels = normalize_binary_mask_png(
-                raw_mask_bytes,
-                target_size=target_dims,
+            normalized_mask_bytes, norm_mask_dims, white_pixels = (
+                normalize_binary_mask_png(
+                    raw_mask_bytes,
+                    target_size=target_dims,
+                )
             )
+            mask_target_resolution = f"{norm_mask_dims[0]}x{norm_mask_dims[1]}"
         except Exception as ex:
             yield from show_snackbar(state, f"Invalid mask image: {ex}")
             return
@@ -1770,7 +1775,9 @@ def _generate_and_save(
         get_image_resolution(effective_inputs[0])
         if is_upscale and effective_inputs
         else (
-            state.mask_dimensions or get_image_resolution(mask_base_uri)
+            mask_target_resolution
+            or state.mask_dimensions
+            or get_image_resolution(mask_base_uri)
             if is_mask_edit and mask_base_uri
             else None
         )

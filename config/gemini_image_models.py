@@ -24,10 +24,11 @@ INTERACTIONS_API_REVISION = "2026-05-20"
 NB3_BACKGROUND_MODES: tuple[str, ...] = ("auto", "opaque", "transparent")
 NB3_UPSCALE_SIZES: tuple[str, ...] = ("2K", "4K", "8K")
 NB3_SVG_LAYERING_SIZES: tuple[str, ...] = ("1K", "2K", "4K")
-NB3_MASK_EDIT_SIZES: tuple[str, ...] = ("", "1K", "2K", "4K")
+NB3_MASK_EDIT_SIZES: tuple[str, ...] = ("", "1K", "2K")
 
 MIN_CUSTOM_DIMENSION = 512
 MAX_CUSTOM_DIMENSION = 2048
+MAX_MASK_EDIT_DIMENSION = 2048
 
 _CUSTOM_DIM_RE = re.compile(r"^(\d+)[xX](\d+)$")
 

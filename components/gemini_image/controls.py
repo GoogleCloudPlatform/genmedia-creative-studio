@@ -27,6 +27,12 @@ _OUTPUT_MIME_LABELS = {
     "image/jpeg": "JPEG",
 }
 
+_BACKGROUND_LABELS = {
+    "auto": "Auto",
+    "opaque": "Opaque",
+    "transparent": "Transparent",
+}
+
 
 @me.component
 def gemini_image_controls(
@@ -43,8 +49,63 @@ def gemini_image_controls(
     on_custom_width_blur=None,
     on_custom_height_blur=None,
     on_output_mime_type_change=None,
+    on_background_change=None,
+    nb_mode: str = "generate",
 ):
     """Shared UI controls for Gemini Image Generation pages (/nano-banana & /banana-studio)."""
+    supported_mimes = (
+        getattr(model_config, "supported_output_mime_types", [])
+        if model_config
+        else []
+    )
+
+    if nb_mode == "upscale":
+        upscale_sizes = (
+            getattr(model_config, "supported_upscale_sizes", [])
+            if model_config
+            else []
+        ) or ["2K", "4K", "8K"]
+        current_size = (
+            str(state.image_size)
+            if str(state.image_size) in upscale_sizes
+            else upscale_sizes[0]
+        )
+        with me.box(style=me.Style(display="flex", flex_direction="row", gap=16)):
+            me.select(
+                label="Target Size",
+                options=[
+                    me.SelectOption(label=size, value=size) for size in upscale_sizes
+                ],
+                on_selection_change=on_image_size_change,
+                value=current_size,
+                style=me.Style(flex_grow=1),
+            )
+            if on_output_mime_type_change is not None and len(supported_mimes) > 1:
+                me.select(
+                    label="Output Format",
+                    options=[
+                        me.SelectOption(
+                            label=_OUTPUT_MIME_LABELS.get(mime, mime),
+                            value=mime,
+                        )
+                        for mime in supported_mimes
+                    ],
+                    on_selection_change=on_output_mime_type_change,
+                    value=str(getattr(state, "output_mime_type", "image/png")),
+                    style=me.Style(flex_grow=1),
+                )
+        if current_size == "8K":
+            me.text(
+                "8K outputs are saved to GCS; Library uses a lightweight preview thumbnail.",
+                style=me.Style(
+                    font_size=12,
+                    color=me.theme_var("on-surface-variant"),
+                    margin=me.Margin(top=4, bottom=8),
+                ),
+            )
+        me.box(style=me.Style(height=12))
+        return
+
     supports_custom = bool(
         model_config
         and getattr(model_config, "supports_custom_dimensions", False)
@@ -130,12 +191,15 @@ def gemini_image_controls(
                 ),
             )
 
-    supported_mimes = (
-        getattr(model_config, "supported_output_mime_types", [])
-        if model_config
-        else []
+    supported_backgrounds = (
+        getattr(model_config, "supported_backgrounds", []) if model_config else []
     )
-    if on_output_mime_type_change is not None and len(supported_mimes) > 1:
+    show_mime = on_output_mime_type_change is not None and len(supported_mimes) > 1
+    show_bg = on_background_change is not None and len(supported_backgrounds) > 1
+    current_bg = str(getattr(state, "background", "auto"))
+    is_transparent = show_bg and current_bg == "transparent"
+
+    if show_mime or show_bg:
         with me.box(
             style=me.Style(
                 display="flex",
@@ -144,18 +208,45 @@ def gemini_image_controls(
                 margin=me.Margin(top=12),
             ),
         ):
-            me.select(
-                label="Output Format",
-                options=[
-                    me.SelectOption(
-                        label=_OUTPUT_MIME_LABELS.get(mime, mime),
-                        value=mime,
-                    )
-                    for mime in supported_mimes
-                ],
-                on_selection_change=on_output_mime_type_change,
-                value=str(getattr(state, "output_mime_type", "image/png")),
-                style=me.Style(flex_grow=1),
+            if show_bg:
+                me.select(
+                    label="Background",
+                    options=[
+                        me.SelectOption(
+                            label=_BACKGROUND_LABELS.get(bg, bg.title()),
+                            value=bg,
+                        )
+                        for bg in supported_backgrounds
+                    ],
+                    on_selection_change=on_background_change,
+                    value=current_bg,
+                    style=me.Style(flex_grow=1),
+                )
+            if show_mime:
+                me.select(
+                    label="Output Format",
+                    options=[
+                        me.SelectOption(
+                            label=_OUTPUT_MIME_LABELS.get(mime, mime),
+                            value=mime,
+                        )
+                        for mime in supported_mimes
+                    ],
+                    on_selection_change=on_output_mime_type_change,
+                    value="image/png"
+                    if is_transparent
+                    else str(getattr(state, "output_mime_type", "image/png")),
+                    disabled=is_transparent,
+                    style=me.Style(flex_grow=1),
+                )
+        if is_transparent:
+            me.text(
+                "Transparent background requires PNG (RGBA).",
+                style=me.Style(
+                    font_size=12,
+                    color=me.theme_var("on-surface-variant"),
+                    margin=me.Margin(top=4),
+                ),
             )
 
     me.box(style=me.Style(height=12))

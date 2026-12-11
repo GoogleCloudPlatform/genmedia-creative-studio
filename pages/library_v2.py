@@ -307,6 +307,9 @@ def library_content():
                         media_type=display_type,
                         https_url=display_url,
                         pills_json=get_pills_for_item(item, https_url),
+                        transparent=bool(
+                            item.has_alpha or item.background == "transparent",
+                        ),
                     )
 
         scroll_sentinel(
@@ -651,6 +654,16 @@ def render_default_detail_dialog(item: MediaItem):
         "Timestamp": timestamp_display,
         "Generation Time (s)": item.generation_time,
     }
+    if item.resolution:
+        metadata["Resolution"] = item.resolution
+    if item.original_resolution:
+        metadata["Original Resolution"] = item.original_resolution
+    if item.background and item.background != "auto":
+        metadata["Background"] = item.background
+    elif item.has_alpha:
+        metadata["Background"] = "transparent (alpha)"
+    if item.interaction_id:
+        metadata["Interaction ID"] = item.interaction_id
 
     render_type = get_media_type(
         mime_type=item.mime_type,
@@ -669,6 +682,7 @@ def render_default_detail_dialog(item: MediaItem):
             indent=2,
             default=json_default_serializer,
         ),
+        transparent=bool(item.has_alpha or item.background == "transparent"),
         on_edit_click=handle_edit_click,
         on_veo_click=on_veo_click,
         on_omni_click=on_omni_click,

@@ -13,6 +13,7 @@
 # limitations under the License.
 """Gemini methods."""
 
+import base64
 import io
 import json
 import time
@@ -20,6 +21,7 @@ import uuid
 from typing import Any
 
 import requests
+from google import genai
 from google.cloud.aiplatform import telemetry
 from google.genai import types
 from PIL import Image
@@ -37,6 +39,7 @@ from common.storage import store_to_gcs
 from config.default import Default  # Import Default for cfg
 from config.evaluators import GEMINI_TTS_EVALUATOR
 from config.gemini_image_models import (
+    INTERACTIONS_API_REVISION,
     GeminiImageModelConfig,
     get_gemini_image_model_config,
     parse_custom_dimensions,
@@ -204,39 +207,594 @@ def _build_thinking_config(
     return types.ThinkingConfig(**kwargs)
 
 
-def _inspect_and_thumbnail_image(
+def _analyze_image_bytes(
     data: bytes,
     max_thumb_dim: int = 512,
     thumbnail_threshold: int = 1536,
-) -> tuple[str | None, tuple[bytes, str, str] | None]:
-    """Read image dimensions in memory and build a thumbnail for high-res assets.
+) -> tuple[str | None, bool, tuple[bytes, str, str] | None]:
+    """Inspect image dimensions, alpha transparency, and optional thumbnail in one pass.
 
-    Returns ``(resolution_str, (thumb_bytes, thumb_mime, thumb_ext) | None)``.
+    Returns ``(resolution_str, has_alpha, (thumb_bytes, thumb_mime, thumb_ext) | None)``.
     High-resolution images (> ``thumbnail_threshold`` px on the longest side,
     e.g. 2K/4K/8K) get a lightweight thumbnail so Library grids avoid transferring
     full multi-megabyte 4K/8K files per tile.
     """
     if not data:
-        return None, None
+        return None, False, None
     try:
         with Image.open(io.BytesIO(data)) as img:
             width, height = img.size
             resolution = f"{width}x{height}"
+            has_alpha = False
+            if "A" in img.getbands():
+                a_min, _ = img.getchannel("A").getextrema()
+                has_alpha = a_min < 255
+            elif img.mode == "P" and "transparency" in img.info:
+                a_min, _ = img.convert("RGBA").getchannel("A").getextrema()
+                has_alpha = a_min < 255
+
             if max(width, height) <= thumbnail_threshold:
-                return resolution, None
+                return resolution, has_alpha, None
 
             thumb = img.copy()
             thumb.thumbnail((max_thumb_dim, max_thumb_dim))
             buf = io.BytesIO()
-            if thumb.mode in ("RGBA", "LA") or (
-                thumb.mode == "P" and "transparency" in thumb.info
+            if (
+                has_alpha
+                or thumb.mode in ("RGBA", "LA")
+                or (thumb.mode == "P" and "transparency" in thumb.info)
             ):
                 thumb.convert("RGBA").save(buf, format="PNG", optimize=True)
-                return resolution, (buf.getvalue(), "image/png", ".png")
+                return resolution, has_alpha, (buf.getvalue(), "image/png", ".png")
             thumb.convert("RGB").save(buf, format="JPEG", quality=85, optimize=True)
-            return resolution, (buf.getvalue(), "image/jpeg", ".jpg")
+            return resolution, has_alpha, (buf.getvalue(), "image/jpeg", ".jpg")
     except Exception:
-        return None, None
+        return None, False, None
+
+
+def _inspect_and_thumbnail_image(
+    data: bytes,
+    max_thumb_dim: int = 512,
+    thumbnail_threshold: int = 1536,
+) -> tuple[str | None, tuple[bytes, str, str] | None]:
+    """Read image dimensions in memory and build a thumbnail for high-res assets."""
+    resolution, _, thumb_info = _analyze_image_bytes(
+        data,
+        max_thumb_dim=max_thumb_dim,
+        thumbnail_threshold=thumbnail_threshold,
+    )
+    return resolution, thumb_info
+
+
+def _store_generated_image_bytes(
+    *,
+    data: bytes,
+    mime_type: str,
+    gcs_folder: str,
+    unique_stem: str,
+    metadata_out: dict[str, Any] | None,
+) -> str:
+    """Persist generated image bytes (and optional high-res thumbnail) to GCS."""
+    ext = _extension_for_mime_type(mime_type)
+    gcs_uri = store_to_gcs(
+        folder=gcs_folder,
+        file_name=f"{unique_stem}{ext}",
+        mime_type=mime_type,
+        contents=data,
+    )
+    if metadata_out is not None:
+        metadata_out["mime_types"].append(mime_type)
+        res_str, has_alpha, thumb_info = _analyze_image_bytes(data)
+        metadata_out["resolutions"].append(res_str)
+        metadata_out["has_alpha"].append(has_alpha)
+        if thumb_info is not None:
+            thumb_bytes, thumb_mime, thumb_ext = thumb_info
+            thumb_uri = store_to_gcs(
+                folder=f"{gcs_folder}/thumbnails",
+                file_name=f"{unique_stem}_thumb{thumb_ext}",
+                mime_type=thumb_mime,
+                contents=thumb_bytes,
+            )
+            metadata_out["thumbnail_uris"].append(thumb_uri)
+        else:
+            metadata_out["thumbnail_uris"].append(None)
+    return gcs_uri
+
+
+_NB3_INTERACTIONS_TIMEOUT_SECONDS = 300.0
+_nb3_interactions_clients: dict[tuple[str, str], genai.Client] = {}
+
+
+def _get_nb3_interactions_client(location: str | None = None) -> genai.Client:
+    """Return a cached Enterprise/Vertex genai.Client for NB3 Interactions API."""
+    loc = location or cfg.GEMINI_IMAGE_GEN_LOCATION or "global"
+    project = cfg.PROJECT_ID or ""
+    key = (project, loc)
+    if key not in _nb3_interactions_clients:
+        analytics_logger.info(
+            f"Initializing NB3 Interactions client on project {project} in {loc}",
+        )
+        # google-genai Client http_options timeout is in milliseconds, whereas
+        # client.interactions.create(timeout=...) is in seconds.
+        _nb3_interactions_clients[key] = genai.Client(
+            enterprise=True,
+            project=project,
+            location=loc,
+            http_options={"timeout": int(_NB3_INTERACTIONS_TIMEOUT_SECONDS * 1000)},
+        )
+    return _nb3_interactions_clients[key]
+
+
+def _extract_interaction_usage_metadata(raw: dict[str, Any]) -> dict[str, int]:
+    """Extract token counts from an Interactions API response payload."""
+    usage = raw.get("usage")
+    if not isinstance(usage, dict):
+        return {}
+    units: dict[str, int] = {}
+    if usage.get("total_input_tokens") is not None:
+        units["prompt_tokens"] = int(usage["total_input_tokens"])
+    if usage.get("total_output_tokens") is not None:
+        units["candidates_tokens"] = int(usage["total_output_tokens"])
+    if usage.get("total_tokens") is not None:
+        units["total_tokens"] = int(usage["total_tokens"])
+    if usage.get("total_thought_tokens") is not None:
+        units["thought_tokens"] = int(usage["total_thought_tokens"])
+    return units
+
+
+def _media_part_type_for_mime(mime_type: str) -> str:
+    """Map an input MIME type to the Interactions API content part type."""
+    normalized = (mime_type or "").split(";", 1)[0].strip().lower()
+    if normalized.startswith("video/"):
+        return "video"
+    if normalized == "application/pdf":
+        return "document"
+    return "image"
+
+
+def _build_nb3_interaction_request(
+    *,
+    model_name: str,
+    model_cfg: GeminiImageModelConfig | None,
+    prompt: str,
+    images: list[str],
+    aspect_ratio: str = "",
+    image_size: str | None = None,
+    output_mime_type: str | None = None,
+    background: str | None = None,
+    task: str | None = None,
+    use_search: bool = False,
+    use_image_search: bool = False,
+    thinking_level: str | None = None,
+    include_thoughts: bool = False,
+    previous_interaction_id: str | None = None,
+    store_interaction: bool = False,
+) -> dict[str, Any]:
+    """Build keyword arguments for ``client.interactions.create`` for Nano Banana 3.
+
+    Enforces live-verified NB3 wire constraints:
+    - ``task="upscale"``: requires >=1 input image, forbids ``previous_interaction_id``,
+      omits prompt text, uses an image-only ``response_format`` (omitting ``text``,
+      ``aspect_ratio``, and ``background``), sets ``store=False``, and passes
+      ``generation_config={"image_config": {"task": "upscale"}}``.
+    - ``background="transparent"``: requires ``image/png`` output.
+    - Custom ``WIDTHxHEIGHT`` dimensions belong in ``generation_config.image_config.image_size``
+      and omit ``aspect_ratio``/``image_size`` from ``response_format``.
+    """
+    norm_task = (task or "").strip().lower()
+    norm_bg = (background or "").strip().lower()
+    norm_mime = (output_mime_type or "").strip().lower()
+
+    media_parts: list[dict[str, Any]] = []
+    for uri in images:
+        mime = _infer_input_mime_type(uri)
+        media_parts.append(
+            {
+                "type": _media_part_type_for_mime(mime),
+                "mime_type": mime,
+                "uri": uri,
+            },
+        )
+
+    if norm_task == "upscale":
+        if not media_parts:
+            raise GenerationError("Upscale requires an input image.")
+        if previous_interaction_id:
+            raise GenerationError(
+                "previous_interaction_id is not allowed with task='upscale'.",
+            )
+        allowed_upscale = (
+            model_cfg.supported_upscale_sizes
+            if model_cfg and model_cfg.supported_upscale_sizes
+            else ["2K", "4K", "8K"]
+        )
+        effective_size = (
+            image_size if image_size in allowed_upscale else "4K"
+        )
+        img_format: dict[str, Any] = {
+            "type": "image",
+            "image_size": effective_size,
+        }
+        if norm_mime:
+            img_format["mime_type"] = norm_mime
+        else:
+            img_format["mime_type"] = "image/png"
+
+        return {
+            "model": model_name,
+            "store": False,
+            "input": [{"type": "user_input", "content": media_parts}],
+            "response_format": [img_format],
+            "generation_config": {"image_config": {"task": "upscale"}},
+        }
+
+    if norm_bg == "transparent":
+        if norm_mime and norm_mime != "image/png":
+            raise GenerationError(
+                "Transparent background requires PNG output (image/png).",
+            )
+        norm_mime = "image/png"
+
+    content_parts = list(media_parts)
+    if prompt:
+        content_parts.append({"type": "text", "text": prompt})
+
+    img_format = {"type": "image"}
+    if norm_mime:
+        img_format["mime_type"] = norm_mime
+    if norm_bg in ("opaque", "transparent"):
+        img_format["background"] = norm_bg
+
+    generation_config: dict[str, Any] = {}
+    custom_dims = parse_custom_dimensions(image_size)
+    if custom_dims is not None and (
+        model_cfg is None or model_cfg.supports_custom_dimensions
+    ):
+        generation_config["image_config"] = {
+            "image_size": f"{custom_dims[0]}x{custom_dims[1]}",
+        }
+    else:
+        effective_aspect = aspect_ratio
+        if (
+            model_cfg is not None
+            and effective_aspect
+            and effective_aspect not in model_cfg.supported_aspect_ratios
+        ):
+            analytics_logger.warning(
+                f"Aspect ratio '{effective_aspect}' is not supported by {model_name}; "
+                "falling back to '1:1'.",
+            )
+            effective_aspect = "1:1"
+        if effective_aspect:
+            img_format["aspect_ratio"] = effective_aspect
+
+        if image_size and custom_dims is None:
+            if (
+                model_cfg is not None
+                and image_size not in model_cfg.supported_image_sizes
+            ):
+                analytics_logger.warning(
+                    f"Image size '{image_size}' is not supported by {model_name}; omitting.",
+                )
+            else:
+                img_format["image_size"] = image_size
+
+    norm_thinking = (thinking_level or "").strip().upper()
+    if model_cfg is None or model_cfg.supports_thinking:
+        if norm_thinking:
+            if (
+                model_cfg is not None
+                and model_cfg.supported_thinking_levels
+                and norm_thinking not in model_cfg.supported_thinking_levels
+            ):
+                analytics_logger.warning(
+                    f"Unsupported thinking_level '{norm_thinking}' for model "
+                    f"{model_name}; omitting.",
+                )
+            else:
+                generation_config["thinking_level"] = norm_thinking.lower()
+        if include_thoughts:
+            generation_config["thinking_summaries"] = "auto"
+
+    call_args: dict[str, Any] = {
+        "model": model_name,
+        "store": bool(store_interaction),
+        "input": [{"type": "user_input", "content": content_parts}],
+        "response_format": [{"type": "text"}, img_format],
+    }
+    if previous_interaction_id:
+        call_args["previous_interaction_id"] = previous_interaction_id
+    if generation_config:
+        call_args["generation_config"] = generation_config
+    if use_search or use_image_search:
+        search_types: list[str] = []
+        if use_search:
+            search_types.append("web_search")
+        if use_image_search:
+            search_types.append("image_search")
+        call_args["tools"] = [
+            {"type": "google_search", "search_types": search_types},
+        ]
+    return call_args
+
+
+def _decode_interaction_image_data(raw_data: Any) -> bytes:
+    """Decode base64 string or bytes payload from an Interactions API image part."""
+    if isinstance(raw_data, bytes):
+        return raw_data
+    if isinstance(raw_data, str):
+        return base64.b64decode(raw_data)
+    raise GenerationError("Interactions API returned an unreadable image payload.")
+
+
+def _extract_thought_summary_text(step: dict[str, Any]) -> str:
+    """Extract human-readable thought summary text from an Interactions thought step."""
+    parts: list[str] = []
+    summary = step.get("summary")
+    if isinstance(summary, list):
+        for item in summary:
+            if isinstance(item, dict) and item.get("text"):
+                parts.append(str(item["text"]))
+            elif isinstance(item, str) and item:
+                parts.append(item)
+    elif isinstance(summary, str) and summary:
+        parts.append(summary)
+    if step.get("text"):
+        parts.append(str(step["text"]))
+    return "".join(parts)
+
+
+def _parse_nb3_interaction_response(interaction: Any) -> dict[str, Any]:
+    """Parse an Interactions API response into image artifacts, thoughts, and grounding."""
+    if interaction is None:
+        raise GenerationError("Interactions API returned an empty response.")
+    raw = (
+        interaction.model_dump()
+        if hasattr(interaction, "model_dump")
+        else dict(interaction)
+    )
+    status = str(raw.get("status") or "").lower()
+    if status in ("failed", "cancelled", "error"):
+        err = raw.get("error") or {}
+        err_msg = (
+            err.get("message") if isinstance(err, dict) else str(err)
+        ) or f"Interaction ended with status '{status}'."
+        raise GenerationError(f"Nano Banana 3 interaction failed: {err_msg}")
+
+    interaction_id = str(raw.get("id") or "")
+    steps = raw.get("steps") or raw.get("outputs") or []
+
+    artifacts: list[dict[str, Any]] = []
+    text_buffer = ""
+    thought_buffer = ""
+    search_queries: list[str] = []
+    search_suggestions_html = ""
+    grounding_chunks: list[dict[str, Any]] = []
+
+    for step in steps:
+        if not isinstance(step, dict):
+            continue
+        step_type = str(step.get("type") or "")
+
+        if step_type == "thought":
+            thought_text = _extract_thought_summary_text(step)
+            if thought_text:
+                thought_buffer += thought_text
+            continue
+
+        if step_type == "google_search_call":
+            args = step.get("arguments") or {}
+            if isinstance(args, dict):
+                queries = args.get("queries") or []
+                if isinstance(queries, list):
+                    search_queries.extend(str(q) for q in queries if q)
+            continue
+
+        if step_type == "google_search_result":
+            results = step.get("result") or []
+            if isinstance(results, list):
+                for item in results:
+                    if not isinstance(item, dict):
+                        continue
+                    if not search_suggestions_html and item.get("search_suggestions"):
+                        search_suggestions_html = str(item["search_suggestions"])
+                    uri = item.get("url") or item.get("uri")
+                    if uri:
+                        grounding_chunks.append(
+                            {
+                                "web": {
+                                    "title": str(item.get("title") or "Source"),
+                                    "uri": str(uri),
+                                },
+                            },
+                        )
+            continue
+
+        content = step.get("content") or []
+        if content:
+            for part in content:
+                if not isinstance(part, dict):
+                    continue
+                part_type = str(part.get("type") or "")
+                part_mime = str(part.get("mime_type") or "")
+                if part_type == "thought":
+                    thought_text = _extract_thought_summary_text(part)
+                    if thought_text:
+                        thought_buffer += thought_text
+                    continue
+                if part_type == "text" or part.get("text"):
+                    text_buffer += str(part.get("text") or "")
+                if (
+                    part_type == "image" or part_mime.lower().startswith("image/")
+                ) and part.get("data"):
+                    artifacts.append(
+                        {
+                            "data": _decode_interaction_image_data(part["data"]),
+                            "mime_type": part_mime or "image/png",
+                            "caption": text_buffer.strip(),
+                            "thought": thought_buffer.strip(),
+                        },
+                    )
+                    text_buffer = ""
+                    thought_buffer = ""
+        else:
+            step_mime = str(step.get("mime_type") or "")
+            if step_type == "text" or step.get("text"):
+                text_buffer += str(step.get("text") or "")
+            if (
+                step_type == "image" or step_mime.lower().startswith("image/")
+            ) and step.get("data"):
+                artifacts.append(
+                    {
+                        "data": _decode_interaction_image_data(step["data"]),
+                        "mime_type": step_mime or "image/png",
+                        "caption": text_buffer.strip(),
+                        "thought": thought_buffer.strip(),
+                    },
+                )
+                text_buffer = ""
+                thought_buffer = ""
+
+    grounding_info: dict[str, Any] | None = None
+    if search_suggestions_html or grounding_chunks or search_queries:
+        grounding_info = {}
+        if search_suggestions_html:
+            grounding_info["search_entry_point"] = {
+                "rendered_content": search_suggestions_html,
+            }
+        if grounding_chunks:
+            grounding_info["grounding_chunks"] = grounding_chunks
+        if search_queries:
+            grounding_info["web_search_queries"] = search_queries
+
+    return {
+        "interaction_id": interaction_id,
+        "artifacts": artifacts,
+        "grounding_info": grounding_info,
+        "usage": _extract_interaction_usage_metadata(raw),
+    }
+
+
+def generate_image_via_interactions(
+    prompt: str,
+    images: list[str],
+    aspect_ratio: str = "",
+    gcs_folder: str = "generated_images",
+    file_prefix: str = "image",
+    image_size: str | None = None,
+    use_search: bool = False,
+    use_image_search: bool = False,
+    thinking_level: str | None = None,
+    include_thoughts: bool = False,
+    model_name: str | None = None,
+    output_mime_type: str | None = None,
+    background: str | None = None,
+    task: str | None = None,
+    previous_interaction_id: str | None = None,
+    store_interaction: bool = False,
+    metadata_out: dict[str, Any] | None = None,
+) -> tuple[list[str], float, list[str], dict[str, Any] | None, list[str]]:
+    """Generate, edit, chain, or upscale images using the NB3 Vertex Interactions API."""
+    start_time = time.time()
+    if not model_name:
+        model_name = cfg.GEMINI_IMAGE_GEN_MODEL
+
+    model_cfg = get_gemini_image_model_config(model_name)
+    if model_cfg is not None:
+        model_name = model_cfg.model_name
+
+    call_args = _build_nb3_interaction_request(
+        model_name=model_name,
+        model_cfg=model_cfg,
+        prompt=prompt,
+        images=images,
+        aspect_ratio=aspect_ratio,
+        image_size=image_size,
+        output_mime_type=output_mime_type,
+        background=background,
+        task=task,
+        use_search=use_search,
+        use_image_search=use_image_search,
+        thinking_level=thinking_level,
+        include_thoughts=include_thoughts,
+        previous_interaction_id=previous_interaction_id,
+        store_interaction=store_interaction,
+    )
+
+    analytics_logger.info(
+        f"Calling NB3 Interactions API: model={model_name}, task={task or 'generate'}, "
+        f"background={background or 'auto'}, image_size={image_size}, "
+        f"store={call_args.get('store')}, chained={bool(previous_interaction_id)}",
+    )
+
+    billing_units: dict[str, Any] = {
+        "aspect_ratio": aspect_ratio or image_size or "",
+        "input_asset_count": len(images),
+        "api_surface": "interactions",
+        "is_multiturn": bool(previous_interaction_id),
+    }
+    if task:
+        billing_units["task"] = task
+    if background and background != "auto":
+        billing_units["background"] = background
+    if use_search:
+        billing_units["grounding_web_search"] = True
+    if use_image_search:
+        billing_units["grounding_image_search"] = True
+
+    client = _get_nb3_interactions_client()
+    with track_model_call(
+        model_name=model_name,
+        billing_units=billing_units,
+        aspect_ratio=aspect_ratio or image_size or "",
+        num_images=len(images),
+    ) as ctx:
+        interaction = client.interactions.create(
+            **call_args,
+            extra_headers={"Api-Revision": INTERACTIONS_API_REVISION},
+            timeout=_NB3_INTERACTIONS_TIMEOUT_SECONDS,
+        )
+        parsed = _parse_nb3_interaction_response(interaction)
+        ctx["billing_units"].update(parsed["usage"])
+        if parsed["interaction_id"]:
+            ctx.setdefault("details", {})["interaction_id"] = parsed["interaction_id"]
+
+    execution_time = time.time() - start_time
+
+    if metadata_out is not None:
+        metadata_out.setdefault("mime_types", [])
+        metadata_out.setdefault("resolutions", [])
+        metadata_out.setdefault("thumbnail_uris", [])
+        metadata_out.setdefault("has_alpha", [])
+        metadata_out["interaction_id"] = parsed["interaction_id"]
+
+    gcs_uris: list[str] = []
+    captions: list[str] = []
+    all_thoughts: list[str] = []
+
+    for i, artifact in enumerate(parsed["artifacts"]):
+        unique_stem = f"{file_prefix}_{uuid.uuid4()}_{i}"
+        gcs_uri = _store_generated_image_bytes(
+            data=artifact["data"],
+            mime_type=artifact["mime_type"],
+            gcs_folder=gcs_folder,
+            unique_stem=unique_stem,
+            metadata_out=metadata_out,
+        )
+        gcs_uris.append(gcs_uri)
+        captions.append(artifact["caption"])
+        all_thoughts.append(artifact["thought"])
+
+    if not gcs_uris:
+        analytics_logger.warning("generate_image_via_interactions: no images returned")
+
+    return (
+        gcs_uris,
+        execution_time,
+        captions,
+        parsed["grounding_info"],
+        all_thoughts,
+    )
 
 
 def generate_image_from_prompt_and_images(
@@ -254,6 +812,11 @@ def generate_image_from_prompt_and_images(
     model_name: str | None = None,
     output_mime_type: str | None = None,
     metadata_out: dict[str, Any] | None = None,
+    *,
+    background: str | None = None,
+    task: str | None = None,
+    previous_interaction_id: str | None = None,
+    store_interaction: bool = False,
 ) -> tuple[list[str], float, list[str], dict[str, Any] | None, list[str]]:
     """Generates images from a prompt and a list of images."""
     start_time = time.time()
@@ -263,6 +826,38 @@ def generate_image_from_prompt_and_images(
     model_cfg = get_gemini_image_model_config(model_name)
     if model_cfg is not None:
         model_name = model_cfg.model_name
+
+    norm_bg = (background or "").strip().lower()
+    norm_task = (task or "").strip().lower()
+    if (
+        model_cfg is not None
+        and model_cfg.supports_interactions
+        and (
+            norm_bg in ("opaque", "transparent")
+            or bool(norm_task)
+            or bool(previous_interaction_id)
+            or store_interaction
+        )
+    ):
+        return generate_image_via_interactions(
+            prompt=prompt,
+            images=images,
+            aspect_ratio=aspect_ratio,
+            gcs_folder=gcs_folder,
+            file_prefix=file_prefix,
+            image_size=image_size,
+            use_search=use_search,
+            use_image_search=use_image_search,
+            thinking_level=thinking_level,
+            include_thoughts=include_thoughts,
+            model_name=model_name,
+            output_mime_type=output_mime_type,
+            background=background,
+            task=task,
+            previous_interaction_id=previous_interaction_id,
+            store_interaction=store_interaction,
+            metadata_out=metadata_out,
+        )
 
     parts = [types.Part.from_text(text=prompt)]
     for image_uri in images:
@@ -392,6 +987,7 @@ def generate_image_from_prompt_and_images(
         metadata_out.setdefault("mime_types", [])
         metadata_out.setdefault("resolutions", [])
         metadata_out.setdefault("thumbnail_uris", [])
+        metadata_out.setdefault("has_alpha", [])
 
     if response.candidates:
         candidate = response.candidates[0]
@@ -426,35 +1022,17 @@ def generate_image_from_prompt_and_images(
                         and part.inline_data.mime_type
                     ):
                         mime_type = part.inline_data.mime_type
-                    ext = _extension_for_mime_type(mime_type)
                     unique_stem = f"{file_prefix}_{uuid.uuid4()}_{i}"
-                    gcs_uri = store_to_gcs(
-                        folder=gcs_folder,
-                        file_name=f"{unique_stem}{ext}",
+                    gcs_uri = _store_generated_image_bytes(
+                        data=part.inline_data.data,
                         mime_type=mime_type,
-                        contents=part.inline_data.data,
+                        gcs_folder=gcs_folder,
+                        unique_stem=unique_stem,
+                        metadata_out=metadata_out,
                     )
                     gcs_uris.append(gcs_uri)
                     captions.append(current_text_buffer.strip())
                     all_thoughts.append(current_thought_buffer.strip())
-
-                    if metadata_out is not None:
-                        metadata_out["mime_types"].append(mime_type)
-                        res_str, thumb_info = _inspect_and_thumbnail_image(
-                            part.inline_data.data,
-                        )
-                        metadata_out["resolutions"].append(res_str)
-                        if thumb_info is not None:
-                            thumb_bytes, thumb_mime, thumb_ext = thumb_info
-                            thumb_uri = store_to_gcs(
-                                folder=f"{gcs_folder}/thumbnails",
-                                file_name=f"{unique_stem}_thumb{thumb_ext}",
-                                mime_type=thumb_mime,
-                                contents=thumb_bytes,
-                            )
-                            metadata_out["thumbnail_uris"].append(thumb_uri)
-                        else:
-                            metadata_out["thumbnail_uris"].append(None)
 
                     current_text_buffer = (
                         ""  # Reset buffer after associating with an image

@@ -38,6 +38,8 @@ def get_pills_for_item(item: MediaItem, https_url: str) -> str:
             pills.append({"label": "vto"})
         if item.aspect:
             pills.append({"label": item.aspect})
+        if item.has_alpha or item.background == "transparent":
+            pills.append({"label": "Transparent"})
         if len(item.gcs_uris) > 1:
             pills.append({"label": str(len(item.gcs_uris))})
     elif effective_media_type == "audio":
@@ -56,6 +58,7 @@ def media_tile(
     media_type: str | None,
     https_url: str,
     pills_json: str,
+    transparent: bool = False,
     on_click: typing.Callable[[me.WebEvent], None] | None = None,
     key: str | None = None,
 ):
@@ -77,6 +80,7 @@ def media_tile(
             "thumbnailSrc": https_url if effective_media_type != "audio" else "",
             "audioSrc": https_url if effective_media_type == "audio" else "",
             "pillsJson": pills_json,
+            "transparent": transparent,
         },
         events={
             "clickEvent": on_click,

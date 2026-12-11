@@ -27,6 +27,7 @@ def media_detail_viewer(
     metadata_json: str,
     id: str,
     raw_metadata_json: str,
+    transparent: bool = False,
     on_edit_click: typing.Callable[[me.WebEvent], None] | None = None,
     on_veo_click: typing.Callable[[me.WebEvent], None] | None = None,
     on_omni_click: typing.Callable[[me.WebEvent], None] | None = None,
@@ -44,6 +45,7 @@ def media_detail_viewer(
             "metadataJson": metadata_json,
             "id": id,
             "rawMetadataJson": raw_metadata_json,
+            "transparent": transparent,
         },
         events={
             "editClickEvent": on_edit_click,

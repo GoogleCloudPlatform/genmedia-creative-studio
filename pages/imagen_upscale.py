@@ -164,13 +164,56 @@ def show_snackbar(message: str):
     yield
 
 
+def on_open_nano_banana(e: me.ClickEvent):
+    """Navigates to the Nano Banana workspace in native NB3 Upscale mode."""
+    state = me.state(PageState)
+    params = {"mode": "upscale"}
+    if state.input_image_gcs:
+        params["image_uri"] = state.input_image_gcs
+    me.navigate("/nano-banana", query_params=params)
+    yield
+
+
 @me.page(path="/imagen-upscale", title="Imagen 4 Upscale")
 def page():
     state = me.state(PageState)
 
     with page_scaffold(page_name="imagen-upscale"):  # pylint: disable=not-context-manager
         with page_frame():  # pylint: disable=not-context-manager
-            header("Imagen 4 Upscale", "zoom_in", current_status="Preview")
+            header("Imagen 4 Upscale", "zoom_in", current_status="Deprecated")
+
+            with me.box(
+                style=me.Style(
+                    display="flex",
+                    flex_direction="row",
+                    align_items="center",
+                    justify_content="space-between",
+                    flex_wrap="wrap",
+                    gap=12,
+                    padding=me.Padding.all(14),
+                    margin=me.Margin(top=8, left=24, right=24),
+                    border_radius=12,
+                    background=me.theme_var("secondary-container"),
+                    color=me.theme_var("on-secondary-container"),
+                ),
+            ):
+                with me.box(
+                    style=me.Style(
+                        display="flex",
+                        flex_direction="row",
+                        align_items="center",
+                        gap=10,
+                    ),
+                ):
+                    me.icon("info")
+                    me.text(
+                        "Imagen 4 Upscale is deprecated. Native 2K, 4K, and 8K upscaling is now built into Nano Banana 3.",
+                    )
+                me.button(
+                    "Open Nano Banana",
+                    on_click=on_open_nano_banana,
+                    type="stroked",
+                )
 
             with me.box(
                 style=me.Style(

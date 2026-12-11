@@ -25,6 +25,7 @@ from common.metadata import MediaItem
 from common.utils import create_display_url
 from components.download_button.download_button import download_button
 from components.edit_button.edit_button import edit_button
+from components.styles import get_checkerboard_background
 
 
 @me.stateclass
@@ -93,12 +94,14 @@ def image_details(item: MediaItem, on_click_permalink: Callable) -> None:
     ):
         # Image display
         image_url = create_display_url(item.gcs_uris[state.current_index])
+        is_transparent = bool(item.has_alpha or item.background == "transparent")
         me.image(
             src=image_url,
             style=me.Style(
                 width="100%",
                 height="auto",
                 border_radius="8px",
+                background=get_checkerboard_background() if is_transparent else None,
             ),
         )
 

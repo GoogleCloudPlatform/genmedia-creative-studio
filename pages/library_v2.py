@@ -41,6 +41,13 @@ from config.default import Default as cfg
 from state.state import AppState
 
 
+def _is_svg_uri(uri: str | None) -> bool:
+    """Return True when a GCS URI or URL path ends with ``.svg``."""
+    if not uri:
+        return False
+    return uri.split("?", 1)[0].strip().lower().endswith(".svg")
+
+
 @me.stateclass
 @dataclass
 class PageState:
@@ -289,7 +296,12 @@ def library_content():
 
                     display_url = https_url
                     display_type = render_type
-                    if render_type == "image" and thumbnail_url:
+                    if (
+                        not display_url or _is_svg_uri(gcs_uri)
+                    ) and (item.svg_uri or item.mime_type == "image/svg+xml"):
+                        display_url = ""
+                        display_type = "svg"
+                    elif render_type == "image" and thumbnail_url:
                         display_url = thumbnail_url
                     elif render_type == "video" and thumbnail_url:
                         # Judge the extension on the path only: signed URLs
@@ -416,21 +428,24 @@ def on_close_details_dialog(e: me.ClickEvent):
 
 def handle_edit_click(e: me.WebEvent):
     app_state = me.state(AppState)
+    raw_url = (e.value or {}).get("url") or ""
+    if _is_svg_uri(raw_url):
+        return
     log_ui_click(
         element_id="media_detail_viewer_edit_button",
         page_name=app_state.current_page,
         session_id=app_state.session_id,
     )
-    gcs_uri = https_url_to_gcs_uri(e.value["url"])
+    gcs_uri = https_url_to_gcs_uri(raw_url)
+    if _is_svg_uri(gcs_uri):
+        return
     me.navigate("/nano-banana", query_params={"image_uri": gcs_uri})
 
 
 def on_veo_click(e: me.WebEvent):
     """Event handler for when the VEO button is clicked in the detail viewer."""
-    proxy_url = e.value[
-        "url"
-    ]  # This is now the proxy URL, e.g., /media/bucket/object.png
-    if proxy_url:
+    proxy_url = (e.value or {}).get("url") or ""
+    if proxy_url and not _is_svg_uri(proxy_url):
         # Convert the proxy URL back to just the GCS path (bucket/object.png)
         gcs_path = proxy_url.replace("/media/", "", 1)
         me.navigate(url="/veo", query_params={"image_path": gcs_path})
@@ -440,6 +455,10 @@ def on_veo_click(e: me.WebEvent):
 def on_omni_click(e: me.WebEvent) -> Generator[None]:
     """Event handler for when the Omni button is clicked in the detail viewer."""
     app_state = me.state(AppState)
+    raw_url = (e.value or {}).get("url") or ""
+    if _is_svg_uri(raw_url):
+        yield
+        return
     log_ui_click(
         element_id="media_detail_viewer_omni_button",
         page_name=app_state.current_page,
@@ -447,8 +466,8 @@ def on_omni_click(e: me.WebEvent) -> Generator[None]:
     )
     # The viewer sends a proxy (/media/bucket/object) or signed URL; normalize to
     # gs:// and pass the bare path, the same convention as the Veo button.
-    gcs_uri = https_url_to_gcs_uri(e.value["url"])
-    if gcs_uri:
+    gcs_uri = https_url_to_gcs_uri(raw_url)
+    if gcs_uri and not _is_svg_uri(gcs_uri):
         me.navigate(
             url="/gemini-omni",
             query_params={"image_path": gcs_uri.replace("gs://", "", 1)},
@@ -633,13 +652,24 @@ def render_tour_detail_dialog(storyboard: dict):
 @me.component
 def render_default_detail_dialog(item: MediaItem):
     """Renders the default detail view for standard media items."""
-    primary_urls = []
-    # If there are multiple URIs in gcs_uris, create a display URL for each.
+    effective_svg_uri = item.svg_uri or ""
+    raw_primary_uris: list[str] = []
     if item.gcs_uris:
-        primary_urls = [create_display_url(uri) for uri in item.gcs_uris]
-    # Fallback for single gcsuri for backward compatibility.
+        raw_primary_uris = list(item.gcs_uris)
     elif item.gcsuri:
-        primary_urls = [create_display_url(item.gcsuri)]
+        raw_primary_uris = [item.gcsuri]
+
+    # Never pass .svg URIs into raster <img> slots; keep them on svg_uri for
+    # sandboxed download only.
+    raster_uris: list[str] = []
+    for uri in raw_primary_uris:
+        if _is_svg_uri(uri):
+            if not effective_svg_uri:
+                effective_svg_uri = uri
+        else:
+            raster_uris.append(uri)
+
+    primary_urls = [create_display_url(uri) for uri in raster_uris]
 
     # Handle case where timestamp might be a string from Firestore
     timestamp_display = "N/A"
@@ -662,6 +692,10 @@ def render_default_detail_dialog(item: MediaItem):
         metadata["Background"] = item.background
     elif item.has_alpha:
         metadata["Background"] = "transparent (alpha)"
+    if effective_svg_uri:
+        metadata["SVG Asset"] = effective_svg_uri.rsplit("/", 1)[-1]
+    if item.svg_layer_count:
+        metadata["SVG Layers"] = item.svg_layer_count
     if item.interaction_id:
         metadata["Interaction ID"] = item.interaction_id
 
@@ -683,6 +717,7 @@ def render_default_detail_dialog(item: MediaItem):
             default=json_default_serializer,
         ),
         transparent=bool(item.has_alpha or item.background == "transparent"),
+        svg_uri=effective_svg_uri,
         on_edit_click=handle_edit_click,
         on_veo_click=on_veo_click,
         on_omni_click=on_omni_click,

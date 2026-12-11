@@ -155,9 +155,12 @@ def _render_meta_bar(
     image_url: str,
     on_preview_backdrop_change=None,
 ):
-    """Renders resolution/transparency pills, backdrop toggle, and download button."""
+    """Renders resolution/transparency/SVG pills, backdrop toggle, and download buttons."""
     gcs_uri = _resolve_gcs_uri(state, index, image_url)
     filename = gcs_uri.rsplit("/", 1)[-1] if gcs_uri else "generated_image.png"
+    svg_uri = str(getattr(state, "generated_svg_uri", "") or "")
+    svg_layer_count = int(getattr(state, "generated_svg_layer_count", 0) or 0)
+    svg_filename = svg_uri.rsplit("/", 1)[-1] if svg_uri else "generated_layered.svg"
     is_transparent = _is_transparent_preview(state)
     with me.box(
         style=me.Style(
@@ -189,6 +192,16 @@ def _render_meta_bar(
                     label="Transparent PNG",
                     pill_type="transparent",
                 )
+            if svg_uri:
+                svg_pill_label = (
+                    f"Layered SVG · {svg_layer_count} layers"
+                    if svg_layer_count > 0
+                    else "Layered SVG"
+                )
+                pill(
+                    label=svg_pill_label,
+                    pill_type="svg",
+                )
         with me.box(
             style=me.Style(
                 display="flex",
@@ -213,8 +226,81 @@ def _render_meta_bar(
                 download_button(
                     url=gcs_uri,
                     filename=filename,
+                    label="Download PNG" if svg_uri else "",
                     key=f"download_{index}_{filename}",
                 )
+            if svg_uri and svg_uri.startswith("gs://"):
+                download_button(
+                    url=svg_uri,
+                    filename=svg_filename,
+                    label="Download SVG",
+                    key=f"download_svg_{index}_{svg_filename}",
+                )
+
+
+def _svg_only_view(state, app_state):
+    """Fallback view when task='svg_layering' returns an SVG without a raster preview."""
+    svg_uri = str(getattr(state, "generated_svg_uri", "") or "")
+    svg_layer_count = int(getattr(state, "generated_svg_layer_count", 0) or 0)
+    svg_filename = svg_uri.rsplit("/", 1)[-1] if svg_uri else "generated_layered.svg"
+    with me.box(
+        style=me.Style(
+            width="100%",
+            display="flex",
+            flex_direction="column",
+            align_items="center",
+            justify_content="center",
+            gap=16,
+            padding=me.Padding.all(32),
+            border_radius=12,
+            background=me.theme_var("surface-container-low"),
+            border=me.Border.all(
+                me.BorderSide(
+                    width=1,
+                    style="solid",
+                    color=me.theme_var("outline-variant"),
+                ),
+            ),
+        ),
+    ):
+        me.icon(
+            "layers",
+            style=me.Style(
+                font_size=64,
+                color=me.theme_var("primary"),
+            ),
+        )
+        me.text("Layered SVG Ready", type="headline-6")
+        pill(
+            label=f"Layered SVG · {svg_layer_count} layers"
+            if svg_layer_count > 0
+            else "Layered SVG",
+            pill_type="svg",
+        )
+        me.text(
+            "SVG files are served as sandboxed downloads for security. "
+            "Download the vector file to inspect or edit layers in Illustrator, Figma, or Inkscape.",
+            style=me.Style(
+                font_size=13,
+                color=me.theme_var("on-surface-variant"),
+                text_align="center",
+                max_width=460,
+            ),
+        )
+        if svg_uri.startswith("gs://"):
+            download_button(
+                url=svg_uri,
+                filename=svg_filename,
+                label="Download SVG",
+                key=f"download_svg_only_{svg_filename}",
+            )
+    if getattr(state, "thoughts", None):
+        with me.box(style=me.Style(margin=me.Margin(top=16), width="100%")):
+            with me.expansion_panel(title="Thoughts", icon="psychology"):
+                me.markdown(state.thoughts)
+    if getattr(state, "grounding_info", None):
+        with me.box(style=me.Style(margin=me.Margin(top=16), width="100%")):
+            render_grounding_info(state.grounding_info, app_state.theme_mode)
 
 
 @me.component
@@ -227,8 +313,21 @@ def gemini_image_gallery(
     on_preview_backdrop_change=None,
 ):
     """Shared right-column image gallery with C2PA, download, thoughts & grounding."""
-    if state.generation_complete and not state.generated_image_urls:
+    has_svg_output = bool(getattr(state, "generated_svg_uri", ""))
+    if state.generation_complete and not state.generated_image_urls and not has_svg_output:
         me.text("No images returned.")
+        return
+    if not state.generated_image_urls and has_svg_output:
+        with me.box(
+            style=me.Style(
+                width="100%",
+                height="100%",
+                display="flex",
+                flex_direction="column",
+                overflow_y="auto",
+            ),
+        ):
+            _svg_only_view(state, app_state)
         return
     if not state.generated_image_urls:
         with me.box(

@@ -25,6 +25,7 @@ from common.metadata import MediaItem
 from common.utils import create_display_url
 from components.download_button.download_button import download_button
 from components.edit_button.edit_button import edit_button
+from components.pill import pill
 from components.styles import get_checkerboard_background
 
 
@@ -72,18 +73,35 @@ def image_details(item: MediaItem, on_click_permalink: Callable) -> None:
     """
     state = me.state(CarouselState)
 
-    # Handle case where there are no images to display.
-    if not item.gcs_uris:
+    raster_uris = [
+        uri
+        for uri in (item.gcs_uris or [])
+        if not uri.split("?", 1)[0].lower().endswith(".svg")
+    ]
+    svg_uri = item.svg_uri or next(
+        (
+            uri
+            for uri in (item.gcs_uris or [])
+            if uri.split("?", 1)[0].lower().endswith(".svg")
+        ),
+        None,
+    )
+
+    # Handle case where there are no raster or SVG assets to display.
+    if not raster_uris and not svg_uri:
         me.text("Image data not available for this item.")
         return
 
-    num_images = len(item.gcs_uris)
+    num_images = len(raster_uris)
 
     # Defensively reset index if it's out of bounds. This can happen if the
     # component is re-rendered with a new item that has fewer images.
-    if state.current_index >= num_images:
+    if num_images and state.current_index >= num_images:
         state.current_index = 0
 
+    image_url = (
+        create_display_url(raster_uris[state.current_index]) if raster_uris else ""
+    )
     with me.box(
         style=me.Style(
             display="flex",
@@ -92,20 +110,41 @@ def image_details(item: MediaItem, on_click_permalink: Callable) -> None:
             gap=16,
         ),
     ):
-        # Image display
-        image_url = create_display_url(item.gcs_uris[state.current_index])
-        is_transparent = bool(item.has_alpha or item.background == "transparent")
-        me.image(
-            src=image_url,
-            style=me.Style(
-                width="100%",
-                height="auto",
-                border_radius="8px",
-                background=get_checkerboard_background() if is_transparent else None,
-            ),
-        )
+        if image_url:
+            is_transparent = bool(item.has_alpha or item.background == "transparent")
+            me.image(
+                src=image_url,
+                style=me.Style(
+                    width="100%",
+                    height="auto",
+                    border_radius="8px",
+                    background=get_checkerboard_background()
+                    if is_transparent
+                    else None,
+                ),
+            )
+        elif svg_uri:
+            with me.box(
+                style=me.Style(
+                    display="flex",
+                    flex_direction="column",
+                    align_items="center",
+                    gap=8,
+                    padding=me.Padding.all(24),
+                ),
+            ):
+                me.icon("layers", style=me.Style(font_size=48))
+                me.text("Layered SVG (use Download SVG below)")
 
-        # Carousel controls - only show if there is more than one image.
+        if svg_uri:
+            svg_label = (
+                f"Layered SVG · {item.svg_layer_count} layers"
+                if item.svg_layer_count
+                else "Layered SVG"
+            )
+            pill(label=svg_label, pill_type="svg")
+
+        # Carousel controls - only show if there is more than one raster image.
         if num_images > 1:
             with me.box(
                 style=me.Style(
@@ -240,13 +279,25 @@ def image_details(item: MediaItem, on_click_permalink: Callable) -> None:
                 me.icon(icon="link")
                 me.text("permalink")
 
-        if image_url:
-            gcs_uri = item.gcs_uris[state.current_index]
+        if image_url and raster_uris:
+            gcs_uri = raster_uris[state.current_index]
             state.current_index_gcsuri = gcs_uri
             filename = os.path.basename(gcs_uri.split("?")[0])
-            download_button(url=gcs_uri, filename=filename)
-            omni_button(gcs_uri=gcs_uri)
-            veo_button(gcs_uri=gcs_uri)
+            download_button(
+                url=gcs_uri,
+                filename=filename,
+                label="Download PNG" if svg_uri else "",
+            )
+            if not gcs_uri.split("?", 1)[0].lower().endswith(".svg"):
+                omni_button(gcs_uri=gcs_uri)
+                veo_button(gcs_uri=gcs_uri)
+                edit_button(gcs_uri=gcs_uri)
 
-            # Add the new reusable edit button
-            edit_button(gcs_uri=gcs_uri)
+        if svg_uri:
+            svg_filename = os.path.basename(svg_uri.split("?")[0]) or "layered.svg"
+            download_button(
+                url=svg_uri,
+                filename=svg_filename,
+                label="Download SVG",
+                key=f"svg_dl_{svg_filename}",
+            )

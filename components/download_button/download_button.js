@@ -22,6 +22,7 @@ class DownloadButton extends LitElement {
     return {
       url: { type: String }, // Expects a gs:// URI
       filename: { type: String },
+      label: { type: String },
       loading: { type: Boolean, state: true },
       error: { type: String, state: true },
     };
@@ -31,6 +32,7 @@ class DownloadButton extends LitElement {
     super();
     this.url = '';
     this.filename = 'download';
+    this.label = '';
     this.loading = false;
     this.error = '';
   }
@@ -53,7 +55,9 @@ class DownloadButton extends LitElement {
 
     try {
       // 1. Get the signed URL from our backend API.
-      const signedUrlResponse = await fetch(`/api/get_signed_url?gcs_uri=${this.url}`);
+      const signedUrlResponse = await fetch(
+        `/api/get_signed_url?gcs_uri=${encodeURIComponent(this.url)}`
+      );
       const signedUrlData = await signedUrlResponse.json();
 
       if (!signedUrlResponse.ok || signedUrlData.error) {
@@ -94,7 +98,7 @@ class DownloadButton extends LitElement {
   }
 
   render() {
-    const label = this.loading ? 'loading...' : 'download';
+    const label = this.loading ? 'loading...' : (this.label || 'download');
     const iconSvg = this.loading
       ? html`<svg slot="icon" xmlns="http://www.w3.org/2000/svg" height="18px" viewBox="0 0 24 24" width="18px" fill="currentColor"><path d="M0 0h24v24H0V0z" fill="none"/><path d="M12 6v3l4-4-4-4v3c-4.42 0-8 3.58-8 8 0 1.57.46 3.03 1.24 4.26L6.7 14.8c-.45-.83-.7-1.79-.7-2.8 0-3.31 2.69-6 6-6zm6.76 1.74L17.3 9.2c.44.84.7 1.79.7 2.8 0 3.31-2.69 6-6 6v-3l-4 4 4 4v-3c4.42 0 8-3.58 8-8 0-1.57-.46-3.03-1.24-4.26z"/></svg>`
       : html`<svg slot="icon" xmlns="http://www.w3.org/2000/svg" height="18px" viewBox="0 0 24 24" width="18px" fill="currentColor"><path d="M0 0h24v24H0V0z" fill="none"/><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>`;

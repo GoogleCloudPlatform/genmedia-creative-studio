@@ -16,6 +16,7 @@
 import base64
 import io
 import json
+import re
 import time
 import uuid
 from typing import Any
@@ -40,6 +41,7 @@ from config.default import Default  # Import Default for cfg
 from config.evaluators import GEMINI_TTS_EVALUATOR
 from config.gemini_image_models import (
     INTERACTIONS_API_REVISION,
+    NB3_SVG_LAYERING_SIZES,
     GeminiImageModelConfig,
     get_gemini_image_model_config,
     parse_custom_dimensions,
@@ -301,8 +303,36 @@ def _store_generated_image_bytes(
     return gcs_uri
 
 
-_NB3_INTERACTIONS_TIMEOUT_SECONDS = 300.0
+_NB3_INTERACTIONS_TIMEOUT_SECONDS = 480.0
 _nb3_interactions_clients: dict[tuple[str, str], genai.Client] = {}
+
+_SVG_NAMED_GROUP_RE = re.compile(
+    r"""<g\b[^>]*\bid\s*=\s*(?:"[^"]+"|'[^']+')""",
+    re.IGNORECASE,
+)
+_SVG_ANY_GROUP_RE = re.compile(r"<g\b", re.IGNORECASE)
+
+
+def _is_svg_artifact(mime_type: str, data: bytes) -> bool:
+    """Return True when an artifact is an SVG document by MIME type or leading bytes."""
+    normalized = (mime_type or "").split(";", 1)[0].strip().lower()
+    if normalized == "image/svg+xml":
+        return True
+    if not data:
+        return False
+    head = data[:512].lstrip().lower()
+    return head.startswith(b"<svg") or (head.startswith(b"<?xml") and b"<svg" in head)
+
+
+def _count_svg_layers(data: bytes) -> int:
+    """Estimate layer count from SVG group tags using regex only (no XML parsing)."""
+    if not data:
+        return 0
+    text = data.decode("utf-8", errors="ignore")
+    named_count = len(_SVG_NAMED_GROUP_RE.findall(text))
+    if named_count > 0:
+        return named_count
+    return len(_SVG_ANY_GROUP_RE.findall(text))
 
 
 def _get_nb3_interactions_client(location: str | None = None) -> genai.Client:
@@ -376,7 +406,15 @@ def _build_nb3_interaction_request(
     - ``task="upscale"``: requires >=1 input image, forbids ``previous_interaction_id``,
       omits prompt text, uses an image-only ``response_format`` (omitting ``text``,
       ``aspect_ratio``, and ``background``), sets ``store=False``, and passes
-      ``generation_config={"image_config": {"task": "upscale"}}``.
+      ``extra_body={"generation_config": {"image_config": {"task": "upscale"}}}``.
+    - ``task="svg_layering"``: requires a non-empty prompt, forbids
+      ``previous_interaction_id``, sets ``store=False``, omits ``mime_type`` and
+      ``background`` so NB3 emits paired ``image/svg+xml`` + composite ``image/png``,
+      and passes ``extra_body={"generation_config": {..., "image_config": {"task": "svg_layering"}}}``.
+    - ``google-genai`` 2.22.0 workaround: ``_gaos`` ``ImageConfig.serialize_model()``
+      only declares ``aspect_ratio`` and ``image_size`` and silently strips ``task``.
+      Whenever ``generation_config`` contains ``image_config``, it is sent via
+      ``extra_body={"generation_config": ...}`` so the raw JSON dict is preserved.
     - ``background="transparent"``: requires ``image/png`` output.
     - Custom ``WIDTHxHEIGHT`` dimensions belong in ``generation_config.image_config.image_size``
       and omit ``aspect_ratio``/``image_size`` from ``response_format``.
@@ -384,6 +422,9 @@ def _build_nb3_interaction_request(
     norm_task = (task or "").strip().lower()
     norm_bg = (background or "").strip().lower()
     norm_mime = (output_mime_type or "").strip().lower()
+
+    if norm_task and norm_task not in ("upscale", "svg_layering"):
+        raise GenerationError(f"Unsupported Nano Banana 3 task: '{task}'.")
 
     media_parts: list[dict[str, Any]] = []
     for uri in images:
@@ -408,24 +449,92 @@ def _build_nb3_interaction_request(
             if model_cfg and model_cfg.supported_upscale_sizes
             else ["2K", "4K", "8K"]
         )
-        effective_size = (
-            image_size if image_size in allowed_upscale else "4K"
-        )
+        effective_size = image_size if image_size in allowed_upscale else "4K"
         img_format: dict[str, Any] = {
             "type": "image",
             "image_size": effective_size,
+            "mime_type": norm_mime or "image/png",
         }
-        if norm_mime:
-            img_format["mime_type"] = norm_mime
-        else:
-            img_format["mime_type"] = "image/png"
 
         return {
             "model": model_name,
             "store": False,
             "input": [{"type": "user_input", "content": media_parts}],
             "response_format": [img_format],
-            "generation_config": {"image_config": {"task": "upscale"}},
+            "extra_body": {
+                "generation_config": {"image_config": {"task": "upscale"}},
+            },
+        }
+
+    if norm_task == "svg_layering":
+        if not (prompt or "").strip():
+            raise GenerationError("Layered SVG generation requires a prompt.")
+        if previous_interaction_id:
+            raise GenerationError(
+                "previous_interaction_id is not allowed with task='svg_layering'.",
+            )
+
+        content_parts = list(media_parts)
+        content_parts.append({"type": "text", "text": prompt})
+
+        img_format = {"type": "image"}
+        image_config: dict[str, Any] = {"task": "svg_layering"}
+
+        custom_dims = parse_custom_dimensions(image_size)
+        if custom_dims is not None and (
+            model_cfg is None or model_cfg.supports_custom_dimensions
+        ):
+            image_config["image_size"] = f"{custom_dims[0]}x{custom_dims[1]}"
+        else:
+            effective_aspect = aspect_ratio
+            if (
+                model_cfg is not None
+                and effective_aspect
+                and effective_aspect not in model_cfg.supported_aspect_ratios
+            ):
+                analytics_logger.warning(
+                    f"Aspect ratio '{effective_aspect}' is not supported by {model_name}; "
+                    "falling back to '1:1'.",
+                )
+                effective_aspect = "1:1"
+            if effective_aspect:
+                img_format["aspect_ratio"] = effective_aspect
+
+            if image_size and custom_dims is None:
+                if image_size not in NB3_SVG_LAYERING_SIZES:
+                    analytics_logger.warning(
+                        f"Image size '{image_size}' is not supported for svg_layering; omitting.",
+                    )
+                else:
+                    img_format["image_size"] = image_size
+
+        generation_config: dict[str, Any] = {"image_config": image_config}
+        norm_thinking = (thinking_level or "").strip().upper()
+        if model_cfg is None or model_cfg.supports_thinking:
+            if norm_thinking:
+                if (
+                    model_cfg is not None
+                    and model_cfg.supported_thinking_levels
+                    and norm_thinking not in model_cfg.supported_thinking_levels
+                ):
+                    analytics_logger.warning(
+                        f"Unsupported thinking_level '{norm_thinking}' for model "
+                        f"{model_name}; defaulting to 'high'.",
+                    )
+                    generation_config["thinking_level"] = "high"
+                else:
+                    generation_config["thinking_level"] = norm_thinking.lower()
+            else:
+                generation_config["thinking_level"] = "high"
+            if include_thoughts:
+                generation_config["thinking_summaries"] = "auto"
+
+        return {
+            "model": model_name,
+            "store": False,
+            "input": [{"type": "user_input", "content": content_parts}],
+            "response_format": [{"type": "text"}, img_format],
+            "extra_body": {"generation_config": generation_config},
         }
 
     if norm_bg == "transparent":
@@ -445,7 +554,7 @@ def _build_nb3_interaction_request(
     if norm_bg in ("opaque", "transparent"):
         img_format["background"] = norm_bg
 
-    generation_config: dict[str, Any] = {}
+    generation_config = {}
     custom_dims = parse_custom_dimensions(image_size)
     if custom_dims is not None and (
         model_cfg is None or model_cfg.supports_custom_dimensions
@@ -505,7 +614,10 @@ def _build_nb3_interaction_request(
     if previous_interaction_id:
         call_args["previous_interaction_id"] = previous_interaction_id
     if generation_config:
-        call_args["generation_config"] = generation_config
+        if "image_config" in generation_config:
+            call_args["extra_body"] = {"generation_config": generation_config}
+        else:
+            call_args["generation_config"] = generation_config
     if use_search or use_image_search:
         search_types: list[str] = []
         if use_search:
@@ -575,6 +687,9 @@ def _parse_nb3_interaction_response(interaction: Any) -> dict[str, Any]:
         if not isinstance(step, dict):
             continue
         step_type = str(step.get("type") or "")
+
+        if step_type in ("processing_call", "processing_result"):
+            continue
 
         if step_type == "thought":
             thought_text = _extract_thought_summary_text(step)
@@ -654,6 +769,14 @@ def _parse_nb3_interaction_response(interaction: Any) -> dict[str, Any]:
                 )
                 text_buffer = ""
                 thought_buffer = ""
+
+    if thought_buffer.strip() and artifacts:
+        existing_thought = artifacts[-1]["thought"]
+        artifacts[-1]["thought"] = (
+            f"{existing_thought}\n\n{thought_buffer.strip()}".strip()
+            if existing_thought
+            else thought_buffer.strip()
+        )
 
     grounding_info: dict[str, Any] | None = None
     if search_suggestions_html or grounding_chunks or search_queries:
@@ -766,13 +889,52 @@ def generate_image_via_interactions(
         metadata_out.setdefault("resolutions", [])
         metadata_out.setdefault("thumbnail_uris", [])
         metadata_out.setdefault("has_alpha", [])
+        metadata_out.setdefault("svg_uris", [])
+        metadata_out.setdefault("svg_layer_counts", [])
         metadata_out["interaction_id"] = parsed["interaction_id"]
+
+    raster_artifacts: list[dict[str, Any]] = []
+    svg_artifacts: list[dict[str, Any]] = []
+    for artifact in parsed["artifacts"]:
+        if _is_svg_artifact(artifact["mime_type"], artifact["data"]):
+            svg_artifacts.append(artifact)
+        else:
+            raster_artifacts.append(artifact)
+
+    # Order PNG composite previews before JPEG/other rasters so gcs_uris[0] is
+    # always the primary displayable raster preview (never an SVG).
+    raster_artifacts.sort(
+        key=lambda a: 0
+        if (a["mime_type"] or "").split(";", 1)[0].strip().lower() == "image/png"
+        else 1,
+    )
+
+    svg_thoughts: list[str] = []
+    svg_captions: list[str] = []
+    svg_uris_uploaded: list[str] = []
+    for i, artifact in enumerate(svg_artifacts):
+        unique_stem = f"{file_prefix}_{uuid.uuid4()}_svg_{i}"
+        svg_uri = store_to_gcs(
+            folder=gcs_folder,
+            file_name=f"{unique_stem}.svg",
+            mime_type="image/svg+xml",
+            contents=artifact["data"],
+        )
+        svg_uris_uploaded.append(svg_uri)
+        layer_count = _count_svg_layers(artifact["data"])
+        if metadata_out is not None:
+            metadata_out["svg_uris"].append(svg_uri)
+            metadata_out["svg_layer_counts"].append(layer_count)
+        if artifact.get("thought"):
+            svg_thoughts.append(artifact["thought"])
+        if artifact.get("caption"):
+            svg_captions.append(artifact["caption"])
 
     gcs_uris: list[str] = []
     captions: list[str] = []
     all_thoughts: list[str] = []
 
-    for i, artifact in enumerate(parsed["artifacts"]):
+    for i, artifact in enumerate(raster_artifacts):
         unique_stem = f"{file_prefix}_{uuid.uuid4()}_{i}"
         gcs_uri = _store_generated_image_bytes(
             data=artifact["data"],
@@ -785,7 +947,26 @@ def generate_image_via_interactions(
         captions.append(artifact["caption"])
         all_thoughts.append(artifact["thought"])
 
-    if not gcs_uris:
+    if svg_thoughts:
+        merged_svg_thought = "\n\n".join(svg_thoughts)
+        if all_thoughts:
+            all_thoughts[0] = (
+                f"{merged_svg_thought}\n\n{all_thoughts[0]}".strip()
+                if all_thoughts[0]
+                else merged_svg_thought
+            )
+        else:
+            all_thoughts.append(merged_svg_thought)
+
+    if svg_captions:
+        merged_svg_caption = "\n\n".join(svg_captions)
+        if captions:
+            if not captions[0]:
+                captions[0] = merged_svg_caption
+        else:
+            captions.append(merged_svg_caption)
+
+    if not gcs_uris and not svg_uris_uploaded:
         analytics_logger.warning("generate_image_via_interactions: no images returned")
 
     return (
@@ -829,6 +1010,14 @@ def generate_image_from_prompt_and_images(
 
     norm_bg = (background or "").strip().lower()
     norm_task = (task or "").strip().lower()
+    if (
+        norm_task
+        and model_cfg is not None
+        and norm_task not in model_cfg.supported_tasks
+    ):
+        raise GenerationError(
+            f"Task '{task}' is not supported by model '{model_cfg.model_name}'.",
+        )
     if (
         model_cfg is not None
         and model_cfg.supports_interactions

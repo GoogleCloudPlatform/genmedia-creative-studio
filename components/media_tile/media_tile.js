@@ -132,6 +132,13 @@ class MediaTile extends LitElement {
   }
 
   renderPreview() {
+    // SVG-only assets never render via <img> (served as sandboxed downloads).
+    const isSvgSrc =
+      typeof this.thumbnailSrc === "string" &&
+      this.thumbnailSrc.split("?")[0].toLowerCase().endsWith(".svg");
+    if (this.mediaType === "svg" || isSvgSrc) {
+      return html`<div class="icon"><svg-icon .iconName=${'layers'}></svg-icon></div>`;
+    }
     // Failed or empty generations have no media URL: show a clean fallback icon
     // instead of an <img>/<video> with an empty src.
     if (

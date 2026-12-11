@@ -465,6 +465,7 @@ def gemini_image_gen_page_content():
                         ),
                     ):
                         me.uploader(
+                            key="mask_base_uploader",
                             label="Upload Base Image",
                             on_upload=on_mask_base_upload,
                             multiple=False,
@@ -472,8 +473,10 @@ def gemini_image_gen_page_content():
                             style=me.Style(width="100%"),
                         )
                         library_chooser_button(
+                            key="mask_base_library_chooser",
                             on_library_select=on_mask_base_library_select,
                             button_label="Choose Base",
+                            media_type=["images"],
                         )
                     if state.mask_base_image_display_url:
                         with me.box(
@@ -544,6 +547,7 @@ def gemini_image_gen_page_content():
                                 ),
                             ):
                                 me.uploader(
+                                    key="mask_ref_uploader",
                                     label="Upload Ref",
                                     on_upload=on_upload,
                                     multiple=True,
@@ -552,6 +556,7 @@ def gemini_image_gen_page_content():
                                     disabled=upload_disabled,
                                 )
                                 library_chooser_button(
+                                    key="mask_ref_library_chooser",
                                     on_library_select=on_library_select,
                                     button_label="Choose Ref",
                                     disabled=upload_disabled,
@@ -593,6 +598,7 @@ def gemini_image_gen_page_content():
                             disabled=upload_disabled,
                         )
                         library_chooser_button(
+                            key="reference_library_chooser",
                             on_library_select=on_library_select,
                             button_label="Choose from Library",
                             disabled=upload_disabled,

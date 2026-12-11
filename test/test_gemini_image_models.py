@@ -14,6 +14,7 @@
 
 """Unit tests for Gemini Image Generation model registry and configuration."""
 
+import ast
 import base64
 import io
 import json
@@ -1714,3 +1715,34 @@ def test_nb3_phase4_mask_edit_ui_events_and_persistence(
     assert str(captured_calls[0]["base_image"]).startswith(
         "gs://bucket/gemini_image_gen_masks/base_opaque_",
     )
+
+    # 4. Choose Base library chooser sets base image (not reference media) & has unique keys
+    mask_state.uploaded_image_gcs_uris = []
+    mask_state.uploaded_image_display_urls = []
+    list(
+        page_mod.on_mask_base_library_select(
+            SimpleNamespace(gcs_uri="gs://bucket/chosen_base.png"),
+        ),
+    )
+    assert mask_state.mask_base_image_gcs_uri == "gs://bucket/chosen_base.png"
+    assert mask_state.uploaded_image_gcs_uris == []
+
+    page_ast = ast.parse(
+        (Path(__file__).resolve().parent.parent / "pages" / "gemini_image_generation.py").read_text(
+            encoding="utf-8",
+        ),
+    )
+    chooser_keys: list[str] = []
+    for node in ast.walk(page_ast):
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "library_chooser_button"
+        ):
+            key_kw = next((kw for kw in node.keywords if kw.arg == "key"), None)
+            assert key_kw is not None, "library_chooser_button must specify a unique key"
+            assert isinstance(key_kw.value, ast.Constant) and isinstance(key_kw.value.value, str)
+            assert key_kw.value.value.strip() != ""
+            chooser_keys.append(key_kw.value.value)
+    assert len(chooser_keys) >= 3
+    assert len(chooser_keys) == len(set(chooser_keys)), f"Duplicate chooser keys: {chooser_keys}"

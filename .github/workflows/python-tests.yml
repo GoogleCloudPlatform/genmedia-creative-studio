@@ -12,6 +12,7 @@ on:
       - "pages/**"
       - "routers/**"
       - "scripts/**"
+      - "services/**"
       - "state/**"
       - "test/**"
       - ".dockerignore"
@@ -29,6 +30,7 @@ on:
       - "pages/**"
       - "routers/**"
       - "scripts/**"
+      - "services/**"
       - "state/**"
       - "test/**"
       - ".dockerignore"
@@ -85,6 +87,12 @@ jobs:
             test/test_signed_display_urls.py \
             test/test_signed_url_endpoint.py \
             test/test_build_context_ignores.py \
+            test/test_virtual_model_generator.py \
+            test/test_default_models.py \
+            test/test_imagen_models.py \
+            test/test_veo_deprecated_model_fallback.py \
+            test/test_omni.py \
+            test/test_workflow_video.py \
             -v \
             --junitxml=test-results/core-security-junit.xml
 

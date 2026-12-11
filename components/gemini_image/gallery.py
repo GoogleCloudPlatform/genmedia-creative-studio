@@ -27,6 +27,30 @@ from components.pill import pill
 from components.search_entry_point.search_entry_point import search_entry_point
 from components.styles import get_preview_backdrop_background
 from components.svg_icon.svg_icon import svg_icon
+from components.svg_layer_viewer.svg_layer_viewer import svg_layer_viewer
+
+
+@me.stateclass
+class _SvgLayerViewState:
+    """Local toggle state for inspecting a generated layered SVG inline."""
+
+    active_svg_uri: str = ""
+    inspect_layers: bool = False
+
+
+def _is_inspecting_svg(svg_uri: str) -> bool:
+    """Return True when the user switched this SVG asset to Inspect Layers mode."""
+    if not svg_uri or not svg_uri.startswith("gs://"):
+        return False
+    viewer_state = me.state(_SvgLayerViewState)
+    return bool(viewer_state.inspect_layers and viewer_state.active_svg_uri == svg_uri)
+
+
+def _on_svg_view_mode_change(e: me.ButtonToggleChangeEvent) -> None:
+    """Switch between fast composite PNG preview and the sandboxed SVG Layer Viewer."""
+    viewer_state = me.state(_SvgLayerViewState)
+    viewer_state.active_svg_uri = e.key
+    viewer_state.inspect_layers = e.value == "layers"
 
 
 def _extract_grounding_links(info: dict) -> list[tuple[str, str]]:
@@ -211,7 +235,18 @@ def _render_meta_bar(
                 gap=8,
             ),
         ):
-            if is_transparent and on_preview_backdrop_change is not None:
+            if svg_uri and svg_uri.startswith("gs://"):
+                me.button_toggle(
+                    key=svg_uri,
+                    value="layers" if _is_inspecting_svg(svg_uri) else "preview",
+                    buttons=[
+                        me.ButtonToggleButton(label="Preview", value="preview"),
+                        me.ButtonToggleButton(label="Inspect Layers", value="layers"),
+                    ],
+                    on_change=_on_svg_view_mode_change,
+                    hide_selection_indicator=True,
+                )
+            if is_transparent and on_preview_backdrop_change is not None and not _is_inspecting_svg(svg_uri):
                 me.button_toggle(
                     value=str(getattr(state, "preview_backdrop", "checkerboard")),
                     buttons=[
@@ -243,56 +278,79 @@ def _svg_only_view(state, app_state):
     svg_uri = str(getattr(state, "generated_svg_uri", "") or "")
     svg_layer_count = int(getattr(state, "generated_svg_layer_count", 0) or 0)
     svg_filename = svg_uri.rsplit("/", 1)[-1] if svg_uri else "generated_layered.svg"
-    with me.box(
-        style=me.Style(
-            width="100%",
-            display="flex",
-            flex_direction="column",
-            align_items="center",
-            justify_content="center",
-            gap=16,
-            padding=me.Padding.all(32),
-            border_radius=12,
-            background=me.theme_var("surface-container-low"),
-            border=me.Border.all(
-                me.BorderSide(
-                    width=1,
-                    style="solid",
-                    color=me.theme_var("outline-variant"),
-                ),
-            ),
-        ),
-    ):
-        me.icon(
-            "layers",
+    if svg_uri.startswith("gs://"):
+        svg_layer_viewer(
+            svg_uri=svg_uri,
+            key=f"nb_svg_only_viewer_{svg_uri}",
+        )
+        with me.box(
             style=me.Style(
-                font_size=64,
-                color=me.theme_var("primary"),
+                display="flex",
+                flex_direction="row",
+                align_items="center",
+                justify_content="space-between",
+                flex_wrap="wrap",
+                gap=12,
+                margin=me.Margin(top=12),
+                width="100%",
             ),
-        )
-        me.text("Layered SVG Ready", type="headline-6")
-        pill(
-            label=f"Layered SVG · {svg_layer_count} layers"
-            if svg_layer_count > 0
-            else "Layered SVG",
-            pill_type="svg",
-        )
-        me.text(
-            "SVG files are served as sandboxed downloads for security. "
-            "Download the vector file to inspect or edit layers in Illustrator, Figma, or Inkscape.",
-            style=me.Style(
-                font_size=13,
-                color=me.theme_var("on-surface-variant"),
-                text_align="center",
-                max_width=460,
-            ),
-        )
-        if svg_uri.startswith("gs://"):
+        ):
+            pill(
+                label=f"Layered SVG · {svg_layer_count} layers"
+                if svg_layer_count > 0
+                else "Layered SVG",
+                pill_type="svg",
+            )
             download_button(
                 url=svg_uri,
                 filename=svg_filename,
                 label="Download SVG",
                 key=f"download_svg_only_{svg_filename}",
+            )
+    else:
+        with me.box(
+            style=me.Style(
+                width="100%",
+                display="flex",
+                flex_direction="column",
+                align_items="center",
+                justify_content="center",
+                gap=16,
+                padding=me.Padding.all(32),
+                border_radius=12,
+                background=me.theme_var("surface-container-low"),
+                border=me.Border.all(
+                    me.BorderSide(
+                        width=1,
+                        style="solid",
+                        color=me.theme_var("outline-variant"),
+                    ),
+                ),
+            ),
+        ):
+            me.icon(
+                "layers",
+                style=me.Style(
+                    font_size=64,
+                    color=me.theme_var("primary"),
+                ),
+            )
+            me.text("Layered SVG Ready", type="headline-6")
+            pill(
+                label=f"Layered SVG · {svg_layer_count} layers"
+                if svg_layer_count > 0
+                else "Layered SVG",
+                pill_type="svg",
+            )
+            me.text(
+                "SVG files are served as sandboxed downloads for security. "
+                "Download the vector file to inspect or edit layers in Illustrator, Figma, or Inkscape.",
+                style=me.Style(
+                    font_size=13,
+                    color=me.theme_var("on-surface-variant"),
+                    text_align="center",
+                    max_width=460,
+                ),
             )
     if getattr(state, "thoughts", None):
         with me.box(style=me.Style(margin=me.Margin(top=16), width="100%")):
@@ -381,21 +439,28 @@ def _single_image_view(
     image_url = state.generated_image_urls[0]
     captions = getattr(state, "generated_image_captions", None) or []
     caption = captions[0] if captions else ""
-    with me.box(style=_preview_container_style(state, app_state)):
-        me.image(
-            src=image_url,
-            alt=caption,
-            style=me.Style(
-                width="100%",
-                max_height="85vh",
-                object_fit="contain",
-                border_radius=8,
-            ),
+    svg_uri = str(getattr(state, "generated_svg_uri", "") or "")
+    if _is_inspecting_svg(svg_uri):
+        svg_layer_viewer(
+            svg_uri=svg_uri,
+            key=f"nb_svg_viewer_{svg_uri}",
         )
-        with me.box(style=me.Style(position="absolute", top=16, right=16)):
-            manifest_json = getattr(state, "c2pa_manifests", {}).get(image_url)
-            if manifest_json:
-                content_credentials_viewer(manifest=manifest_json)
+    else:
+        with me.box(style=_preview_container_style(state, app_state)):
+            me.image(
+                src=image_url,
+                alt=caption,
+                style=me.Style(
+                    width="100%",
+                    max_height="85vh",
+                    object_fit="contain",
+                    border_radius=8,
+                ),
+            )
+            with me.box(style=me.Style(position="absolute", top=16, right=16)):
+                manifest_json = getattr(state, "c2pa_manifests", {}).get(image_url)
+                if manifest_json:
+                    content_credentials_viewer(manifest=manifest_json)
     _render_meta_bar(
         state,
         0,
@@ -429,21 +494,28 @@ def _multi_image_view(
         active_url = state.generated_image_urls[selected_index]
         captions = getattr(state, "generated_image_captions", None) or []
         caption = captions[selected_index] if selected_index < len(captions) else ""
-        with me.box(style=_preview_container_style(state, app_state)):
-            me.image(
-                src=active_url,
-                alt=caption,
-                style=me.Style(
-                    width="100%",
-                    max_height="75vh",
-                    object_fit="contain",
-                    border_radius=8,
-                ),
+        svg_uri = str(getattr(state, "generated_svg_uri", "") or "")
+        if _is_inspecting_svg(svg_uri):
+            svg_layer_viewer(
+                svg_uri=svg_uri,
+                key=f"nb_svg_viewer_multi_{svg_uri}",
             )
-            with me.box(style=me.Style(position="absolute", top=16, right=16)):
-                manifest_json = getattr(state, "c2pa_manifests", {}).get(active_url)
-                if manifest_json:
-                    content_credentials_viewer(manifest=manifest_json)
+        else:
+            with me.box(style=_preview_container_style(state, app_state)):
+                me.image(
+                    src=active_url,
+                    alt=caption,
+                    style=me.Style(
+                        width="100%",
+                        max_height="75vh",
+                        object_fit="contain",
+                        border_radius=8,
+                    ),
+                )
+                with me.box(style=me.Style(position="absolute", top=16, right=16)):
+                    manifest_json = getattr(state, "c2pa_manifests", {}).get(active_url)
+                    if manifest_json:
+                        content_credentials_viewer(manifest=manifest_json)
         _render_meta_bar(
             state,
             selected_index,

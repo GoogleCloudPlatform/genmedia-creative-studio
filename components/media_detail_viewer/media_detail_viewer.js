@@ -2,6 +2,7 @@ import { LitElement, css, html } from "https://cdn.jsdelivr.net/npm/lit/+esm";
 import { SvgIcon } from "../svg_icon/svg_icon.js";
 import "../download_button/download_button.js"; // Import the download button component
 import "../convert_to_gif_button/convert_to_gif_button.js";
+import "../svg_layer_viewer/svg_layer_viewer.js";
 
 class MediaDetailViewer extends LitElement {
   static styles = css`
@@ -184,6 +185,35 @@ class MediaDetailViewer extends LitElement {
       word-wrap: break-word;
       font-size: 0.9rem;
     }
+    .svg-inspect-wrapper {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      width: 100%;
+    }
+    .svg-inspect-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .back-preview-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--mesop-outline-variant-color);
+      background: transparent;
+      color: var(--mesop-on-surface-color);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .back-preview-btn:hover {
+      background: var(--mesop-surface-container-high-color, rgba(128, 128, 128, 0.14));
+    }
   `;
 
   static get properties() {
@@ -203,6 +233,7 @@ class MediaDetailViewer extends LitElement {
       _currentIndex: { state: true },
       _activeTab: { state: true },
       _backdrop: { state: true },
+      _inspectingSvgLayers: { state: true },
     };
   }
 
@@ -223,6 +254,13 @@ class MediaDetailViewer extends LitElement {
     this._currentIndex = 0;
     this._activeTab = "details";
     this._backdrop = "checkerboard";
+    this._inspectingSvgLayers = false;
+  }
+
+  updated(changedProps) {
+    if (changedProps.has("id") || changedProps.has("svgUri")) {
+      this._inspectingSvgLayers = false;
+    }
   }
 
   _navigate(direction) {
@@ -458,6 +496,15 @@ class MediaDetailViewer extends LitElement {
               .label=${'Download SVG'}
             ></download-button>`
           : ""}
+        ${svgDownloadUri && svgDownloadUri.startsWith("gs://")
+          ? html`<mwc-button
+              outlined
+              @click=${() => {
+                this._inspectingSvgLayers = true;
+              }}
+              ><svg-icon slot="icon" .iconName=${'layers'}></svg-icon>Inspect Layers</mwc-button
+            >`
+          : ""}
         ${canRasterAction ? html`<mwc-button outlined @click=${() => this._dispatch(this.editClickEvent, {url: currentUrl})}><svg-icon slot="icon" .iconName=${'edit'}></svg-icon>Edit</mwc-button>` : ""}
         ${canRasterAction ? html`<mwc-button outlined @click=${() => this._dispatch(this.veoClickEvent, {url: currentUrl})}><svg-icon slot="icon" .iconName=${'movie_filter'}></svg-icon>Veo</mwc-button>` : ""}
         ${canRasterAction ? html`<mwc-button outlined @click=${() => this._dispatch(this.omniClickEvent, {url: currentUrl})}><svg-icon slot="icon" .iconName=${'spark'}></svg-icon>Omni</mwc-button>` : ""}
@@ -469,6 +516,48 @@ class MediaDetailViewer extends LitElement {
   }
 
   render() {
+    const urls = JSON.parse(this.primaryUrlsJson || "[]");
+    const currentUrl = urls.length > 0 ? urls[this._currentIndex] || "" : "";
+    const isSvgPrimary = !currentUrl || this._isSvgUrl(currentUrl);
+    let fallbackSvgUri = "";
+    if (isSvgPrimary && currentUrl) {
+      const isProxyUrl = currentUrl.startsWith("/media/");
+      const gcsPath = isProxyUrl
+        ? currentUrl.substring(7)
+        : new URL(currentUrl).pathname.substring(1);
+      fallbackSvgUri = `gs://${gcsPath}`;
+    }
+    const effectiveSvgUri = this.svgUri || fallbackSvgUri;
+    const svgFilename = effectiveSvgUri
+      ? effectiveSvgUri.split("?")[0].split("/").pop() || "layered.svg"
+      : "layered.svg";
+
+    if (this._inspectingSvgLayers && effectiveSvgUri) {
+      return html`
+        <div class="svg-inspect-wrapper">
+          <div class="svg-inspect-header">
+            <button
+              class="back-preview-btn"
+              @click=${() => {
+                this._inspectingSvgLayers = false;
+              }}
+            >
+              ← Back to Preview &amp; Details
+            </button>
+            <download-button
+              .url=${effectiveSvgUri}
+              .filename=${svgFilename}
+              .label=${'Download Original SVG'}
+            ></download-button>
+          </div>
+          <svg-layer-viewer
+            .svgUri=${effectiveSvgUri}
+            .compact=${true}
+          ></svg-layer-viewer>
+        </div>
+      `;
+    }
+
     const showTransparencyBackdrop =
       this.transparent && this.mediaType === "image";
     const assetClass = showTransparencyBackdrop

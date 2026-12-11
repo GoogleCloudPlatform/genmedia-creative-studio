@@ -890,7 +890,7 @@
               {
                 "uuid": "8f9dab71-61f2-4b50-81dd-73bcc9874ac3",
                 "control-id": "sc-8",
-                "description": "Application Implemented: add_global_csp middleware in main.py invokes common/http_security.py (should_send_hsts) to emit Strict-Transport-Security: max-age=31536000; includeSubDomains on deployed non-local hosts, alongside a global Content-Security-Policy header on every HTTP response while preserving stricter route-level CSP headers. The /media/{bucket_name}/{object_path} proxy invokes common/http_security.py (build_media_proxy_headers) to emit X-Content-Type-Options: nosniff on all proxied media and sandbox active documents (image/svg+xml, XML, HTML) with Content-Security-Policy: default-src 'none'; sandbox and Content-Disposition: attachment with sanitized filenames to prevent stored XSS. GCP Inherited: TLS 1.2/1.3 termination at Cloud Run or the External HTTPS Load Balancer with Google-managed certificates, plus encrypted Google backbone transport to Vertex AI, GCS, Firestore, and Cloud Tasks. Customer Configured: Providing custom domain DNS records when use_lb=true and setting non-local APP_ENV.",
+                "description": "Application Implemented: add_global_csp middleware in main.py invokes common/http_security.py (should_send_hsts) to emit Strict-Transport-Security: max-age=31536000; includeSubDomains on deployed non-local hosts, alongside a global Content-Security-Policy header on every HTTP response while preserving stricter route-level CSP headers. The /media/{bucket_name}/{object_path} proxy invokes common/http_security.py (build_media_proxy_headers) to emit X-Content-Type-Options: nosniff on all proxied media and sandbox active documents (image/svg+xml, XML, HTML) with Content-Security-Policy: default-src 'none'; sandbox and Content-Disposition: attachment with sanitized filenames to prevent stored XSS. Interactive SVG layer inspection uses an authz- and bucket-allowlist-checked GET /api/svg-layers endpoint backed by common/svg_sanitizer.py (rejecting DOCTYPE/ENTITY XXE, enforcing a strict static-SVG tag/attribute/URI allowlist, and capping payload size) rendered inside scriptless sandbox=\"\" iframe srcdoc containers. GCP Inherited: TLS 1.2/1.3 termination at Cloud Run or the External HTTPS Load Balancer with Google-managed certificates, plus encrypted Google backbone transport to Vertex AI, GCS, Firestore, and Cloud Tasks. Customer Configured: Providing custom domain DNS records when use_lb=true and setting non-local APP_ENV.",
                 "props": [
                   {
                     "name": "implementation-status",
@@ -906,6 +906,11 @@
                     "name": "source-file",
                     "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
                     "value": "common/http_security.py"
+                  },
+                  {
+                    "name": "source-file",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "common/svg_sanitizer.py"
                   },
                   {
                     "name": "source-file",

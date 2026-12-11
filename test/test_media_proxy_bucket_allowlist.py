@@ -251,3 +251,177 @@ def test_global_csp_still_overrides_mesop_default_csp_for_web_components(
     assert "sandbox" not in csp
 
 
+def test_svg_sanitizer_extracts_nb3_layers_defs_and_strips_xss():
+    """Verify allowlist SVG sanitizer handles real NB3 layered SVGs and strips active payloads."""
+    from common.svg_sanitizer import SvgSanitizationError, parse_and_sanitize_svg_layers
+
+    sample_svg = b"""<?xml version="1.0" encoding="UTF-8"?>
+    <svg xmlns="http://www.w3.org/2000/svg"
+         xmlns:xlink="http://www.w3.org/1999/xlink"
+         viewBox="0 0 1408 792" width="1408" height="792"
+         onload="alert(1)">
+      <script>alert('xss')</script>
+      <foreignObject width="100" height="100"><body xmlns="http://www.w3.org/1999/xhtml"><script>bad()</script></body></foreignObject>
+      <defs>
+        <filter id="drop-shadow"><feGaussianBlur stdDeviation="4" /></filter>
+        <g id="subject-foreground">
+          <image xlink:href="data:image/png;base64,iVBORw0KGgo=" width="1408" height="792" onclick="evil()" />
+        </g>
+        <g id="unused-def"><rect width="10" height="10" /></g>
+      </defs>
+      <g id="layer-background">
+        <image href="data:image/jpeg;base64,/9j/4AAQ=" width="1408" height="792" />
+        <image href="https://evil.example/tracker.png" width="10" height="10" />
+      </g>
+      <g id="layer-foreground" style="opacity: 0.9; background: url(https://evil.example/bg.png)">
+        <use href="#subject-foreground" filter="url(#drop-shadow)" />
+        <a href="javascript:alert(2)"><rect width="50" height="50" /></a>
+      </g>
+      <g id="layer-title">
+        <text x="40" y="80" font-size="48">Hello</text>
+        <path d="M0 0 L10 10" stroke="#000" />
+      </g>
+    </svg>"""
+
+    doc = parse_and_sanitize_svg_layers(sample_svg)
+    assert doc.view_box == "0 0 1408 792"
+    assert doc.width == 1408.0
+    assert doc.height == 792.0
+    assert len(doc.layers) == 3
+
+    bg, fg, title = doc.layers
+    assert bg.id == "layer-background"
+    assert bg.label == "Background"
+    assert bg.badges == ["JPEG"]
+    assert bg.referenced_def_ids == []
+    assert bg.raster_mime == "image/jpeg"
+    assert bg.raster_ext == "jpg"
+    assert bg.raster_source == "inline"
+    assert "evil.example" not in bg.markup
+    assert "data:image/jpeg;base64,/9j/4AAQ=" in bg.markup
+
+    assert fg.id == "layer-foreground"
+    assert fg.label == "Foreground"
+    assert "Cutout PNG" in fg.badges
+    assert "Filter" in fg.badges
+    assert set(fg.referenced_def_ids) == {"subject-foreground", "drop-shadow"}
+    assert "unused-def" not in fg.referenced_def_ids
+    assert fg.raster_mime == "image/png"
+    assert fg.raster_ext == "png"
+    assert fg.raster_source == "def:subject-foreground"
+    # Active & external payloads strictly removed
+    combined = fg.markup + "".join(doc.defs_by_id.values())
+    assert "<script" not in combined.lower()
+    assert "foreignobject" not in combined.lower()
+    assert "javascript:" not in combined.lower()
+    assert "onclick" not in combined.lower()
+    assert "onload" not in combined.lower()
+    assert "evil.example" not in combined.lower()
+    assert "opacity: 0.9" in fg.markup
+
+    assert title.id == "layer-title"
+    assert "Text" in title.badges
+    assert "Vector" in title.badges
+
+    # XXE / DOCTYPE rejected before XML parsing
+    xxe = b'<!DOCTYPE svg [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><svg>&xxe;</svg>'
+    with pytest.raises(SvgSanitizationError, match="DOCTYPE"):
+        parse_and_sanitize_svg_layers(xxe)
+
+    # Non-SVG root rejected
+    with pytest.raises(SvgSanitizationError, match="not <svg>"):
+        parse_and_sanitize_svg_layers(b"<html><body>hi</body></html>")
+
+
+def test_api_svg_layers_enforces_authz_allowlist_and_returns_sanitized_json(
+    client,
+    storage_factory,
+    configured_allowlist,
+    monkeypatch,
+):
+    """GET /api/svg-layers enforces auth, bucket allowlist, .svg extension, size cap, and sanitizes."""
+    blob = storage_factory.client.bucket.return_value.blob.return_value
+    blob.size = 512
+    blob.download_as_bytes.return_value = (
+        b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
+        b'<script>alert(1)</script>'
+        b'<g id="layer-main"><rect width="100" height="100" fill="#fff"/></g>'
+        b"</svg>"
+    )
+
+    # 1. Valid allowed bucket .svg returns sanitized layers + nosniff
+    resp = client.get(
+        "/api/svg-layers",
+        params={"gcs_uri": f"gs://{LEGIT_BUCKET}/gemini_image_generations/art.svg"},
+    )
+    assert resp.status_code == 200
+    assert resp.headers["X-Content-Type-Options"] == "nosniff"
+    body = resp.json()
+    assert body["viewBox"] == "0 0 100 100"
+    assert body["layerCount"] == 1
+    assert body["layers"][0]["id"] == "layer-main"
+    assert "<script" not in body["layers"][0]["markup"].lower()
+
+    # 2. Non-.svg extension rejected with 400
+    bad_ext = client.get(
+        "/api/svg-layers",
+        params={"gcs_uri": f"gs://{LEGIT_BUCKET}/gemini_image_generations/photo.png"},
+    )
+    assert bad_ext.status_code == 400
+
+    # 3. Disallowed bucket rejected with generic 404 (fail closed, no oracle)
+    bad_bucket = client.get(
+        "/api/svg-layers",
+        params={"gcs_uri": "gs://some-other-bucket/secret.svg"},
+    )
+    assert bad_bucket.status_code == 404
+    assert bad_bucket.json() == {"error": "Object not found"}
+
+    # 4. Oversized SVG (> 25 MiB) rejected with 413 before download
+    blob.size = 30 * 1024 * 1024
+    too_big = client.get(
+        "/api/svg-layers",
+        params={"gcs_uri": f"gs://{LEGIT_BUCKET}/gemini_image_generations/huge.svg"},
+    )
+    assert too_big.status_code == 413
+    blob.size = 512
+
+    # 5. XXE payload rejected with 400
+    blob.download_as_bytes.return_value = b'<!DOCTYPE foo><svg xmlns="http://www.w3.org/2000/svg"/>'
+    xxe_resp = client.get(
+        "/api/svg-layers",
+        params={"gcs_uri": f"gs://{LEGIT_BUCKET}/gemini_image_generations/xxe.svg"},
+    )
+    assert xxe_resp.status_code == 400
+
+    # 6. Unauthenticated caller in deployed APP_ENV rejected with 403
+    monkeypatch.setattr(main.config.Default, "APP_ENV", "production")
+    monkeypatch.setattr(main, "get_verified_user_identity", lambda _h: None)
+    unauth = client.get(
+        "/api/svg-layers",
+        params={"gcs_uri": f"gs://{LEGIT_BUCKET}/gemini_image_generations/art.svg"},
+    )
+    assert unauth.status_code == 403
+
+
+def test_gallery_svg_layer_viewer_toggle_tracks_active_uri(monkeypatch):
+    """Gallery Inspect Layers toggle scopes to the current svg_uri and resets on new SVG."""
+    from types import SimpleNamespace
+
+    import components.gemini_image.gallery as gallery_mod
+
+    toggle_state = gallery_mod._SvgLayerViewState()
+    monkeypatch.setattr(gallery_mod.me, "state", lambda _cls: toggle_state)
+
+    uri1 = "gs://bucket/gemini_image_generations/a.svg"
+    uri2 = "gs://bucket/gemini_image_generations/b.svg"
+
+    assert gallery_mod._is_inspecting_svg(uri1) is False
+    gallery_mod._on_svg_view_mode_change(SimpleNamespace(key=uri1, value="layers"))
+    assert gallery_mod._is_inspecting_svg(uri1) is True
+    # New SVG automatically defaults back to Preview until user opts in
+    assert gallery_mod._is_inspecting_svg(uri2) is False
+    gallery_mod._on_svg_view_mode_change(SimpleNamespace(key=uri1, value="preview"))
+    assert gallery_mod._is_inspecting_svg(uri1) is False
+
+

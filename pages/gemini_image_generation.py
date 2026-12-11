@@ -61,6 +61,7 @@ from config.gemini_image_models import (
     GEMINI_IMAGE_MODELS,
     MAX_CUSTOM_DIMENSION,
     MIN_CUSTOM_DIMENSION,
+    NB3_SVG_LAYERING_SIZES,
     get_gemini_image_model_config,
     parse_custom_dimensions,
 )
@@ -141,6 +142,8 @@ class PageState:
     background: str = "auto"
     preview_backdrop: str = "checkerboard"
     generated_has_alpha: bool = False
+    generated_svg_uri: str = ""
+    generated_svg_layer_count: int = 0
     active_interaction_id: str = ""
     chain_turn_count: int = 0
     is_chained_followup: bool = False
@@ -251,12 +254,38 @@ def gemini_image_gen_page_content():
                 supports_interactions = bool(
                     model_config and model_config.supports_interactions,
                 )
+                supported_tasks = (
+                    list(model_config.supported_tasks)
+                    if model_config and model_config.supported_tasks
+                    else []
+                )
                 effective_nb_mode = (
                     state.nb_mode if supports_interactions else "generate"
                 )
                 is_upscale_mode = effective_nb_mode == "upscale"
+                is_svg_mode = effective_nb_mode == "svg_layering"
 
                 if supports_interactions:
+                    mode_buttons = [
+                        me.ButtonToggleButton(
+                            label="Generate / Edit",
+                            value="generate",
+                        ),
+                    ]
+                    if "upscale" in supported_tasks:
+                        mode_buttons.append(
+                            me.ButtonToggleButton(
+                                label="Upscale",
+                                value="upscale",
+                            ),
+                        )
+                    if "svg_layering" in supported_tasks:
+                        mode_buttons.append(
+                            me.ButtonToggleButton(
+                                label="Layered SVG",
+                                value="svg_layering",
+                            ),
+                        )
                     with me.box(
                         style=me.Style(
                             display="flex",
@@ -266,22 +295,14 @@ def gemini_image_gen_page_content():
                     ):
                         me.button_toggle(
                             value=effective_nb_mode,
-                            buttons=[
-                                me.ButtonToggleButton(
-                                    label="Generate / Edit",
-                                    value="generate",
-                                ),
-                                me.ButtonToggleButton(
-                                    label="Upscale",
-                                    value="upscale",
-                                ),
-                            ],
+                            buttons=mode_buttons,
                             on_change=on_nb_mode_change,
                             hide_selection_indicator=True,
                         )
 
                 if (
                     not is_upscale_mode
+                    and not is_svg_mode
                     and state.is_chained_followup
                     and state.active_interaction_id
                 ):
@@ -356,6 +377,10 @@ def gemini_image_gen_page_content():
                 if is_upscale_mode:
                     instruction_text = (
                         "Upload or choose an image to upscale natively (2K, 4K, or 8K)"
+                    )
+                elif is_svg_mode:
+                    instruction_text = (
+                        "Describe an illustration, logo, or poster to generate an editable layered SVG (+ PNG preview)"
                     )
                 elif state.is_chained_followup and state.active_interaction_id:
                     instruction_text = (
@@ -479,14 +504,18 @@ def gemini_image_gen_page_content():
                                 ),
                             ):
                                 me.progress_spinner(diameter=20, stroke_width=3)
-                                me.text(
-                                    "Upscaling Image..."
-                                    if is_upscale_mode
-                                    else "Generating Images...",
-                                )
+                                if is_upscale_mode:
+                                    generating_label = "Upscaling Image..."
+                                elif is_svg_mode:
+                                    generating_label = "Generating Layered SVG..."
+                                else:
+                                    generating_label = "Generating Images..."
+                                me.text(generating_label)
                     else:
                         if is_upscale_mode:
                             cta_label = "Upscale Image"
+                        elif is_svg_mode:
+                            cta_label = "Generate Layered SVG"
                         elif state.is_chained_followup and state.active_interaction_id:
                             cta_label = "Continue Session"
                         else:
@@ -507,8 +536,14 @@ def gemini_image_gen_page_content():
                             style=me.Style(font_size=12),
                         )
 
-                # Actions row
-                if state.generated_image_urls:
+                # Actions row (raster previews only; never route raw .svg to raster tools)
+                if (
+                    state.generated_image_urls
+                    and state.selected_image_url
+                    and not state.selected_image_url.split("?", 1)[0]
+                    .lower()
+                    .endswith(".svg")
+                ):
                     is_transparent_result = bool(
                         state.generated_has_alpha
                         or state.background == "transparent",
@@ -585,7 +620,7 @@ def gemini_image_gen_page_content():
                                 )
 
                 # Image presets
-                if not is_upscale_mode and (
+                if not is_upscale_mode and not is_svg_mode and (
                     state.generated_image_urls or state.uploaded_image_gcs_uris
                 ):
                     with me.box(
@@ -633,6 +668,7 @@ def gemini_image_gen_page_content():
                 # Suggest transformations button
                 if (
                     not is_upscale_mode
+                    and not is_svg_mode
                     and state.generation_complete
                     and not state.suggested_transformations
                     and state.generated_image_urls
@@ -803,6 +839,8 @@ def on_clear_click(e: me.ClickEvent):
     state.generated_image_captions = []
     state.generated_resolution = ""
     state.generated_has_alpha = False
+    state.generated_svg_uri = ""
+    state.generated_svg_layer_count = 0
     state.prompt = ""
     state.uploaded_image_gcs_uris = []
     state.uploaded_image_display_urls = []
@@ -857,6 +895,8 @@ def on_upscale_selected_click(e: me.ClickEvent):
     state.generated_image_captions = []
     state.generated_resolution = ""
     state.generated_has_alpha = False
+    state.generated_svg_uri = ""
+    state.generated_svg_layer_count = 0
     state.selected_image_url = ""
     state.generation_time = 0.0
     state.generation_complete = False
@@ -1019,6 +1059,7 @@ def on_continue_click(e: me.ClickEvent):
         state.uploaded_image_display_urls = []
     else:
         gcs_uri = https_url_to_gcs_uri(state.selected_image_url)
+        state.nb_mode = "generate"
         state.uploaded_image_gcs_uris = [gcs_uri]
         state.uploaded_image_display_urls = [
             create_display_url(gcs_uri),
@@ -1030,6 +1071,8 @@ def on_continue_click(e: me.ClickEvent):
     state.generated_gcs_uris = []
     state.generated_image_captions = []
     state.generated_resolution = ""
+    state.generated_svg_uri = ""
+    state.generated_svg_layer_count = 0
     state.selected_image_url = ""
     state.generation_time = 0.0
     state.generation_complete = False
@@ -1084,6 +1127,7 @@ def _generate_and_save(
     model_cfg = get_gemini_image_model_config(state.selected_model)
     supports_interactions = bool(model_cfg and model_cfg.supports_interactions)
     is_upscale = bool(supports_interactions and state.nb_mode == "upscale")
+    is_svg_layering = bool(supports_interactions and state.nb_mode == "svg_layering")
 
     if is_upscale:
         if not input_gcs_uris:
@@ -1105,6 +1149,26 @@ def _generate_and_save(
         prev_interaction_id = None
         should_store = False
         task = "upscale"
+    elif is_svg_layering:
+        if not (base_prompt or "").strip():
+            yield from show_snackbar(
+                state,
+                "Please enter a prompt to generate a layered SVG.",
+            )
+            return
+        effective_image_size = (
+            state.image_size
+            if state.image_size in NB3_SVG_LAYERING_SIZES
+            else NB3_SVG_LAYERING_SIZES[0]
+        )
+        effective_aspect_ratio = state.aspect_ratio
+        effective_bg = "auto"
+        effective_mime = "image/png"
+        final_prompt = base_prompt
+        effective_inputs = list(input_gcs_uris)
+        prev_interaction_id = None
+        should_store = False
+        task = "svg_layering"
     else:
         effective_image_size = state.image_size
         effective_aspect_ratio = state.aspect_ratio
@@ -1149,6 +1213,8 @@ def _generate_and_save(
         should_store = supports_interactions
         task = None
 
+    state.generated_svg_uri = ""
+    state.generated_svg_layer_count = 0
     state.is_generating = True
     state.generation_complete = False
     yield
@@ -1159,6 +1225,23 @@ def _generate_and_save(
         if is_upscale and effective_inputs
         else None
     )
+    item_mode = (
+        "svg_layering" if is_svg_layering else ("upscale" if is_upscale else None)
+    )
+    item_comment = (
+        "layered SVG by nano banana 3"
+        if is_svg_layering
+        else (
+            "upscaled by nano banana 3"
+            if is_upscale
+            else "generated by gemini image generation"
+        )
+    )
+    file_prefix = (
+        "gemini_svg"
+        if is_svg_layering
+        else ("gemini_upscale" if is_upscale else "gemini_image")
+    )
     meta: dict[str, object] = {}
     try:
         gcs_uris, execution_time, captions, grounding_info, all_thoughts = (
@@ -1167,11 +1250,13 @@ def _generate_and_save(
                 images=effective_inputs,
                 aspect_ratio=effective_aspect_ratio,
                 gcs_folder="gemini_image_generations",
-                file_prefix="gemini_upscale" if is_upscale else "gemini_image",
+                file_prefix=file_prefix,
                 candidate_count=1,
                 image_size=effective_image_size,
-                use_search=False if is_upscale else state.use_search,
-                use_image_search=False if is_upscale else state.use_image_search,
+                use_search=False if (is_upscale or is_svg_layering) else state.use_search,
+                use_image_search=False
+                if (is_upscale or is_svg_layering)
+                else state.use_image_search,
                 thinking_level=None if is_upscale else state.thinking_level,
                 include_thoughts=False if is_upscale else state.include_thoughts,
                 model_name=state.selected_model,
@@ -1188,22 +1273,26 @@ def _generate_and_save(
         state.grounding_info = json.dumps(grounding_info) if grounding_info else ""
         state.thoughts = all_thoughts[0] if all_thoughts else ""
         new_interaction_id = str(meta.get("interaction_id") or "")
+        svg_uris = meta.get("svg_uris") or []
+        svg_layer_counts = meta.get("svg_layer_counts") or []
+        primary_svg_uri = str(svg_uris[0]) if svg_uris else ""
+        primary_svg_layers = (
+            int(svg_layer_counts[0]) if svg_layer_counts else 0
+        )
 
-        if not gcs_uris:
+        if not gcs_uris and not primary_svg_uri:
             item = MediaItem(
                 prompt=final_prompt,
-                mime_type=effective_mime,
+                mime_type="image/svg+xml" if is_svg_layering else effective_mime,
                 aspect=effective_aspect_ratio or effective_image_size,
                 image_size=effective_image_size,
                 original_resolution=original_resolution,
-                mode="upscale" if is_upscale else None,
+                mode=item_mode,
                 background=effective_bg if effective_bg != "auto" else None,
                 interaction_id=new_interaction_id or None,
                 user_email=app_state.user_email,
                 source_images_gcs=effective_inputs,
-                comment="upscaled by nano banana 3"
-                if is_upscale
-                else "generated by gemini image generation",
+                comment=item_comment,
                 model=state.selected_model,
                 related_media_item_id=state.previous_media_item_id,
                 error_message="No images returned.",
@@ -1217,30 +1306,39 @@ def _generate_and_save(
                 "No images were generated, but the attempt was logged to the library.",
             )
         else:
+            state.generated_svg_uri = primary_svg_uri
+            state.generated_svg_layer_count = primary_svg_layers
             state.generated_gcs_uris = gcs_uris
             state.generated_image_urls = [create_display_url(uri) for uri in gcs_uris]
             state.generated_image_captions = captions
-            resolutions = meta.get("resolutions") or []
-            if resolutions and resolutions[0]:
-                state.generated_resolution = resolutions[0]
-            else:
-                state.generated_resolution = get_image_resolution(gcs_uris[0])
 
-            mime_types = meta.get("mime_types") or []
-            primary_mime = (
-                mime_types[0] if mime_types and mime_types[0] else effective_mime
-            )
-            thumb_uris = meta.get("thumbnail_uris") or []
-            primary_thumb = thumb_uris[0] if thumb_uris else None
-            has_alpha_list = meta.get("has_alpha") or []
-            primary_has_alpha = (
-                bool(has_alpha_list[0])
-                if has_alpha_list
-                else (effective_bg == "transparent")
-            )
+            if gcs_uris:
+                resolutions = meta.get("resolutions") or []
+                if resolutions and resolutions[0]:
+                    state.generated_resolution = resolutions[0]
+                else:
+                    state.generated_resolution = get_image_resolution(gcs_uris[0])
+
+                mime_types = meta.get("mime_types") or []
+                primary_mime = (
+                    mime_types[0] if mime_types and mime_types[0] else effective_mime
+                )
+                thumb_uris = meta.get("thumbnail_uris") or []
+                primary_thumb = thumb_uris[0] if thumb_uris else None
+                has_alpha_list = meta.get("has_alpha") or []
+                primary_has_alpha = (
+                    bool(has_alpha_list[0])
+                    if has_alpha_list
+                    else (effective_bg == "transparent")
+                )
+            else:
+                state.generated_resolution = ""
+                primary_mime = "image/svg+xml"
+                primary_thumb = None
+                primary_has_alpha = False
             state.generated_has_alpha = primary_has_alpha
 
-            if is_upscale or not new_interaction_id:
+            if is_upscale or is_svg_layering or not new_interaction_id:
                 state.active_interaction_id = ""
                 state.chain_turn_count = 0
             else:
@@ -1251,7 +1349,7 @@ def _generate_and_save(
             state.is_chained_followup = False
             state.chained_preview_url = ""
 
-            # Read C2PA Manifests for all images
+            # Read C2PA Manifests for raster images
             state.c2pa_manifests = {}
             for i, uri in enumerate(gcs_uris):
                 manifest = c2pa_service.read_manifest(uri)
@@ -1263,8 +1361,9 @@ def _generate_and_save(
                             "C2PA manifest found and loaded for image 0.",
                         )
 
-            if state.generated_image_urls:
-                state.selected_image_url = state.generated_image_urls[0]
+            state.selected_image_url = (
+                state.generated_image_urls[0] if state.generated_image_urls else ""
+            )
 
             item = MediaItem(
                 gcs_uris=gcs_uris,
@@ -1273,18 +1372,18 @@ def _generate_and_save(
                 prompt=final_prompt,
                 mime_type=primary_mime,
                 aspect=effective_aspect_ratio or effective_image_size,
-                resolution=state.generated_resolution,
+                resolution=state.generated_resolution or None,
                 original_resolution=original_resolution,
                 image_size=effective_image_size,
-                mode="upscale" if is_upscale else None,
+                mode=item_mode,
                 background=effective_bg if effective_bg != "auto" else None,
                 has_alpha=primary_has_alpha,
+                svg_uri=primary_svg_uri or None,
+                svg_layer_count=primary_svg_layers if primary_svg_uri else None,
                 interaction_id=new_interaction_id or None,
                 user_email=app_state.user_email,
                 source_images_gcs=effective_inputs,
-                comment="upscaled by nano banana 3"
-                if is_upscale
-                else "generated by gemini image generation",
+                comment=item_comment,
                 model=state.selected_model,
                 related_media_item_id=state.previous_media_item_id,
                 generation_time=execution_time,
@@ -1299,17 +1398,15 @@ def _generate_and_save(
         analytics_logger.error(f"Failed to generate images. Details: {ex}")
         item = MediaItem(
             prompt=final_prompt,
-            mime_type=effective_mime,
+            mime_type="image/svg+xml" if is_svg_layering else effective_mime,
             aspect=effective_aspect_ratio or effective_image_size,
             image_size=effective_image_size,
             original_resolution=original_resolution,
-            mode="upscale" if is_upscale else None,
+            mode=item_mode,
             background=effective_bg if effective_bg != "auto" else None,
             user_email=app_state.user_email,
             source_images_gcs=effective_inputs,
-            comment="upscaled by nano banana 3"
-            if is_upscale
-            else "generated by gemini image generation",
+            comment=item_comment,
             model=state.selected_model,
             related_media_item_id=state.previous_media_item_id,
             error_message=str(ex),
@@ -1358,13 +1455,21 @@ def on_load(e: me.LoadEvent):
     # This flag ensures the logic runs only once on initial page load,
     # not on subsequent yields or interactions.
     mode_param = me.query_params.get("mode")
-    if mode_param == "upscale":
+    if mode_param in ("upscale", "svg_layering"):
         model_cfg = get_gemini_image_model_config(state.selected_model)
         if model_cfg and model_cfg.supports_interactions:
-            state.nb_mode = "upscale"
+            state.nb_mode = mode_param
             state.use_custom_dimensions = False
-            if state.image_size not in model_cfg.supported_upscale_sizes:
+            if (
+                mode_param == "upscale"
+                and state.image_size not in model_cfg.supported_upscale_sizes
+            ):
                 state.image_size = "4K"
+            elif (
+                mode_param == "svg_layering"
+                and state.image_size not in NB3_SVG_LAYERING_SIZES
+            ):
+                state.image_size = NB3_SVG_LAYERING_SIZES[0]
 
     image_uri = me.query_params.get("image_uri")
     if image_uri:

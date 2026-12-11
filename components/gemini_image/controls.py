@@ -20,6 +20,7 @@ from config.gemini_image_models import (
     GeminiImageModelConfig,
     MAX_CUSTOM_DIMENSION,
     MIN_CUSTOM_DIMENSION,
+    NB3_SVG_LAYERING_SIZES,
 )
 
 _OUTPUT_MIME_LABELS = {
@@ -116,6 +117,86 @@ def gemini_image_controls(
                 ),
             )
         me.box(style=me.Style(height=12))
+        return
+
+    if nb_mode == "svg_layering":
+        has_ar = bool(model_config and model_config.supported_aspect_ratios)
+        svg_sizes = list(NB3_SVG_LAYERING_SIZES)
+        current_svg_size = (
+            str(state.image_size)
+            if str(state.image_size) in svg_sizes
+            else svg_sizes[0]
+        )
+        with me.box(
+            style=me.Style(
+                display="grid",
+                grid_template_columns="minmax(0, 1fr) minmax(0, 1fr)"
+                if has_ar
+                else "minmax(0, 1fr)",
+                gap=12,
+                width="100%",
+            ),
+        ):
+            if has_ar:
+                me.select(
+                    label="Aspect Ratio",
+                    options=[
+                        me.SelectOption(label=ar, value=ar)
+                        for ar in model_config.supported_aspect_ratios
+                    ],
+                    on_selection_change=on_aspect_ratio_change,
+                    value=str(state.aspect_ratio),
+                    style=me.Style(width="100%", min_width=0),
+                )
+            me.select(
+                label="Preview Size",
+                options=[
+                    me.SelectOption(label=size, value=size) for size in svg_sizes
+                ],
+                on_selection_change=on_image_size_change,
+                value=current_svg_size,
+                style=me.Style(width="100%", min_width=0),
+            )
+        me.text(
+            "Generates an editable layered .svg plus a composite .png preview. "
+            "High thinking is recommended for clean layers.",
+            style=me.Style(
+                font_size=12,
+                color=me.theme_var("on-surface-variant"),
+                margin=me.Margin(top=6, bottom=12),
+            ),
+        )
+        if model_config and getattr(model_config, "supports_thinking", False):
+            thinking_levels = getattr(
+                model_config,
+                "supported_thinking_levels",
+                ["MINIMAL", "HIGH"],
+            )
+            with me.box(
+                style=me.Style(
+                    display="grid",
+                    grid_template_columns="auto minmax(0, 1fr)",
+                    gap=12,
+                    align_items="center",
+                    width="100%",
+                    margin=me.Margin(bottom=16),
+                ),
+            ):
+                me.checkbox(
+                    label="Show Thoughts",
+                    checked=state.include_thoughts,
+                    on_change=on_include_thoughts_change,
+                )
+                me.select(
+                    label="Thinking Level",
+                    options=[
+                        me.SelectOption(label=level.title(), value=level)
+                        for level in thinking_levels
+                    ],
+                    on_selection_change=on_thinking_level_change,
+                    value=str(state.thinking_level),
+                    style=me.Style(width="100%", min_width=0),
+                )
         return
 
     supports_custom = bool(

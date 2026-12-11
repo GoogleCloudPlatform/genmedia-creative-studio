@@ -16,7 +16,10 @@
 
 import mesop as me
 
-from config.gemini_image_models import get_gemini_image_model_config
+from config.gemini_image_models import (
+    NB3_SVG_LAYERING_SIZES,
+    get_gemini_image_model_config,
+)
 
 
 def get_on_aspect_ratio_change(state_class):
@@ -93,7 +96,7 @@ def get_on_preview_backdrop_change(state_class):
 
 def get_on_nb_mode_change(state_class):
     def on_nb_mode_change(e: me.ButtonToggleChangeEvent):
-        """Switches Nano Banana 3 between Generate/Edit and native Upscale modes."""
+        """Switches Nano Banana 3 between Generate/Edit, Upscale, and Layered SVG modes."""
         if not e.value:
             return
         state = me.state(state_class)
@@ -109,6 +112,21 @@ def get_on_nb_mode_change(state_class):
                 state.image_size = "4K" if "4K" in allowed else allowed[0]
             if hasattr(state, "use_custom_dimensions"):
                 state.use_custom_dimensions = False
+            _clear_interaction_chain(state)
+        elif e.value == "svg_layering":
+            if state.image_size not in NB3_SVG_LAYERING_SIZES:
+                state.image_size = NB3_SVG_LAYERING_SIZES[0]
+            if hasattr(state, "use_custom_dimensions"):
+                state.use_custom_dimensions = False
+            if hasattr(state, "background"):
+                state.background = "auto"
+            if (
+                hasattr(state, "thinking_level")
+                and model_cfg
+                and model_cfg.supported_thinking_levels
+                and state.thinking_level not in model_cfg.supported_thinking_levels
+            ):
+                state.thinking_level = "HIGH"
             _clear_interaction_chain(state)
 
     return on_nb_mode_change

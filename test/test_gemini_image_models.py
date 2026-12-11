@@ -16,6 +16,7 @@
 
 import base64
 import io
+import json
 import os
 import sys
 from contextlib import nullcontext
@@ -119,7 +120,7 @@ def test_gemini_nano_banana_3_config_lookup_and_capabilities() -> None:
     assert by_short.supports_interactions is True
     assert by_short.supported_backgrounds == ["auto", "opaque", "transparent"]
     assert by_short.supported_upscale_sizes == ["2K", "4K", "8K"]
-    assert by_short.supported_tasks == ["upscale"]
+    assert by_short.supported_tasks == ["upscale", "svg_layering"]
     assert INTERACTIONS_API_REVISION == "2026-05-20"
     assert "image/heic" in by_short.supported_input_mime_types
     assert "application/pdf" in by_short.supported_input_mime_types
@@ -566,9 +567,11 @@ def test_nb3_interaction_request_builder_modes_and_validation() -> None:
     assert img_fmt["background"] == "transparent"
     assert "aspect_ratio" not in img_fmt
     assert "image_size" not in img_fmt
-    assert req["generation_config"]["image_config"] == {"image_size": "1536x768"}
-    assert req["generation_config"]["thinking_level"] == "medium"
-    assert req["generation_config"]["thinking_summaries"] == "auto"
+    assert "generation_config" not in req
+    eb_gen = req["extra_body"]["generation_config"]
+    assert eb_gen["image_config"] == {"image_size": "1536x768"}
+    assert eb_gen["thinking_level"] == "medium"
+    assert eb_gen["thinking_summaries"] == "auto"
     assert req["tools"] == [
         {"type": "google_search", "search_types": ["web_search", "image_search"]},
     ]
@@ -609,7 +612,10 @@ def test_nb3_interaction_request_builder_modes_and_validation() -> None:
     assert up_req["response_format"] == [
         {"type": "image", "image_size": "4K", "mime_type": "image/png"},
     ]
-    assert up_req["generation_config"] == {"image_config": {"task": "upscale"}}
+    assert "generation_config" not in up_req
+    assert up_req["extra_body"] == {
+        "generation_config": {"image_config": {"task": "upscale"}},
+    }
     assert "previous_interaction_id" not in up_req
     assert "tools" not in up_req
 
@@ -884,3 +890,427 @@ def test_nb3_phase2_events_chaining_upscale_and_library_pills(
     # Library pills include Transparent for alpha items
     pills_json = get_pills_for_item(persisted[0], "/media/bucket/out_1.png")
     assert '"Transparent"' in pills_json
+
+
+def test_nb3_svg_layering_request_builder_and_wire_serialization() -> None:
+    """Verify task='svg_layering' request shape, guards, and google-genai extra_body preservation."""
+    nb3_cfg = get_gemini_image_model_config("gemini-nano-banana-3")
+    assert nb3_cfg is not None
+
+    req = gemini_mod._build_nb3_interaction_request(
+        model_name=nb3_cfg.model_name,
+        model_cfg=nb3_cfg,
+        prompt="Flat geometric vector badge of a golden rocket with separate layers",
+        images=["gs://b/style_ref.png"],
+        aspect_ratio="4:3",
+        image_size="2K",
+        output_mime_type="image/jpeg",
+        background="transparent",
+        task="svg_layering",
+        thinking_level="",
+        include_thoughts=True,
+        store_interaction=True,
+    )
+    assert req["model"] == "gemini-nano-banana-3"
+    assert req["store"] is False
+    assert "previous_interaction_id" not in req
+    assert "generation_config" not in req
+    assert req["response_format"] == [
+        {"type": "text"},
+        {"type": "image", "aspect_ratio": "4:3", "image_size": "2K"},
+    ]
+    assert req["extra_body"] == {
+        "generation_config": {
+            "image_config": {"task": "svg_layering"},
+            "thinking_level": "high",
+            "thinking_summaries": "auto",
+        },
+    }
+    content = req["input"][0]["content"]
+    assert [p["type"] for p in content] == ["image", "text"]
+
+    # 8K is omitted for svg_layering (1K/2K/4K only), and explicit MINIMAL is respected.
+    req_min = gemini_mod._build_nb3_interaction_request(
+        model_name=nb3_cfg.model_name,
+        model_cfg=nb3_cfg,
+        prompt="Simple sun icon",
+        images=[],
+        aspect_ratio="1:1",
+        image_size="8K",
+        task="svg_layering",
+        thinking_level="MINIMAL",
+    )
+    assert req_min["response_format"] == [
+        {"type": "text"},
+        {"type": "image", "aspect_ratio": "1:1"},
+    ]
+    assert req_min["extra_body"]["generation_config"]["thinking_level"] == "minimal"
+
+    # Validation guards for task='svg_layering' and unsupported tasks/models.
+    with pytest.raises(GenerationError, match="prompt"):
+        gemini_mod._build_nb3_interaction_request(
+            model_name=nb3_cfg.model_name,
+            model_cfg=nb3_cfg,
+            prompt="   ",
+            images=[],
+            task="svg_layering",
+        )
+    with pytest.raises(GenerationError, match="previous_interaction_id"):
+        gemini_mod._build_nb3_interaction_request(
+            model_name=nb3_cfg.model_name,
+            model_cfg=nb3_cfg,
+            prompt="Vector icon",
+            images=[],
+            task="svg_layering",
+            previous_interaction_id="v1_prev",
+        )
+    with pytest.raises(GenerationError, match="Unsupported"):
+        gemini_mod._build_nb3_interaction_request(
+            model_name=nb3_cfg.model_name,
+            model_cfg=nb3_cfg,
+            prompt="Vector icon",
+            images=[],
+            task="unknown_task",
+        )
+    with pytest.raises(GenerationError, match="not supported by model"):
+        gemini_mod.generate_image_from_prompt_and_images(
+            prompt="Vector icon",
+            images=[],
+            aspect_ratio="1:1",
+            model_name="gemini-nano-banana-2.1",
+            task="svg_layering",
+        )
+
+    # Regression check against google-genai 2.22.0 ImageConfig.serialize_model():
+    # Verify extra_body merges generation_config.image_config.task onto the JSON wire body.
+    from google.genai._gaos import models as gaos_models
+    from google.genai._gaos import utils as gaos_utils
+
+    for task_name, built in [
+        ("svg_layering", req),
+        (
+            "upscale",
+            gemini_mod._build_nb3_interaction_request(
+                model_name=nb3_cfg.model_name,
+                model_cfg=nb3_cfg,
+                prompt="",
+                images=["gs://b/in.png"],
+                image_size="4K",
+                task="upscale",
+            ),
+        ),
+    ]:
+        body_kwargs = {k: v for k, v in built.items() if k != "extra_body"}
+        unmarshaled = gaos_utils.unmarshal(
+            {"body": body_kwargs},
+            gaos_models.CreateInteractionRequest,
+        )
+        serialized = gaos_utils.serialize_request_body(
+            unmarshaled.body,
+            False,
+            False,
+            "json",
+            gaos_models.CreateInteractionRequestBody,
+            extra_body=built["extra_body"],
+        )
+        wire = json.loads(serialized.content)
+        assert wire["generation_config"]["image_config"]["task"] == task_name
+
+
+def test_nb3_svg_layering_multi_step_parse_partition_and_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify multi-step svg_layering partitions PNG preview vs SVG download + layer count."""
+    svg_bytes = (
+        b'<?xml version="1.0" encoding="UTF-8"?>\n'
+        b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">'
+        b'<g id="layer-background"><rect width="1024" height="1024" fill="#fff"/></g>'
+        b'<g id="layer-rocket"><circle cx="512" cy="512" r="200" fill="#f5a623"/></g>'
+        b'<g id="layer-text"><text x="100" y="900">LAUNCH</text></g>'
+        b"</svg>"
+    )
+    png_bytes = _make_png_bytes((1024, 1024), transparent=False)
+
+    # Mirrors exact live 5-step NB3 svg_layering wire response (SVG emitted before PNG).
+    fake_interaction = SimpleNamespace(
+        model_dump=lambda: {
+            "id": "v1_svg_123",
+            "status": "completed",
+            "usage": {"total_input_tokens": 200, "total_output_tokens": 900},
+            "steps": [
+                {"type": "processing_call", "name": "svg_composer", "text": "internal"},
+                {"type": "processing_result", "text": "ok"},
+                {
+                    "type": "model_output",
+                    "content": [
+                        {
+                            "type": "image",
+                            "mime_type": "image/svg+xml",
+                            "data": base64.b64encode(svg_bytes).decode("ascii"),
+                        },
+                    ],
+                },
+                {
+                    "type": "thought",
+                    "summary": [{"type": "text", "text": "Layered 3 vector groups."}],
+                },
+                {
+                    "type": "model_output",
+                    "content": [
+                        {
+                            "type": "image",
+                            "mime_type": "image/png",
+                            "data": base64.b64encode(png_bytes).decode("ascii"),
+                        },
+                    ],
+                },
+            ],
+        },
+    )
+
+    fake_client = MagicMock()
+    fake_client.interactions.create.return_value = fake_interaction
+    uploads: list[tuple[str, str, str]] = []
+
+    def fake_store_to_gcs(
+        *,
+        folder: str,
+        file_name: str,
+        mime_type: str,
+        contents: bytes,
+    ) -> str:
+        uploads.append((folder, file_name, mime_type))
+        return f"gs://bucket/{folder}/{file_name}"
+
+    monkeypatch.setattr(
+        gemini_mod,
+        "_get_nb3_interactions_client",
+        lambda _loc=None: fake_client,
+    )
+    monkeypatch.setattr(gemini_mod, "store_to_gcs", fake_store_to_gcs)
+    monkeypatch.setattr(
+        gemini_mod,
+        "track_model_call",
+        lambda **_kw: nullcontext({"billing_units": {}, "details": {}}),
+    )
+
+    meta: dict[str, object] = {}
+    gcs_uris, _, captions, _, thoughts = gemini_mod.generate_image_from_prompt_and_images(
+        prompt="Layered vector rocket badge",
+        images=[],
+        aspect_ratio="1:1",
+        image_size="1K",
+        model_name="gemini-nano-banana-3",
+        task="svg_layering",
+        include_thoughts=True,
+        metadata_out=meta,
+    )
+
+    # Raster PNG preview is returned in gcs_uris; SVG is stored separately in metadata_out.
+    assert len(gcs_uris) == 1
+    assert gcs_uris[0].endswith(".png")
+    assert all(not u.endswith(".svg") for u in gcs_uris)
+    assert len(meta["svg_uris"]) == 1
+    assert meta["svg_uris"][0].endswith(".svg")
+    assert meta["svg_layer_counts"] == [3]
+    assert meta["resolutions"] == ["1024x1024"]
+    assert thoughts == ["Layered 3 vector groups."]
+    assert captions == [""]
+    assert any(m == "image/svg+xml" and f.endswith(".svg") for _, f, m in uploads)
+    assert any(m == "image/png" and f.endswith(".png") for _, f, m in uploads)
+
+    # SVG-only fallback (no composite PNG returned): gcs_uris stays empty, svg_uris populated.
+    svg_only_interaction = SimpleNamespace(
+        model_dump=lambda: {
+            "id": "v1_svg_only",
+            "status": "completed",
+            "steps": [
+                {
+                    "type": "thought",
+                    "summary": [{"type": "text", "text": "Pure vector output."}],
+                },
+                {
+                    "type": "model_output",
+                    "content": [
+                        {
+                            "type": "image",
+                            "mime_type": "image/svg+xml",
+                            "data": base64.b64encode(
+                                b"<svg><g><rect/></g><g><circle/></g></svg>",
+                            ).decode("ascii"),
+                        },
+                    ],
+                },
+            ],
+        },
+    )
+    fake_client.interactions.create.return_value = svg_only_interaction
+    meta_only: dict[str, object] = {}
+    gcs_only, _, _, _, thoughts_only = gemini_mod.generate_image_from_prompt_and_images(
+        prompt="Minimal icon",
+        images=[],
+        aspect_ratio="1:1",
+        model_name="gemini-nano-banana-3",
+        task="svg_layering",
+        metadata_out=meta_only,
+    )
+    assert gcs_only == []
+    assert len(meta_only["svg_uris"]) == 1
+    assert meta_only["svg_uris"][0].endswith(".svg")
+    assert meta_only["svg_layer_counts"] == [2]
+    assert thoughts_only == ["Pure vector output."]
+
+
+def test_nb3_phase3_svg_ui_persistence_and_library_guards(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify Layered SVG mode events, /nano-banana persistence, MediaItem hydration, and Library guards."""
+    import pages.gemini_image_generation as page_mod
+    import pages.library_v2 as lib_mod
+    from common.metadata import MediaItem, _create_media_item_from_dict
+    from components.gemini_image.events import get_on_nb_mode_change
+    from components.media_tile.media_tile import get_pills_for_item
+
+    # 1. Mode toggle -> svg_layering clamps 8K -> 1K, resets custom dims/background/chain.
+    ev_state = page_mod.PageState(
+        selected_model="gemini-nano-banana-3",
+        image_size="8K",
+        use_custom_dimensions=True,
+        background="transparent",
+        active_interaction_id="v1_old",
+        chain_turn_count=2,
+        is_chained_followup=True,
+    )
+    monkeypatch.setattr("components.gemini_image.events.me.state", lambda _cls: ev_state)
+    get_on_nb_mode_change(page_mod.PageState)(SimpleNamespace(value="svg_layering"))
+    assert ev_state.nb_mode == "svg_layering"
+    assert ev_state.image_size == "1K"
+    assert ev_state.use_custom_dimensions is False
+    assert ev_state.background == "auto"
+    assert ev_state.active_interaction_id == ""
+    assert ev_state.chain_turn_count == 0
+    assert ev_state.is_chained_followup is False
+
+    # 2. /nano-banana _generate_and_save in svg_layering mode
+    svg_state = page_mod.PageState(
+        selected_model="gemini-nano-banana-3",
+        nb_mode="svg_layering",
+        aspect_ratio="1:1",
+        image_size="2K",
+        thinking_level="HIGH",
+        include_thoughts=True,
+    )
+    fake_app_state = SimpleNamespace(user_email="designer@example.com", theme_mode="light")
+    monkeypatch.setattr(
+        page_mod.me,
+        "state",
+        lambda cls: svg_state if cls is page_mod.PageState else fake_app_state,
+    )
+    persisted: list[MediaItem] = []
+    monkeypatch.setattr(
+        page_mod,
+        "add_media_item_to_firestore",
+        lambda item: (setattr(item, "id", f"svg-doc-{len(persisted) + 1}"), persisted.append(item)),
+    )
+    monkeypatch.setattr(page_mod, "create_display_url", lambda uri: f"/media/{uri[5:]}")
+    monkeypatch.setattr(page_mod.c2pa_service, "read_manifest", lambda _uri: None)
+    snackbars: list[str] = []
+    monkeypatch.setattr(
+        page_mod,
+        "show_snackbar",
+        lambda _s, msg: (snackbars.append(msg), iter([None]))[1],
+    )
+
+    # Empty prompt in svg_layering mode must warn and not call model.
+    generate_called = False
+
+    def fake_svg_generate(**kwargs: object):
+        nonlocal generate_called
+        generate_called = True
+        assert kwargs["task"] == "svg_layering"
+        assert kwargs["store_interaction"] is False
+        assert kwargs["previous_interaction_id"] is None
+        meta = kwargs["metadata_out"]
+        assert isinstance(meta, dict)
+        meta["mime_types"] = ["image/png"]
+        meta["resolutions"] = ["1024x1024"]
+        meta["thumbnail_uris"] = [None]
+        meta["has_alpha"] = [False]
+        meta["svg_uris"] = ["gs://bucket/gemini_image_generations/gemini_svg_1.svg"]
+        meta["svg_layer_counts"] = [5]
+        meta["interaction_id"] = "v1_svg_turn"
+        return (
+            ["gs://bucket/gemini_image_generations/gemini_svg_1.png"],
+            4.2,
+            [""],
+            None,
+            ["Planned 5 layers"],
+        )
+
+    monkeypatch.setattr(page_mod, "generate_image_from_prompt_and_images", fake_svg_generate)
+
+    list(page_mod._generate_and_save("   ", []))
+    assert generate_called is False
+    assert any("prompt" in msg.lower() for msg in snackbars)
+
+    # Valid prompt saves paired PNG preview + svg_uri + svg_layer_count
+    list(page_mod._generate_and_save("Minimalist geometric mountain logo", []))
+    assert generate_called is True
+    assert svg_state.generated_svg_uri == "gs://bucket/gemini_image_generations/gemini_svg_1.svg"
+    assert svg_state.generated_svg_layer_count == 5
+    assert svg_state.generated_gcs_uris == ["gs://bucket/gemini_image_generations/gemini_svg_1.png"]
+    assert svg_state.active_interaction_id == ""
+    assert len(persisted) == 1
+    saved = persisted[0]
+    assert saved.mode == "svg_layering"
+    assert saved.svg_uri == "gs://bucket/gemini_image_generations/gemini_svg_1.svg"
+    assert saved.svg_layer_count == 5
+    assert saved.gcs_uris == ["gs://bucket/gemini_image_generations/gemini_svg_1.png"]
+
+    # 3. MediaItem Firestore hydration preserves svg_uri and svg_layer_count
+    hydrated = _create_media_item_from_dict(
+        "doc-svg",
+        {
+            "mime_type": "image/png",
+            "gcs_uris": ["gs://bucket/preview.png"],
+            "svg_uri": "gs://bucket/layered.svg",
+            "svg_layer_count": 5,
+            "mode": "svg_layering",
+        },
+    )
+    assert hydrated.svg_uri == "gs://bucket/layered.svg"
+    assert hydrated.svg_layer_count == 5
+
+    # 4. Library tile pills surface "Layered SVG" for both paired and SVG-only items
+    paired_pills = get_pills_for_item(hydrated, "/media/bucket/preview.png")
+    assert '"Layered SVG"' in paired_pills
+    svg_only_item = MediaItem(
+        id="svg-only",
+        mime_type="image/svg+xml",
+        svg_uri="gs://bucket/only.svg",
+    )
+    svg_only_pills = get_pills_for_item(svg_only_item, "")
+    assert '"Layered SVG"' in svg_only_pills
+
+    # 5. Library v2 server-side downstream action guards block .svg URLs
+    nav_calls: list[tuple[object, object]] = []
+    monkeypatch.setattr(
+        lib_mod.me,
+        "navigate",
+        lambda *args, **kwargs: nav_calls.append((args, kwargs)),
+    )
+    monkeypatch.setattr(
+        lib_mod.me,
+        "state",
+        lambda _cls: SimpleNamespace(current_page="/library_v2", session_id="s1"),
+    )
+    monkeypatch.setattr(lib_mod, "log_ui_click", lambda **_kw: None)
+
+    lib_mod.handle_edit_click(SimpleNamespace(value={"url": "/media/bucket/layered.svg"}))
+    list(lib_mod.on_veo_click(SimpleNamespace(value={"url": "/media/bucket/layered.svg"})))
+    list(lib_mod.on_omni_click(SimpleNamespace(value={"url": "/media/bucket/layered.svg"})))
+    assert nav_calls == []
+
+    # Raster PNG URLs still navigate normally.
+    lib_mod.handle_edit_click(SimpleNamespace(value={"url": "/media/bucket/preview.png"}))
+    assert len(nav_calls) == 1

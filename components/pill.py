@@ -41,6 +41,9 @@ def pill(label: str, pill_type: str):
     elif pill_type == "transparent":
         background_color = me.theme_var("tertiary-container")
         text_color = me.theme_var("on-tertiary-container")
+    elif pill_type == "svg":
+        background_color = me.theme_var("primary-container")
+        text_color = me.theme_var("on-primary-container")
     elif pill_type == "resolution_4k":
         # A distinctive gold-themed style for 4K
         background_color = "#FFD700"  # Gold

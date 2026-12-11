@@ -147,3 +147,65 @@ def effective_host(
     if allowed is None:
         return host or ""
     return host if hostname_of(host) in allowed else None
+
+
+SVG_SANDBOX_CSP = "default-src 'none'; sandbox"
+NOSNIFF_HEADER = "X-Content-Type-Options"
+NOSNIFF_VALUE = "nosniff"
+
+_ACTIVE_DOC_MIMES = frozenset(
+    {
+        "image/svg+xml",
+        "application/xml",
+        "text/xml",
+        "text/html",
+        "application/xhtml+xml",
+    },
+)
+_ACTIVE_DOC_EXTS = (".svg", ".svgz", ".xml", ".xhtml", ".html", ".htm")
+_SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
+
+
+def is_svg_or_active_document(content_type: str | None, object_path: str) -> bool:
+    """Return True when a proxied media object is SVG/XML/HTML active content."""
+    norm_mime = (content_type or "").split(";", 1)[0].strip().lower()
+    if "svg" in norm_mime or norm_mime in _ACTIVE_DOC_MIMES:
+        return True
+    clean_path = (object_path or "").split("?", 1)[0].strip().lower()
+    return clean_path.endswith(_ACTIVE_DOC_EXTS)
+
+
+def safe_attachment_filename(object_path: str, default: str = "download.svg") -> str:
+    """Sanitize a GCS object path into a safe ASCII Content-Disposition filename."""
+    clean_path = (object_path or "").split("?", 1)[0]
+    base = clean_path.rsplit("/", 1)[-1].lstrip(".")
+    safe = _SAFE_FILENAME_RE.sub("_", base).strip("._")
+    return safe[:128] if safe else default
+
+
+def build_media_proxy_headers(
+    content_type: str | None,
+    object_path: str,
+) -> tuple[str | None, dict[str, str]]:
+    """Build hardened response headers and media_type for ``/media`` proxy objects.
+
+    Always sets ``X-Content-Type-Options: nosniff``. For SVG/XML/HTML objects
+    (matched by either Content-Type or file extension), enforces a sandboxed
+    ``Content-Security-Policy: default-src 'none'; sandbox`` and forces
+    ``Content-Disposition: attachment`` so untrusted vector markup cannot execute
+    script on the application origin.
+    """
+    headers: dict[str, str] = {
+        "Cache-Control": "public, max-age=3600",
+        NOSNIFF_HEADER: NOSNIFF_VALUE,
+    }
+    effective_media_type = content_type
+    if is_svg_or_active_document(content_type, object_path):
+        headers["Content-Security-Policy"] = SVG_SANDBOX_CSP
+        filename = safe_attachment_filename(object_path)
+        headers["Content-Disposition"] = f'attachment; filename="{filename}"'
+        clean_path = (object_path or "").split("?", 1)[0].strip().lower()
+        if clean_path.endswith((".svg", ".svgz")):
+            effective_media_type = "image/svg+xml"
+    return effective_media_type, headers
+

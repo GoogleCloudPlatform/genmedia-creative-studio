@@ -138,8 +138,28 @@ class MediaDetailViewer extends LitElement {
     }
     .actions {
       display: flex;
+      flex-wrap: wrap;
       gap: 12px;
       margin-top: 16px;
+    }
+    .svg-placeholder {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      min-height: 240px;
+      padding: 24px;
+      border-radius: 8px;
+      background: var(--mesop-surface-container-low-color, rgba(128, 128, 128, 0.08));
+      border: 1px solid var(--mesop-outline-variant-color);
+      color: var(--mesop-on-surface-variant-color);
+      text-align: center;
+    }
+    .svg-placeholder svg-icon {
+      width: 56px;
+      height: 56px;
+      color: var(--mesop-primary-color, #1976d2);
     }
     .tabs {
       display: flex;
@@ -175,6 +195,7 @@ class MediaDetailViewer extends LitElement {
       rawMetadataJson: { type: String },
       id: { type: String },
       transparent: { type: Boolean },
+      svgUri: { type: String },
       editClickEvent: { type: String },
       veoClickEvent: { type: String },
       omniClickEvent: { type: String },
@@ -194,6 +215,7 @@ class MediaDetailViewer extends LitElement {
     this.rawMetadataJson = "{}";
     this.id = "";
     this.transparent = false;
+    this.svgUri = "";
     this.editClickEvent = "";
     this.veoClickEvent = "";
     this.omniClickEvent = "";
@@ -237,11 +259,42 @@ class MediaDetailViewer extends LitElement {
     container.appendChild(gifViewer);
   }
 
+  _isSvgUrl(url) {
+    return (
+      typeof url === "string" &&
+      url.split("?")[0].toLowerCase().endsWith(".svg")
+    );
+  }
+
   renderPrimaryAsset() {
     const urls = JSON.parse(this.primaryUrlsJson);
-    if (urls.length === 0) return html``;
+    if (urls.length === 0) {
+      if (this.svgUri) {
+        return html`
+          <div class="svg-placeholder">
+            <svg-icon .iconName=${'layers'}></svg-icon>
+            <div>
+              <strong>Layered SVG</strong>
+              <div>Served as a sandboxed download for security. Use Download SVG below.</div>
+            </div>
+          </div>
+        `;
+      }
+      return html``;
+    }
 
     const currentUrl = urls[this._currentIndex];
+    if (this._isSvgUrl(currentUrl)) {
+      return html`
+        <div class="svg-placeholder">
+          <svg-icon .iconName=${'layers'}></svg-icon>
+          <div>
+            <strong>Layered SVG</strong>
+            <div>Served as a sandboxed download for security. Use Download SVG below.</div>
+          </div>
+        </div>
+      `;
+    }
 
     let assetHtml;
     switch (this.mediaType) {
@@ -343,15 +396,30 @@ class MediaDetailViewer extends LitElement {
 
   renderActions() {
     const urls = JSON.parse(this.primaryUrlsJson);
-    if (urls.length === 0) return html``;
-    const currentUrl = urls[this._currentIndex]; // This is the proxy URL, e.g., /media/bucket/object.png
+    const hasPrimary = urls.length > 0;
+    if (!hasPrimary && !this.svgUri) return html``;
 
-    // Correctly convert the proxy URL back to a GCS URI for backend functions
-    const isProxyUrl = currentUrl.startsWith("/media/");
-    const gcsPath = isProxyUrl ? currentUrl.substring(7) : new URL(currentUrl).pathname.substring(1);
-    const gcsUri = `gs://${gcsPath}`;
+    const currentUrl = hasPrimary ? urls[this._currentIndex] : "";
+    const isSvgPrimary = !currentUrl || this._isSvgUrl(currentUrl);
+
+    let gcsUri = "";
+    let gcsFilename = "";
+    if (currentUrl) {
+      const isProxyUrl = currentUrl.startsWith("/media/");
+      const gcsPath = isProxyUrl
+        ? currentUrl.substring(7)
+        : new URL(currentUrl).pathname.substring(1);
+      gcsUri = `gs://${gcsPath}`;
+      gcsFilename = gcsPath.split("/").pop();
+    }
+
+    const svgDownloadUri = this.svgUri || (isSvgPrimary ? gcsUri : "");
+    const svgFilename = svgDownloadUri
+      ? svgDownloadUri.split("?")[0].split("/").pop() || "layered.svg"
+      : "";
 
     const isImage = this.mediaType === 'image';
+    const canRasterAction = isImage && !isSvgPrimary;
     const isVideo = this.mediaType === 'video';
 
     const handleCopyLink = () => {
@@ -376,10 +444,23 @@ class MediaDetailViewer extends LitElement {
 
     return html`
       <div class="actions">
-        <download-button .url=${gcsUri} .filename=${gcsPath.split("/").pop()}></download-button>
-        ${isImage ? html`<mwc-button outlined @click=${() => this._dispatch(this.editClickEvent, {url: currentUrl})}><svg-icon slot="icon" .iconName=${'edit'}></svg-icon>Edit</mwc-button>` : ""}
-        ${isImage ? html`<mwc-button outlined @click=${() => this._dispatch(this.veoClickEvent, {url: currentUrl})}><svg-icon slot="icon" .iconName=${'movie_filter'}></svg-icon>Veo</mwc-button>` : ""}
-        ${isImage ? html`<mwc-button outlined @click=${() => this._dispatch(this.omniClickEvent, {url: currentUrl})}><svg-icon slot="icon" .iconName=${'spark'}></svg-icon>Omni</mwc-button>` : ""}
+        ${gcsUri && !isSvgPrimary
+          ? html`<download-button
+              .url=${gcsUri}
+              .filename=${gcsFilename}
+              .label=${svgDownloadUri ? 'Download PNG' : ''}
+            ></download-button>`
+          : ""}
+        ${svgDownloadUri
+          ? html`<download-button
+              .url=${svgDownloadUri}
+              .filename=${svgFilename}
+              .label=${'Download SVG'}
+            ></download-button>`
+          : ""}
+        ${canRasterAction ? html`<mwc-button outlined @click=${() => this._dispatch(this.editClickEvent, {url: currentUrl})}><svg-icon slot="icon" .iconName=${'edit'}></svg-icon>Edit</mwc-button>` : ""}
+        ${canRasterAction ? html`<mwc-button outlined @click=${() => this._dispatch(this.veoClickEvent, {url: currentUrl})}><svg-icon slot="icon" .iconName=${'movie_filter'}></svg-icon>Veo</mwc-button>` : ""}
+        ${canRasterAction ? html`<mwc-button outlined @click=${() => this._dispatch(this.omniClickEvent, {url: currentUrl})}><svg-icon slot="icon" .iconName=${'spark'}></svg-icon>Omni</mwc-button>` : ""}
         ${isVideo ? html`<mwc-button outlined @click=${() => this._dispatch(this.extendClickEvent, {url: currentUrl})}><svg-icon slot="icon" .iconName=${'movie_filter'}></svg-icon>Extend</mwc-button>` : ""}
         <mwc-button id="copy-link-btn" outlined @click=${handleCopyLink}><svg-icon slot="icon" .iconName=${'link'}></svg-icon>Copy Link</mwc-button>
         ${this.mediaType === 'video' ? html`<convert-to-gif-button .url=${gcsUri} @conversion-complete=${this._handleGifConversion}></convert-to-gif-button>` : ""}

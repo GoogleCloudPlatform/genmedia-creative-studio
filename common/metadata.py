@@ -156,6 +156,8 @@ class MediaItem:
     interaction_id: str | None = None
     background: str | None = None
     has_alpha: bool = False
+    svg_uri: str | None = None
+    svg_layer_count: int | None = None
 
     def __post_init__(self):
         # Ensure audio_analysis is always a JSON string for state serialization.
@@ -278,6 +280,16 @@ def save_storyboard(storyboard: dict) -> dict:
 def field_names(dataclass_instance):
     """Helper to get field names of a dataclass instance."""
     return [f.name for f in dataclass_instance.__dataclass_fields__.values()]
+
+
+def _safe_optional_int(value) -> int | None:
+    """Safely convert a Firestore field to an optional integer."""
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except (ValueError, TypeError):
+        return None
 
 
 def _create_media_item_from_dict(doc_id: str, raw_item_data: dict) -> MediaItem:
@@ -405,6 +417,8 @@ def _create_media_item_from_dict(doc_id: str, raw_item_data: dict) -> MediaItem:
         interaction_id=raw_item_data.get("interaction_id"),
         background=raw_item_data.get("background"),
         has_alpha=bool(raw_item_data.get("has_alpha", False)),
+        svg_uri=raw_item_data.get("svg_uri"),
+        svg_layer_count=_safe_optional_int(raw_item_data.get("svg_layer_count")),
     )
     return media_item
 
@@ -923,6 +937,14 @@ def get_media_for_page_optimized(
                     else None
                 ),
                 has_alpha=bool(raw_item_data.get("has_alpha", False)),
+                svg_uri=(
+                    str(raw_item_data.get("svg_uri"))
+                    if raw_item_data.get("svg_uri") is not None
+                    else None
+                ),
+                svg_layer_count=_safe_optional_int(
+                    raw_item_data.get("svg_layer_count"),
+                ),
             )
             media_items.append(media_item)
 

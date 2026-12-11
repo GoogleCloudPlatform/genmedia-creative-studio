@@ -23,6 +23,7 @@ DEFAULT_GEMINI_IMAGE_VERSION_ID = "nano-banana-3"
 INTERACTIONS_API_REVISION = "2026-05-20"
 NB3_BACKGROUND_MODES: tuple[str, ...] = ("auto", "opaque", "transparent")
 NB3_UPSCALE_SIZES: tuple[str, ...] = ("2K", "4K", "8K")
+NB3_SVG_LAYERING_SIZES: tuple[str, ...] = ("1K", "2K", "4K")
 
 MIN_CUSTOM_DIMENSION = 512
 MAX_CUSTOM_DIMENSION = 2048
@@ -294,7 +295,7 @@ GEMINI_IMAGE_MODELS: list[GeminiImageModelConfig] = [
         supports_interactions=True,
         supported_backgrounds=list(NB3_BACKGROUND_MODES),
         supported_upscale_sizes=list(NB3_UPSCALE_SIZES),
-        supported_tasks=["upscale"],
+        supported_tasks=["upscale", "svg_layering"],
     ),
 ]
 

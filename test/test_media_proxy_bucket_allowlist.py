@@ -172,3 +172,61 @@ def test_allowlist_ignores_config_path_prefix(monkeypatch):
     assert main._is_proxy_bucket_allowed("image-bucket") is True
     assert main._is_proxy_bucket_allowed("videos") is False
     assert main._is_proxy_bucket_allowed("") is False
+
+
+@pytest.mark.parametrize(
+    ("object_path", "blob_mime"),
+    [
+        ("gemini_image_generations/poster.svg", "image/svg+xml"),
+        ("gemini_image_generations/poster.svg", "application/octet-stream"),
+        ("gemini_image_generations/unlabeled", "image/svg+xml; charset=utf-8"),
+        ("gemini_image_generations/payload.xml", "text/xml"),
+        ("gemini_image_generations/payload.html", "text/html"),
+    ],
+)
+def test_media_proxy_hardens_svg_and_active_documents(
+    client,
+    storage_factory,
+    configured_allowlist,
+    object_path,
+    blob_mime,
+):
+    """SVG/XML/HTML served through /media must get sandbox CSP, nosniff, and attachment disposition."""
+    blob = storage_factory.client.bucket.return_value.blob.return_value
+    blob.content_type = blob_mime
+    blob.open.return_value = io.BytesIO(
+        b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+    )
+
+    resp = client.get(f"/media/{LEGIT_BUCKET}/{object_path}")
+
+    assert resp.status_code == 200
+    assert resp.headers["X-Content-Type-Options"] == "nosniff"
+    # Critically: add_global_csp must NOT overwrite this with 'unsafe-inline'.
+    assert resp.headers["Content-Security-Policy"] == "default-src 'none'; sandbox"
+    assert resp.headers["Content-Disposition"].startswith('attachment; filename="')
+    if object_path.endswith(".svg"):
+        assert resp.headers["content-type"].startswith("image/svg+xml")
+
+
+def test_media_proxy_png_keeps_inline_rendering_and_nosniff(
+    client,
+    storage_factory,
+    configured_allowlist,
+):
+    """Standard raster PNGs get nosniff but stay inline (no attachment header)."""
+    resp = client.get(f"/media/{LEGIT_BUCKET}/{OBJECT_PATH}")
+
+    assert resp.status_code == 200
+    assert resp.headers["X-Content-Type-Options"] == "nosniff"
+    assert "Content-Disposition" not in resp.headers
+    assert "default-src 'self'" in resp.headers["Content-Security-Policy"]
+
+
+def test_safe_attachment_filename_sanitizes_header_injection():
+    """Malicious characters in object paths are stripped from Content-Disposition."""
+    from common.http_security import safe_attachment_filename
+
+    assert safe_attachment_filename('dir/bad"name\r\nX-Evil:1.svg') == "bad_name_X-Evil_1.svg"
+    assert safe_attachment_filename("///...") == "download.svg"
+

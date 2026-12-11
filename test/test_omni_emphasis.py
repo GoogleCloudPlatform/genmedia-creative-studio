@@ -30,7 +30,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
     "module_name",
     [
         "pages.banana_studio",
-        "pages.gemini_image_generation",
+        "components.gemini_image.actions_panel",
         "pages.vto",
         "components.imagen.image_output",
         "components.interior_design.design_studio",

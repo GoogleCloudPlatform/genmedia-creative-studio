@@ -177,7 +177,9 @@ def test_generate_and_save_persists_exception_media_item(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Verify _generate_and_save persists a reviewable MediaItem on exception (#1729)."""
+    import components.gemini_image.generation as gen_mod
     import pages.gemini_image_generation as page_mod
+    from common.metadata import MediaItem
 
     fake_state = page_mod.PageState(
         selected_model="gemini-nano-banana-2.1",
@@ -193,9 +195,9 @@ def test_generate_and_save_persists_exception_media_item(
             return fake_state
         return fake_app_state
 
-    persisted_items: list[page_mod.MediaItem] = []
+    persisted_items: list[MediaItem] = []
 
-    def fake_add_to_firestore(item: page_mod.MediaItem) -> None:
+    def fake_add_to_firestore(item: MediaItem) -> None:
         item.id = "failed-item-456"
         persisted_items.append(item)
 
@@ -208,14 +210,14 @@ def test_generate_and_save_persists_exception_media_item(
         state.show_snackbar = True
         yield
 
-    monkeypatch.setattr(page_mod.me, "state", fake_me_state)
-    monkeypatch.setattr(page_mod, "add_media_item_to_firestore", fake_add_to_firestore)
+    monkeypatch.setattr(gen_mod.me, "state", fake_me_state)
+    monkeypatch.setattr(gen_mod, "add_media_item_to_firestore", fake_add_to_firestore)
     monkeypatch.setattr(
-        page_mod,
+        gen_mod,
         "generate_image_from_prompt_and_images",
         fake_generate,
     )
-    monkeypatch.setattr(page_mod, "show_snackbar", fake_snackbar)
+    monkeypatch.setattr(gen_mod, "show_snackbar", fake_snackbar)
 
     gen = page_mod._generate_and_save(
         base_prompt="A futuristic city",
@@ -813,6 +815,9 @@ def test_nb3_phase2_events_chaining_upscale_and_library_pills(
     assert state.background == "auto"
 
     # End-to-end stateful Turn 1 -> Continue -> Turn 2 on /nano-banana
+    import components.gemini_image.generation as gen_mod
+    import components.gemini_image.page_handlers as handlers_mod
+
     nb3_state = page_mod.PageState(
         selected_model="gemini-nano-banana-3",
         background="transparent",
@@ -820,19 +825,21 @@ def test_nb3_phase2_events_chaining_upscale_and_library_pills(
     )
     fake_app_state = SimpleNamespace(user_email="tester@example.com", theme_mode="light")
     monkeypatch.setattr(
-        page_mod.me,
+        gen_mod.me,
         "state",
         lambda cls: nb3_state if cls is page_mod.PageState else fake_app_state,
     )
     persisted: list[MediaItem] = []
     monkeypatch.setattr(
-        page_mod,
+        gen_mod,
         "add_media_item_to_firestore",
         lambda item: (setattr(item, "id", f"doc-{len(persisted) + 1}"), persisted.append(item)),
     )
-    monkeypatch.setattr(page_mod, "create_display_url", lambda uri: f"/media/{uri[5:]}")
-    monkeypatch.setattr(page_mod.c2pa_service, "read_manifest", lambda _uri: None)
-    monkeypatch.setattr(page_mod, "show_snackbar", lambda _s, _m: iter([None]))
+    monkeypatch.setattr(gen_mod, "create_display_url", lambda uri: f"/media/{uri[5:]}")
+    monkeypatch.setattr(handlers_mod, "create_display_url", lambda uri: f"/media/{uri[5:]}")
+    monkeypatch.setattr(gen_mod.c2pa_service, "read_manifest", lambda _uri: None)
+    monkeypatch.setattr(gen_mod, "show_snackbar", lambda _s, _m: iter([None]))
+    monkeypatch.setattr(handlers_mod, "show_snackbar", lambda _s, _m: iter([None]))
 
     captured_calls: list[dict[str, object]] = []
 
@@ -848,7 +855,7 @@ def test_nb3_phase2_events_chaining_upscale_and_library_pills(
         meta["interaction_id"] = f"v1_turn_{turn}"
         return [f"gs://bucket/out_{turn}.png"], 1.2, [""], None, [""]
 
-    monkeypatch.setattr(page_mod, "generate_image_from_prompt_and_images", fake_generate)
+    monkeypatch.setattr(gen_mod, "generate_image_from_prompt_and_images", fake_generate)
 
     # Turn 1
     list(page_mod._generate_and_save("A sticker", []))
@@ -1194,6 +1201,8 @@ def test_nb3_phase3_svg_ui_persistence_and_library_guards(
     assert ev_state.is_chained_followup is False
 
     # 2. /nano-banana _generate_and_save in svg_layering mode
+    import components.gemini_image.generation as gen_mod
+
     svg_state = page_mod.PageState(
         selected_model="gemini-nano-banana-3",
         nb_mode="svg_layering",
@@ -1204,21 +1213,21 @@ def test_nb3_phase3_svg_ui_persistence_and_library_guards(
     )
     fake_app_state = SimpleNamespace(user_email="designer@example.com", theme_mode="light")
     monkeypatch.setattr(
-        page_mod.me,
+        gen_mod.me,
         "state",
         lambda cls: svg_state if cls is page_mod.PageState else fake_app_state,
     )
     persisted: list[MediaItem] = []
     monkeypatch.setattr(
-        page_mod,
+        gen_mod,
         "add_media_item_to_firestore",
         lambda item: (setattr(item, "id", f"svg-doc-{len(persisted) + 1}"), persisted.append(item)),
     )
-    monkeypatch.setattr(page_mod, "create_display_url", lambda uri: f"/media/{uri[5:]}")
-    monkeypatch.setattr(page_mod.c2pa_service, "read_manifest", lambda _uri: None)
+    monkeypatch.setattr(gen_mod, "create_display_url", lambda uri: f"/media/{uri[5:]}")
+    monkeypatch.setattr(gen_mod.c2pa_service, "read_manifest", lambda _uri: None)
     snackbars: list[str] = []
     monkeypatch.setattr(
-        page_mod,
+        gen_mod,
         "show_snackbar",
         lambda _s, msg: (snackbars.append(msg), iter([None]))[1],
     )
@@ -1249,7 +1258,7 @@ def test_nb3_phase3_svg_ui_persistence_and_library_guards(
             ["Planned 5 layers"],
         )
 
-    monkeypatch.setattr(page_mod, "generate_image_from_prompt_and_images", fake_svg_generate)
+    monkeypatch.setattr(gen_mod, "generate_image_from_prompt_and_images", fake_svg_generate)
 
     list(page_mod._generate_and_save("   ", []))
     assert generate_called is False
@@ -1595,6 +1604,9 @@ def test_nb3_phase4_mask_edit_ui_events_and_persistence(
     assert ev_state.image_size == "1K"
 
     # 2. Full /nano-banana Mask Edit flow -> on_mask_change -> _generate_and_save
+    import components.gemini_image.generation as gen_mod
+    import components.gemini_image.page_handlers as handlers_mod
+
     mask_state = page_mod.PageState(
         selected_model="gemini-nano-banana-3",
         nb_mode="mask_edit",
@@ -1607,21 +1619,27 @@ def test_nb3_phase4_mask_edit_ui_events_and_persistence(
     )
     fake_app_state = SimpleNamespace(user_email="editor@example.com", theme_mode="light")
     monkeypatch.setattr(
-        page_mod.me,
+        gen_mod.me,
         "state",
         lambda cls: mask_state if cls is page_mod.PageState else fake_app_state,
     )
     persisted: list[MediaItem] = []
     monkeypatch.setattr(
-        page_mod,
+        gen_mod,
         "add_media_item_to_firestore",
         lambda item: (setattr(item, "id", f"mask-doc-{len(persisted) + 1}"), persisted.append(item)),
     )
-    monkeypatch.setattr(page_mod, "create_display_url", lambda uri: f"/media/{uri[5:]}")
-    monkeypatch.setattr(page_mod.c2pa_service, "read_manifest", lambda _uri: None)
+    monkeypatch.setattr(gen_mod, "create_display_url", lambda uri: f"/media/{uri[5:]}")
+    monkeypatch.setattr(handlers_mod, "create_display_url", lambda uri: f"/media/{uri[5:]}")
+    monkeypatch.setattr(gen_mod.c2pa_service, "read_manifest", lambda _uri: None)
     snackbars: list[str] = []
     monkeypatch.setattr(
-        page_mod,
+        gen_mod,
+        "show_snackbar",
+        lambda _s, msg: (snackbars.append(msg), iter([None]))[1],
+    )
+    monkeypatch.setattr(
+        handlers_mod,
         "show_snackbar",
         lambda _s, msg: (snackbars.append(msg), iter([None]))[1],
     )
@@ -1638,12 +1656,12 @@ def test_nb3_phase4_mask_edit_ui_events_and_persistence(
         uploaded_masks.append((folder, file_name, mime_type, contents))
         return f"gs://bucket/{folder}/{file_name}"
 
-    monkeypatch.setattr(page_mod, "store_to_gcs", fake_store_to_gcs)
+    monkeypatch.setattr(gen_mod, "store_to_gcs", fake_store_to_gcs)
     opaque_base_bytes = _make_png_bytes((64, 64), transparent=False)
     rgba_base_bytes = _make_png_bytes((64, 64), transparent=True)
     oversized_base_bytes = _make_png_bytes((3226, 2914), transparent=False)
     monkeypatch.setattr(
-        page_mod,
+        gen_mod,
         "download_from_gcs",
         lambda uri: (
             rgba_base_bytes
@@ -1665,7 +1683,7 @@ def test_nb3_phase4_mask_edit_ui_events_and_persistence(
         meta["interaction_id"] = "v1_mask_turn1"
         return ["gs://bucket/gemini_image_generations/masked_out.png"], 2.3, [""], None, [""]
 
-    monkeypatch.setattr(page_mod, "generate_image_from_prompt_and_images", fake_mask_generate)
+    monkeypatch.setattr(gen_mod, "generate_image_from_prompt_and_images", fake_mask_generate)
 
     # Without mask strokes, _generate_and_save warns and does not invoke model
     list(page_mod._generate_and_save("Add a red bow", mask_state.uploaded_image_gcs_uris))
@@ -1780,22 +1798,88 @@ def test_nb3_phase4_mask_edit_ui_events_and_persistence(
     assert mask_state.mask_base_image_gcs_uri == "gs://bucket/chosen_base.png"
     assert mask_state.uploaded_image_gcs_uris == []
 
-    page_ast = ast.parse(
-        (Path(__file__).resolve().parent.parent / "pages" / "gemini_image_generation.py").read_text(
-            encoding="utf-8",
-        ),
-    )
+    repo_root = Path(__file__).resolve().parent.parent
     chooser_keys: list[str] = []
-    for node in ast.walk(page_ast):
-        if (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Name)
-            and node.func.id == "library_chooser_button"
-        ):
-            key_kw = next((kw for kw in node.keywords if kw.arg == "key"), None)
-            assert key_kw is not None, "library_chooser_button must specify a unique key"
-            assert isinstance(key_kw.value, ast.Constant) and isinstance(key_kw.value.value, str)
-            assert key_kw.value.value.strip() != ""
-            chooser_keys.append(key_kw.value.value)
+    for rel_path in (
+        Path("pages") / "gemini_image_generation.py",
+        Path("components") / "gemini_image" / "input_panel.py",
+    ):
+        tree = ast.parse((repo_root / rel_path).read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "library_chooser_button"
+            ):
+                key_kw = next((kw for kw in node.keywords if kw.arg == "key"), None)
+                assert key_kw is not None, f"{rel_path}: library_chooser_button must specify a unique key"
+                assert isinstance(key_kw.value, ast.Constant) and isinstance(key_kw.value.value, str)
+                assert key_kw.value.value.strip() != ""
+                chooser_keys.append(key_kw.value.value)
     assert len(chooser_keys) >= 3
     assert len(chooser_keys) == len(set(chooser_keys)), f"Duplicate chooser keys: {chooser_keys}"
+
+
+def test_gmcs_38v2_modular_state_helpers_and_page_size() -> None:
+    """Verify gmcs-38v.2 extraction: PageState module, helpers, spec resolver, and <500-line page."""
+    import components.gemini_image.generation as gen_mod
+    import components.gemini_image.state_helpers as helpers_mod
+    import pages.gemini_image_generation as page_mod
+    from state.gemini_image_generation_state import PageState as ExtractedPageState
+
+    assert page_mod.PageState is ExtractedPageState
+
+    page_path = (
+        Path(__file__).resolve().parent.parent / "pages" / "gemini_image_generation.py"
+    )
+    page_lines = len(page_path.read_text(encoding="utf-8").splitlines())
+    assert page_lines < 500, f"Expected pages/gemini_image_generation.py < 500 lines, got {page_lines}"
+
+    # State reset helpers preserve generated_has_alpha when requested (for Chained Session preview)
+    s = ExtractedPageState(
+        generated_image_urls=["/media/b/img.png"],
+        generated_has_alpha=True,
+        generated_svg_uri="gs://b/out.svg",
+        generated_svg_layer_count=4,
+        selected_image_url="/media/b/img.png",
+        active_interaction_id="v1_abc",
+        chain_turn_count=2,
+        is_chained_followup=True,
+        chained_preview_url="/media/b/prev.png",
+    )
+    helpers_mod.clear_generated_outputs(s, clear_has_alpha=False)
+    assert s.generated_image_urls == []
+    assert s.generated_svg_uri == ""
+    assert s.generated_has_alpha is True
+    assert s.active_interaction_id == "v1_abc"
+
+    helpers_mod.clear_generated_outputs(s, clear_has_alpha=True)
+    helpers_mod.clear_interaction_chain(s)
+    assert s.generated_has_alpha is False
+    assert s.active_interaction_id == ""
+    assert s.chain_turn_count == 0
+
+    # Pure prompt & resolution helpers
+    assert helpers_mod.get_appended_prompt("A cat", 0) == "A cat"
+    assert helpers_mod.get_appended_prompt("A cat", 3) == "A cat. Give me 3 images."
+    assert helpers_mod.get_appended_prompt("A cat!", 2) == "A cat! Give me 2 images."
+    assert helpers_mod.get_appended_prompt("", 4) == "Give me 4 images."
+    assert helpers_mod.parse_resolution_dims("1024x768") == (1024, 768)
+    assert helpers_mod.parse_resolution_dims("invalid") is None
+
+    # Spec resolver guards invalid upscale / custom dimensions cleanly
+    up_state = ExtractedPageState(selected_model="gemini-nano-banana-3", nb_mode="upscale")
+    spec, err = gen_mod.resolve_generation_spec(up_state, "", [])
+    assert spec is None
+    assert err and "upscale" in err.lower()
+
+    cust_state = ExtractedPageState(
+        selected_model="gemini-nano-banana-3",
+        nb_mode="generate",
+        use_custom_dimensions=True,
+        custom_width="100",
+        custom_height="100",
+    )
+    spec, err = gen_mod.resolve_generation_spec(cust_state, "Hello", [])
+    assert spec is None
+    assert err and "512" in err

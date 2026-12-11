@@ -25,7 +25,7 @@ import requests
 from google import genai
 from google.cloud.aiplatform import telemetry
 from google.genai import types
-from PIL import Image
+from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 from tenacity import (
     retry,
@@ -41,6 +41,8 @@ from config.default import Default  # Import Default for cfg
 from config.evaluators import GEMINI_TTS_EVALUATOR
 from config.gemini_image_models import (
     INTERACTIONS_API_REVISION,
+    MAX_MASK_EDIT_DIMENSION,
+    NB3_MASK_EDIT_SIZES,
     NB3_SVG_LAYERING_SIZES,
     GeminiImageModelConfig,
     get_gemini_image_model_config,
@@ -335,6 +337,126 @@ def _count_svg_layers(data: bytes) -> int:
     return len(_SVG_ANY_GROUP_RE.findall(text))
 
 
+def decode_mask_data_url(data_url: str) -> bytes:
+    """Decode a ``data:image/...;base64,...`` mask string into raw bytes."""
+    raw = (data_url or "").strip()
+    if not raw:
+        raise GenerationError("Mask image data is empty.")
+    if "," in raw:
+        header, payload = raw.split(",", 1)
+        if not header.lower().startswith("data:image/"):
+            raise GenerationError("Mask upload must be an image data URL.")
+    else:
+        payload = raw
+    try:
+        decoded = base64.b64decode(payload, validate=True)
+    except Exception as exc:
+        raise GenerationError(f"Invalid base64 mask image data: {exc}") from exc
+    if not decoded:
+        raise GenerationError("Mask image data is empty.")
+    return decoded
+
+
+def normalize_binary_mask_png(
+    mask_bytes: bytes,
+    target_size: tuple[int, int] | None = None,
+) -> tuple[bytes, tuple[int, int], int]:
+    """Normalize arbitrary image bytes into a strict lossless binary RGB PNG mask.
+
+    White (``#FFFFFF``) marks editable pixels; black (``#000000``) marks kept pixels.
+    Resizes with ``Image.Resampling.NEAREST`` when ``target_size`` is supplied and
+    differs from the mask dimensions. Returns ``(png_bytes, (width, height), white_pixels)``.
+    """
+    if not mask_bytes:
+        raise GenerationError("Mask image bytes are empty.")
+    try:
+        with Image.open(io.BytesIO(mask_bytes)) as opened:
+            img = opened.convert("RGBA")
+    except Exception as exc:
+        raise GenerationError(f"Could not decode mask image: {exc}") from exc
+
+    if target_size is not None and img.size != target_size:
+        img = img.resize(target_size, Image.Resampling.NEAREST)
+
+    width, height = img.size
+    alpha_band = img.getchannel("A")
+    a_min, a_max = alpha_band.getextrema()
+
+    # Composite onto black so transparent regions default to keep (#000000).
+    composited = Image.new("RGB", (width, height), (0, 0, 0))
+    composited.paste(img, mask=alpha_band)
+    gray = composited.convert("L")
+    binary_l = gray.point(lambda p: 255 if p >= 128 else 0, mode="L")
+    white_pixels = binary_l.tobytes().count(255)
+
+    # Support alpha-only masks (e.g. black strokes on transparent canvas):
+    # if luminance produced zero white pixels while alpha contains both
+    # opaque and transparent regions, treat alpha >= 128 as the edit mask.
+    if white_pixels == 0 and a_min < 128 and a_max >= 128:
+        binary_l = alpha_band.point(lambda p: 255 if p >= 128 else 0, mode="L")
+        white_pixels = binary_l.tobytes().count(255)
+
+    binary_rgb = binary_l.convert("RGB")
+    buf = io.BytesIO()
+    binary_rgb.save(buf, format="PNG", optimize=True)
+    return buf.getvalue(), (width, height), white_pixels
+
+
+def ensure_opaque_base_image_png(
+    image_bytes: bytes,
+    background_rgb: tuple[int, int, int] = (255, 255, 255),
+    max_dimension: int = MAX_MASK_EDIT_DIMENSION,
+) -> tuple[bytes, tuple[int, int], bool]:
+    """Prepare a base image for NB3 binary mask editing (opaque RGB, <= max_dimension).
+
+    Nano Banana 3's binary mask editing API rejects 4-channel RGBA/LA base images
+    and base images larger than ``max_dimension`` (2048 px on either edge) with
+    HTTP 400 ``invalid_request``. Also applies EXIF orientation transposition so
+    smartphone JPEGs align with the browser-rendered mask canvas.
+
+    Returns ``(bytes, (width, height), was_modified)``. Opaque images already
+    within ``max_dimension`` (and without EXIF rotation) are returned unmodified
+    (``was_modified=False``).
+    """
+    if not image_bytes:
+        raise GenerationError("Base image bytes are empty.")
+    try:
+        with Image.open(io.BytesIO(image_bytes)) as opened:
+            exif_orientation = opened.getexif().get(274, 1)
+            needs_exif = exif_orientation not in (1, None)
+            img = ImageOps.exif_transpose(opened) if needs_exif else opened
+            width, height = img.size
+            has_alpha_channel = (
+                "A" in img.getbands()
+                or img.mode in ("RGBA", "LA", "PA")
+                or (img.mode == "P" and "transparency" in img.info)
+            )
+            needs_resize = max_dimension > 0 and max(width, height) > max_dimension
+            if not has_alpha_channel and not needs_resize and not needs_exif:
+                return image_bytes, (width, height), False
+
+            if has_alpha_channel:
+                rgba = img.convert("RGBA")
+                rgb = Image.new("RGB", (width, height), background_rgb)
+                rgb.paste(rgba, mask=rgba.getchannel("A"))
+            else:
+                rgb = img.convert("RGB")
+
+            if needs_resize:
+                scale = max_dimension / float(max(width, height))
+                new_w = min(max_dimension, max(1, round(width * scale)))
+                new_h = min(max_dimension, max(1, round(height * scale)))
+                rgb = rgb.resize((new_w, new_h), Image.Resampling.LANCZOS)
+
+            buf = io.BytesIO()
+            rgb.save(buf, format="PNG", optimize=True)
+            return buf.getvalue(), rgb.size, True
+    except GenerationError:
+        raise
+    except Exception as exc:
+        raise GenerationError(f"Could not inspect base image: {exc}") from exc
+
+
 def _get_nb3_interactions_client(location: str | None = None) -> genai.Client:
     """Return a cached Enterprise/Vertex genai.Client for NB3 Interactions API."""
     loc = location or cfg.GEMINI_IMAGE_GEN_LOCATION or "global"
@@ -393,6 +515,8 @@ def _build_nb3_interaction_request(
     output_mime_type: str | None = None,
     background: str | None = None,
     task: str | None = None,
+    base_image: str | None = None,
+    mask_image: str | None = None,
     use_search: bool = False,
     use_image_search: bool = False,
     thinking_level: str | None = None,
@@ -411,10 +535,12 @@ def _build_nb3_interaction_request(
       ``previous_interaction_id``, sets ``store=False``, omits ``mime_type`` and
       ``background`` so NB3 emits paired ``image/svg+xml`` + composite ``image/png``,
       and passes ``extra_body={"generation_config": {..., "image_config": {"task": "svg_layering"}}}``.
-    - ``google-genai`` 2.22.0 workaround: ``_gaos`` ``ImageConfig.serialize_model()``
-      only declares ``aspect_ratio`` and ``image_size`` and silently strips ``task``.
-      Whenever ``generation_config`` contains ``image_config``, it is sent via
-      ``extra_body={"generation_config": ...}`` so the raw JSON dict is preserved.
+    - ``base_image`` + ``mask_image``: must be paired together with a lossless PNG mask
+      and non-empty prompt; emits ``annotations: [{"type": "image_metadata",
+      "reference_type": "base_image" | "mask"}]`` preserved via ``extra_body["input"]``.
+    - ``google-genai`` 2.22.0 workaround: ``_gaos`` serializers strip ``image_config.task``
+      and ``ImageContent.annotations``. Sending ``generation_config`` (when ``image_config``
+      is present) and annotated ``input`` via ``extra_body`` preserves raw wire JSON.
     - ``background="transparent"``: requires ``image/png`` output.
     - Custom ``WIDTHxHEIGHT`` dimensions belong in ``generation_config.image_config.image_size``
       and omit ``aspect_ratio``/``image_size`` from ``response_format``.
@@ -422,11 +548,55 @@ def _build_nb3_interaction_request(
     norm_task = (task or "").strip().lower()
     norm_bg = (background or "").strip().lower()
     norm_mime = (output_mime_type or "").strip().lower()
+    norm_base = (base_image or "").strip()
+    norm_mask = (mask_image or "").strip()
 
     if norm_task and norm_task not in ("upscale", "svg_layering"):
         raise GenerationError(f"Unsupported Nano Banana 3 task: '{task}'.")
 
+    if bool(norm_base) != bool(norm_mask):
+        raise GenerationError(
+            "base_image and mask_image must both be provided together for binary mask editing.",
+        )
+
+    is_mask_edit = bool(norm_base and norm_mask)
+    if is_mask_edit:
+        if model_cfg is not None and not model_cfg.supports_mask_edit:
+            raise GenerationError(
+                f"Binary mask editing is not supported by model '{model_cfg.model_name}'.",
+            )
+        if norm_task:
+            raise GenerationError(
+                "Binary mask editing cannot be combined with task='upscale' or task='svg_layering'.",
+            )
+        if _infer_input_mime_type(norm_mask) != "image/png":
+            raise GenerationError("mask_image must be a lossless PNG (.png).")
+        if not (prompt or "").strip():
+            raise GenerationError("Binary mask editing requires a prompt.")
+
     media_parts: list[dict[str, Any]] = []
+    if is_mask_edit:
+        media_parts.append(
+            {
+                "type": "image",
+                "mime_type": _infer_input_mime_type(norm_base),
+                "uri": norm_base,
+                "annotations": [
+                    {"type": "image_metadata", "reference_type": "base_image"},
+                ],
+            },
+        )
+        media_parts.append(
+            {
+                "type": "image",
+                "mime_type": "image/png",
+                "uri": norm_mask,
+                "annotations": [
+                    {"type": "image_metadata", "reference_type": "mask"},
+                ],
+            },
+        )
+
     for uri in images:
         mime = _infer_input_mime_type(uri)
         media_parts.append(
@@ -556,8 +726,10 @@ def _build_nb3_interaction_request(
 
     generation_config = {}
     custom_dims = parse_custom_dimensions(image_size)
-    if custom_dims is not None and (
-        model_cfg is None or model_cfg.supports_custom_dimensions
+    if (
+        custom_dims is not None
+        and not is_mask_edit
+        and (model_cfg is None or model_cfg.supports_custom_dimensions)
     ):
         generation_config["image_config"] = {
             "image_size": f"{custom_dims[0]}x{custom_dims[1]}",
@@ -578,7 +750,11 @@ def _build_nb3_interaction_request(
             img_format["aspect_ratio"] = effective_aspect
 
         if image_size and custom_dims is None:
-            if (
+            if is_mask_edit and image_size not in NB3_MASK_EDIT_SIZES:
+                analytics_logger.warning(
+                    f"Image size '{image_size}' is not supported for binary mask editing; omitting.",
+                )
+            elif (
                 model_cfg is not None
                 and image_size not in model_cfg.supported_image_sizes
             ):
@@ -605,19 +781,25 @@ def _build_nb3_interaction_request(
         if include_thoughts:
             generation_config["thinking_summaries"] = "auto"
 
+    input_payload = [{"type": "user_input", "content": content_parts}]
     call_args: dict[str, Any] = {
         "model": model_name,
         "store": bool(store_interaction),
-        "input": [{"type": "user_input", "content": content_parts}],
+        "input": input_payload,
         "response_format": [{"type": "text"}, img_format],
     }
+    extra_body: dict[str, Any] = {}
+    if is_mask_edit:
+        extra_body["input"] = input_payload
     if previous_interaction_id:
         call_args["previous_interaction_id"] = previous_interaction_id
     if generation_config:
         if "image_config" in generation_config:
-            call_args["extra_body"] = {"generation_config": generation_config}
+            extra_body["generation_config"] = generation_config
         else:
             call_args["generation_config"] = generation_config
+    if extra_body:
+        call_args["extra_body"] = extra_body
     if use_search or use_image_search:
         search_types: list[str] = []
         if use_search:
@@ -813,11 +995,13 @@ def generate_image_via_interactions(
     output_mime_type: str | None = None,
     background: str | None = None,
     task: str | None = None,
+    base_image: str | None = None,
+    mask_image: str | None = None,
     previous_interaction_id: str | None = None,
     store_interaction: bool = False,
     metadata_out: dict[str, Any] | None = None,
 ) -> tuple[list[str], float, list[str], dict[str, Any] | None, list[str]]:
-    """Generate, edit, chain, or upscale images using the NB3 Vertex Interactions API."""
+    """Generate, edit, mask-edit, chain, or upscale images using the NB3 Interactions API."""
     start_time = time.time()
     if not model_name:
         model_name = cfg.GEMINI_IMAGE_GEN_MODEL
@@ -836,6 +1020,8 @@ def generate_image_via_interactions(
         output_mime_type=output_mime_type,
         background=background,
         task=task,
+        base_image=base_image,
+        mask_image=mask_image,
         use_search=use_search,
         use_image_search=use_image_search,
         thinking_level=thinking_level,
@@ -846,18 +1032,21 @@ def generate_image_via_interactions(
 
     analytics_logger.info(
         f"Calling NB3 Interactions API: model={model_name}, task={task or 'generate'}, "
-        f"background={background or 'auto'}, image_size={image_size}, "
-        f"store={call_args.get('store')}, chained={bool(previous_interaction_id)}",
+        f"mask_edit={bool(base_image and mask_image)}, background={background or 'auto'}, "
+        f"image_size={image_size}, store={call_args.get('store')}, "
+        f"chained={bool(previous_interaction_id)}",
     )
 
     billing_units: dict[str, Any] = {
         "aspect_ratio": aspect_ratio or image_size or "",
-        "input_asset_count": len(images),
+        "input_asset_count": len(images) + (2 if base_image and mask_image else 0),
         "api_surface": "interactions",
         "is_multiturn": bool(previous_interaction_id),
     }
     if task:
         billing_units["task"] = task
+    if base_image and mask_image:
+        billing_units["mask_edit"] = True
     if background and background != "auto":
         billing_units["background"] = background
     if use_search:
@@ -996,6 +1185,8 @@ def generate_image_from_prompt_and_images(
     *,
     background: str | None = None,
     task: str | None = None,
+    base_image: str | None = None,
+    mask_image: str | None = None,
     previous_interaction_id: str | None = None,
     store_interaction: bool = False,
 ) -> tuple[list[str], float, list[str], dict[str, Any] | None, list[str]]:
@@ -1010,6 +1201,7 @@ def generate_image_from_prompt_and_images(
 
     norm_bg = (background or "").strip().lower()
     norm_task = (task or "").strip().lower()
+    has_mask_args = bool((base_image or "").strip() or (mask_image or "").strip())
     if (
         norm_task
         and model_cfg is not None
@@ -1018,12 +1210,17 @@ def generate_image_from_prompt_and_images(
         raise GenerationError(
             f"Task '{task}' is not supported by model '{model_cfg.model_name}'.",
         )
+    if has_mask_args and model_cfg is not None and not model_cfg.supports_mask_edit:
+        raise GenerationError(
+            f"Binary mask editing is not supported by model '{model_cfg.model_name}'.",
+        )
     if (
         model_cfg is not None
         and model_cfg.supports_interactions
         and (
             norm_bg in ("opaque", "transparent")
             or bool(norm_task)
+            or has_mask_args
             or bool(previous_interaction_id)
             or store_interaction
         )
@@ -1043,6 +1240,8 @@ def generate_image_from_prompt_and_images(
             output_mime_type=output_mime_type,
             background=background,
             task=task,
+            base_image=base_image,
+            mask_image=mask_image,
             previous_interaction_id=previous_interaction_id,
             store_interaction=store_interaction,
             metadata_out=metadata_out,

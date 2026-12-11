@@ -17,6 +17,7 @@
 import mesop as me
 
 from config.gemini_image_models import (
+    NB3_MASK_EDIT_SIZES,
     NB3_SVG_LAYERING_SIZES,
     get_gemini_image_model_config,
 )
@@ -94,9 +95,15 @@ def get_on_preview_backdrop_change(state_class):
     return on_preview_backdrop_change
 
 
+def _is_raster_image_uri(uri: str) -> bool:
+    """Return True when a URI looks like a non-SVG raster image."""
+    clean = (uri or "").split("?", 1)[0].strip().lower()
+    return clean.endswith((".png", ".jpg", ".jpeg", ".webp", ".heic", ".heif"))
+
+
 def get_on_nb_mode_change(state_class):
     def on_nb_mode_change(e: me.ButtonToggleChangeEvent):
-        """Switches Nano Banana 3 between Generate/Edit, Upscale, and Layered SVG modes."""
+        """Switches Nano Banana 3 between Generate, Upscale, Layered SVG, and Mask Edit modes."""
         if not e.value:
             return
         state = me.state(state_class)
@@ -128,6 +135,42 @@ def get_on_nb_mode_change(state_class):
             ):
                 state.thinking_level = "HIGH"
             _clear_interaction_chain(state)
+        elif e.value == "mask_edit":
+            if state.image_size not in NB3_MASK_EDIT_SIZES:
+                state.image_size = ""
+            if hasattr(state, "use_custom_dimensions"):
+                state.use_custom_dimensions = False
+            if hasattr(state, "background"):
+                state.background = "auto"
+            if hasattr(state, "show_mask_editor_canvas"):
+                state.show_mask_editor_canvas = True
+            if (
+                hasattr(state, "mask_base_image_gcs_uri")
+                and not state.mask_base_image_gcs_uri
+                and getattr(state, "uploaded_image_gcs_uris", None)
+            ):
+                first_uri = state.uploaded_image_gcs_uris[0]
+                if _is_raster_image_uri(first_uri):
+                    state.mask_base_image_gcs_uri = state.uploaded_image_gcs_uris.pop(0)
+                    if getattr(state, "uploaded_image_display_urls", None):
+                        state.mask_base_image_display_url = (
+                            state.uploaded_image_display_urls.pop(0)
+                        )
+                    if hasattr(state, "mask_data_url"):
+                        state.mask_data_url = ""
+                        state.mask_dimensions = ""
+                        state.mask_has_strokes = False
+                        state.mask_coverage_pct = 0.0
+                    if hasattr(state, "mask_reset_token"):
+                        state.mask_reset_token += 1
+            _clear_interaction_chain(state)
+        elif e.value == "generate":
+            if not state.image_size:
+                state.image_size = (
+                    model_cfg.supported_image_sizes[0]
+                    if model_cfg and model_cfg.supported_image_sizes
+                    else "1K"
+                )
 
     return on_nb_mode_change
 
@@ -235,8 +278,13 @@ def get_on_model_select(state_class):
             ):
                 state.background = "auto"
 
-        if hasattr(state, "nb_mode") and not model_cfg.supports_interactions:
-            state.nb_mode = "generate"
+        if hasattr(state, "nb_mode"):
+            if not model_cfg.supports_interactions or (
+                state.nb_mode == "mask_edit" and not model_cfg.supports_mask_edit
+            ):
+                state.nb_mode = "generate"
+                if not state.image_size and model_cfg.supported_image_sizes:
+                    state.image_size = model_cfg.supported_image_sizes[0]
 
         if (
             hasattr(state, "thinking_level")

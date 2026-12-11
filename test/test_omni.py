@@ -440,7 +440,7 @@ def test_on_omni_load_without_image_path(mock_state: MagicMock) -> None:
     "module_name",
     [
         "pages.banana_studio",
-        "pages.gemini_image_generation",
+        "components.gemini_image.actions_panel",
         "pages.vto",
         "components.imagen.image_output",
         "components.interior_design.design_studio",

@@ -83,6 +83,7 @@ from common.http_security import (
     CORRELATION_ID_HEADER,
     HSTS_HEADER,
     HSTS_VALUE,
+    SVG_SANDBOX_CSP,
     build_media_proxy_headers,
     correlation_id_var,
     effective_host,
@@ -358,9 +359,10 @@ def get_signed_url(request: Request, gcs_uri: str):
 @app.middleware("http")
 async def add_global_csp(request: Request, call_next):
     response = await call_next(request)
-    # Preserve stricter per-route CSP headers (e.g. /media SVG sandbox policy)
-    # instead of overwriting them with the interactive Mesop app CSP.
-    if "content-security-policy" not in response.headers:
+    # Preserve the explicit /media SVG/XML/HTML sandbox CSP while still
+    # replacing Mesop's restrictive default nonce-only CSP on UI pages so
+    # Lit web components loaded from cdn.jsdelivr.net / esm.sh continue to work.
+    if response.headers.get("content-security-policy") != SVG_SANDBOX_CSP:
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; "
             "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://esm.sh https://cdn.jsdelivr.net; "

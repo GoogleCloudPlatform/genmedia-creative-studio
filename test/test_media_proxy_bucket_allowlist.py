@@ -230,3 +230,24 @@ def test_safe_attachment_filename_sanitizes_header_injection():
     assert safe_attachment_filename('dir/bad"name\r\nX-Evil:1.svg') == "bad_name_X-Evil_1.svg"
     assert safe_attachment_filename("///...") == "download.svg"
 
+
+def test_global_csp_still_overrides_mesop_default_csp_for_web_components(
+    monkeypatch,
+):
+    """Regression: add_global_csp must still replace Mesop's default nonce-only CSP on UI pages.
+
+    Only the explicit /media SVG sandbox CSP (default-src 'none'; sandbox) is
+    preserved; Mesop page responses must receive the Studio CSP allowing
+    https://cdn.jsdelivr.net and https://esm.sh for Lit web components.
+    """
+    monkeypatch.setattr(main.config.Default, "APP_ENV", "local")
+    client = TestClient(main.app)
+
+    resp = client.get("/home")
+    assert resp.status_code == 200
+    csp = resp.headers.get("content-security-policy", "")
+    assert "https://cdn.jsdelivr.net" in csp
+    assert "https://esm.sh" in csp
+    assert "sandbox" not in csp
+
+

@@ -14,6 +14,7 @@
 
 """Unit tests for Gemini Image Generation model registry and configuration."""
 
+import base64
 import io
 import os
 import sys
@@ -33,10 +34,12 @@ os.environ.setdefault("VEO_LOCATION", "us-central1")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from common.error_handling import GenerationError
 from config.gemini_image_models import (
     DEFAULT_GEMINI_IMAGE_MODEL_NAME,
     DEFAULT_GEMINI_IMAGE_VERSION_ID,
     GEMINI_IMAGE_MODELS,
+    INTERACTIONS_API_REVISION,
     get_gemini_image_model_config,
     parse_custom_dimensions,
 )
@@ -114,6 +117,10 @@ def test_gemini_nano_banana_3_config_lookup_and_capabilities() -> None:
     assert by_short.supports_thinking is True
     assert by_short.supported_thinking_levels == ["MINIMAL", "MEDIUM", "HIGH"]
     assert by_short.supports_interactions is True
+    assert by_short.supported_backgrounds == ["auto", "opaque", "transparent"]
+    assert by_short.supported_upscale_sizes == ["2K", "4K", "8K"]
+    assert by_short.supported_tasks == ["upscale"]
+    assert INTERACTIONS_API_REVISION == "2026-05-20"
     assert "image/heic" in by_short.supported_input_mime_types
     assert "application/pdf" in by_short.supported_input_mime_types
     assert "video/mp4" in by_short.supported_input_mime_types
@@ -512,3 +519,368 @@ def test_pages_default_to_nano_banana_3_and_clamp_on_model_switch(
         },
     )
     assert links == [("Weather", "https://example.com/weather")]
+
+
+def _make_png_bytes(size: tuple[int, int], *, transparent: bool) -> bytes:
+    """Create a minimal in-memory PNG (RGBA with transparent corners or opaque RGB)."""
+    buf = io.BytesIO()
+    if transparent:
+        img = Image.new("RGBA", size, color=(0, 0, 0, 0))
+        img.putpixel((size[0] // 2, size[1] // 2), (255, 200, 0, 255))
+    else:
+        img = Image.new("RGB", size, color=(30, 60, 90))
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def test_nb3_interaction_request_builder_modes_and_validation() -> None:
+    """Verify NB3 Interactions request shapes for transparent, custom WxH, and upscale."""
+    nb3_cfg = get_gemini_image_model_config("gemini-nano-banana-3")
+    assert nb3_cfg is not None
+
+    # 1. Transparent background + grounding + thinking + media part types
+    req = gemini_mod._build_nb3_interaction_request(
+        model_name=nb3_cfg.model_name,
+        model_cfg=nb3_cfg,
+        prompt="A yellow rubber duck sticker",
+        images=["gs://b/ref.png", "gs://b/clip.mp4", "gs://b/spec.pdf"],
+        aspect_ratio="16:9",
+        image_size="1536x768",
+        output_mime_type="",
+        background="transparent",
+        use_search=True,
+        use_image_search=True,
+        thinking_level="MEDIUM",
+        include_thoughts=True,
+        previous_interaction_id="v1_prev",
+        store_interaction=True,
+    )
+    assert req["model"] == "gemini-nano-banana-3"
+    assert req["store"] is True
+    assert req["previous_interaction_id"] == "v1_prev"
+    content = req["input"][0]["content"]
+    assert [p["type"] for p in content] == ["image", "video", "document", "text"]
+    assert req["response_format"][0] == {"type": "text"}
+    img_fmt = req["response_format"][1]
+    assert img_fmt["mime_type"] == "image/png"
+    assert img_fmt["background"] == "transparent"
+    assert "aspect_ratio" not in img_fmt
+    assert "image_size" not in img_fmt
+    assert req["generation_config"]["image_config"] == {"image_size": "1536x768"}
+    assert req["generation_config"]["thinking_level"] == "medium"
+    assert req["generation_config"]["thinking_summaries"] == "auto"
+    assert req["tools"] == [
+        {"type": "google_search", "search_types": ["web_search", "image_search"]},
+    ]
+
+    # Transparent + JPEG must fail fast.
+    with pytest.raises(GenerationError, match="PNG"):
+        gemini_mod._build_nb3_interaction_request(
+            model_name=nb3_cfg.model_name,
+            model_cfg=nb3_cfg,
+            prompt="Duck",
+            images=[],
+            output_mime_type="image/jpeg",
+            background="transparent",
+        )
+
+    # 2. Native Upscale: image-only response_format (no text), no prompt, store=False
+    up_req = gemini_mod._build_nb3_interaction_request(
+        model_name=nb3_cfg.model_name,
+        model_cfg=nb3_cfg,
+        prompt="ignored prompt",
+        images=["gs://b/small.png"],
+        aspect_ratio="16:9",
+        image_size="1K",
+        output_mime_type="image/png",
+        background="transparent",
+        task="upscale",
+        store_interaction=True,
+    )
+    assert up_req["store"] is False
+    assert up_req["input"] == [
+        {
+            "type": "user_input",
+            "content": [
+                {"type": "image", "mime_type": "image/png", "uri": "gs://b/small.png"},
+            ],
+        },
+    ]
+    assert up_req["response_format"] == [
+        {"type": "image", "image_size": "4K", "mime_type": "image/png"},
+    ]
+    assert up_req["generation_config"] == {"image_config": {"task": "upscale"}}
+    assert "previous_interaction_id" not in up_req
+    assert "tools" not in up_req
+
+    # Upscale validation guards
+    with pytest.raises(GenerationError, match="input image"):
+        gemini_mod._build_nb3_interaction_request(
+            model_name=nb3_cfg.model_name,
+            model_cfg=nb3_cfg,
+            prompt="",
+            images=[],
+            task="upscale",
+        )
+    with pytest.raises(GenerationError, match="previous_interaction_id"):
+        gemini_mod._build_nb3_interaction_request(
+            model_name=nb3_cfg.model_name,
+            model_cfg=nb3_cfg,
+            prompt="",
+            images=["gs://b/small.png"],
+            task="upscale",
+            previous_interaction_id="v1_prev",
+        )
+
+
+def test_nb3_interactions_routing_parse_alpha_thoughts_and_grounding(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify NB3 Interactions execution decodes alpha PNG, thoughts, search, and interaction ID."""
+    rgba_bytes = _make_png_bytes((2048, 2048), transparent=True)
+    fake_interaction = SimpleNamespace(
+        model_dump=lambda: {
+            "id": "v1_interaction_abc",
+            "status": "completed",
+            "usage": {
+                "total_input_tokens": 120,
+                "total_output_tokens": 350,
+                "total_tokens": 470,
+                "total_thought_tokens": 40,
+            },
+            "steps": [
+                {
+                    "type": "thought",
+                    "summary": [{"type": "text", "text": "**Planning sticker edges**\n"}],
+                },
+                {
+                    "type": "model_output",
+                    "content": [
+                        {
+                            "type": "image",
+                            "mime_type": "image/png",
+                            "data": base64.b64encode(rgba_bytes).decode("ascii"),
+                        },
+                    ],
+                },
+                {
+                    "type": "google_search_call",
+                    "arguments": {"queries": ["Seattle weather"]},
+                },
+                {
+                    "type": "google_search_result",
+                    "result": [
+                        {
+                            "search_suggestions": "<div>chips</div>",
+                            "title": "Weather",
+                            "url": "https://example.com/weather",
+                        },
+                    ],
+                },
+            ],
+        },
+    )
+
+    fake_client = MagicMock()
+    fake_client.interactions.create.return_value = fake_interaction
+    uploads: list[tuple[str, str, str]] = []
+
+    def fake_store_to_gcs(
+        *,
+        folder: str,
+        file_name: str,
+        mime_type: str,
+        contents: bytes,
+    ) -> str:
+        uploads.append((folder, file_name, mime_type))
+        return f"gs://bucket/{folder}/{file_name}"
+
+    monkeypatch.setattr(
+        gemini_mod,
+        "_get_nb3_interactions_client",
+        lambda _loc=None: fake_client,
+    )
+    monkeypatch.setattr(gemini_mod, "store_to_gcs", fake_store_to_gcs)
+    monkeypatch.setattr(
+        gemini_mod,
+        "track_model_call",
+        lambda **_kw: nullcontext({"billing_units": {}, "details": {}}),
+    )
+
+    meta: dict[str, object] = {}
+    gcs_uris, _, captions, grounding_info, thoughts = (
+        gemini_mod.generate_image_from_prompt_and_images(
+            prompt="Rubber duck sticker",
+            images=[],
+            aspect_ratio="1:1",
+            image_size="2K",
+            use_search=True,
+            thinking_level="HIGH",
+            include_thoughts=True,
+            model_name="gemini-nano-banana-3",
+            output_mime_type="image/png",
+            background="transparent",
+            store_interaction=True,
+            metadata_out=meta,
+        )
+    )
+
+    create_kwargs = fake_client.interactions.create.call_args.kwargs
+    assert create_kwargs["extra_headers"] == {"Api-Revision": INTERACTIONS_API_REVISION}
+    assert create_kwargs["store"] is True
+    assert len(gcs_uris) == 1
+    assert gcs_uris[0].endswith(".png")
+    # High-res RGBA PNG produces an RGBA PNG thumbnail (preserving transparency).
+    assert len(uploads) == 2
+    assert uploads[1][0].endswith("/thumbnails")
+    assert uploads[1][2] == "image/png"
+    assert meta["interaction_id"] == "v1_interaction_abc"
+    assert meta["has_alpha"] == [True]
+    assert meta["resolutions"] == ["2048x2048"]
+    assert captions == [""]
+    assert thoughts == ["**Planning sticker edges**"]
+    assert grounding_info is not None
+    assert grounding_info["search_entry_point"] == {"rendered_content": "<div>chips</div>"}
+    assert grounding_info["grounding_chunks"] == [
+        {"web": {"title": "Weather", "uri": "https://example.com/weather"}},
+    ]
+    assert grounding_info["web_search_queries"] == ["Seattle weather"]
+
+    # Failed interaction status raises GenerationError.
+    with pytest.raises(GenerationError, match="boom"):
+        gemini_mod._parse_nb3_interaction_response(
+            {"id": "v1_err", "status": "failed", "error": {"message": "boom"}},
+        )
+
+
+def test_nb3_phase2_events_chaining_upscale_and_library_pills(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify Phase 2 UI handlers, stateful chaining, upscale flow, and Library pills."""
+    import pages.banana_studio as studio_mod
+    import pages.gemini_image_generation as page_mod
+    from common.metadata import MediaItem
+    from components.gemini_image.events import (
+        get_on_background_change,
+        get_on_model_select,
+        get_on_nb_mode_change,
+        get_on_output_mime_type_change,
+    )
+    from components.media_tile.media_tile import get_pills_for_item
+
+    state = page_mod.PageState(
+        selected_model="gemini-nano-banana-3",
+        output_mime_type="image/jpeg",
+        image_size="1K",
+        use_custom_dimensions=True,
+    )
+    monkeypatch.setattr("components.gemini_image.events.me.state", lambda _cls: state)
+
+    # Background -> transparent auto-locks PNG; attempting JPEG stays PNG.
+    get_on_background_change(page_mod.PageState)(SimpleNamespace(value="transparent"))
+    assert state.background == "transparent"
+    assert state.output_mime_type == "image/png"
+    get_on_output_mime_type_change(page_mod.PageState)(
+        SimpleNamespace(value="image/jpeg"),
+    )
+    assert state.output_mime_type == "image/png"
+
+    # Switching to Upscale clamps 1K -> 4K, disables custom dims, clears chain.
+    state.active_interaction_id = "v1_turn1"
+    state.chain_turn_count = 1
+    state.is_chained_followup = True
+    get_on_nb_mode_change(page_mod.PageState)(SimpleNamespace(value="upscale"))
+    assert state.nb_mode == "upscale"
+    assert state.image_size == "4K"
+    assert state.use_custom_dimensions is False
+    assert state.active_interaction_id == ""
+    assert state.chain_turn_count == 0
+    assert state.is_chained_followup is False
+
+    # Switching model to NB2.1 resets nb_mode & background.
+    get_on_model_select(page_mod.PageState)(
+        SimpleNamespace(key="", value="gemini-nano-banana-2.1"),
+    )
+    assert state.nb_mode == "generate"
+    assert state.background == "auto"
+
+    # End-to-end stateful Turn 1 -> Continue -> Turn 2 on /nano-banana
+    nb3_state = page_mod.PageState(
+        selected_model="gemini-nano-banana-3",
+        background="transparent",
+        output_mime_type="image/png",
+    )
+    fake_app_state = SimpleNamespace(user_email="tester@example.com", theme_mode="light")
+    monkeypatch.setattr(
+        page_mod.me,
+        "state",
+        lambda cls: nb3_state if cls is page_mod.PageState else fake_app_state,
+    )
+    persisted: list[MediaItem] = []
+    monkeypatch.setattr(
+        page_mod,
+        "add_media_item_to_firestore",
+        lambda item: (setattr(item, "id", f"doc-{len(persisted) + 1}"), persisted.append(item)),
+    )
+    monkeypatch.setattr(page_mod, "create_display_url", lambda uri: f"/media/{uri[5:]}")
+    monkeypatch.setattr(page_mod.c2pa_service, "read_manifest", lambda _uri: None)
+    monkeypatch.setattr(page_mod, "show_snackbar", lambda _s, _m: iter([None]))
+
+    captured_calls: list[dict[str, object]] = []
+
+    def fake_generate(**kwargs: object):
+        captured_calls.append(kwargs)
+        turn = len(captured_calls)
+        meta = kwargs["metadata_out"]
+        assert isinstance(meta, dict)
+        meta["mime_types"] = ["image/png"]
+        meta["resolutions"] = ["1024x1024"]
+        meta["thumbnail_uris"] = [None]
+        meta["has_alpha"] = [True]
+        meta["interaction_id"] = f"v1_turn_{turn}"
+        return [f"gs://bucket/out_{turn}.png"], 1.2, [""], None, [""]
+
+    monkeypatch.setattr(page_mod, "generate_image_from_prompt_and_images", fake_generate)
+
+    # Turn 1
+    list(page_mod._generate_and_save("A sticker", []))
+    assert captured_calls[0]["store_interaction"] is True
+    assert captured_calls[0]["previous_interaction_id"] is None
+    assert captured_calls[0]["background"] == "transparent"
+    assert nb3_state.active_interaction_id == "v1_turn_1"
+    assert nb3_state.chain_turn_count == 1
+    assert nb3_state.generated_has_alpha is True
+    assert persisted[0].interaction_id == "v1_turn_1"
+    assert persisted[0].background == "transparent"
+    assert persisted[0].has_alpha is True
+
+    # Click Continue -> stateful chained follow-up (does not re-upload prior image)
+    list(page_mod.on_continue_click(SimpleNamespace()))
+    assert nb3_state.is_chained_followup is True
+    assert nb3_state.uploaded_image_gcs_uris == []
+    assert nb3_state.active_interaction_id == "v1_turn_1"
+
+    # Turn 2 passes previous_interaction_id
+    list(page_mod._generate_and_save("Add sunglasses", []))
+    assert captured_calls[1]["previous_interaction_id"] == "v1_turn_1"
+    assert captured_calls[1]["store_interaction"] is True
+    assert nb3_state.active_interaction_id == "v1_turn_2"
+    assert nb3_state.chain_turn_count == 2
+    assert nb3_state.is_chained_followup is False
+
+    # Click Upscale in Actions -> switches to upscale mode pre-loaded with output
+    list(page_mod.on_upscale_selected_click(SimpleNamespace()))
+    assert nb3_state.nb_mode == "upscale"
+    assert nb3_state.image_size == "4K"
+    assert nb3_state.uploaded_image_gcs_uris == ["gs://bucket/out_2.png"]
+    assert nb3_state.active_interaction_id == ""
+
+    # /banana-studio defaults expose background & preview_backdrop
+    studio_state = studio_mod.PageState()
+    assert studio_state.background == "auto"
+    assert studio_state.preview_backdrop == "checkerboard"
+    assert studio_state.generated_has_alpha is False
+
+    # Library pills include Transparent for alpha items
+    pills_json = get_pills_for_item(persisted[0], "/media/bucket/out_1.png")
+    assert '"Transparent"' in pills_json

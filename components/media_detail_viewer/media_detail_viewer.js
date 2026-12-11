@@ -31,6 +31,46 @@ class MediaDetailViewer extends LitElement {
     }
     .main-asset {
       position: relative; /* For carousel buttons */
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .main-asset.backdrop-checkerboard {
+      background: repeating-conic-gradient(
+          rgba(128, 128, 128, 0.25) 0% 25%,
+          rgba(128, 128, 128, 0.08) 0% 50%
+        )
+        50% / 20px 20px;
+      border: 1px solid var(--mesop-outline-variant-color);
+    }
+    .main-asset.backdrop-light {
+      background: #f8f9fa;
+      border: 1px solid var(--mesop-outline-variant-color);
+    }
+    .main-asset.backdrop-dark {
+      background: #181a1f;
+      border: 1px solid var(--mesop-outline-variant-color);
+    }
+    .backdrop-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.85rem;
+      color: var(--mesop-on-surface-variant-color);
+    }
+    .backdrop-btn {
+      padding: 4px 10px;
+      border-radius: 14px;
+      border: 1px solid var(--mesop-outline-variant-color);
+      background: transparent;
+      color: var(--mesop-on-surface-color);
+      cursor: pointer;
+      font-size: 0.8rem;
+    }
+    .backdrop-btn[active] {
+      background: var(--mesop-secondary-container-color, #e0e8f9);
+      color: var(--mesop-on-secondary-container-color, #1a1c1e);
+      border-color: var(--mesop-primary-color, #1976d2);
+      font-weight: 600;
     }
     .main-asset img,
     .main-asset video {
@@ -134,12 +174,14 @@ class MediaDetailViewer extends LitElement {
       metadataJson: { type: String },
       rawMetadataJson: { type: String },
       id: { type: String },
+      transparent: { type: Boolean },
       editClickEvent: { type: String },
       veoClickEvent: { type: String },
       omniClickEvent: { type: String },
       extendClickEvent: { type: String },
       _currentIndex: { state: true },
       _activeTab: { state: true },
+      _backdrop: { state: true },
     };
   }
 
@@ -151,12 +193,14 @@ class MediaDetailViewer extends LitElement {
     this.metadataJson = "{}";
     this.rawMetadataJson = "{}";
     this.id = "";
+    this.transparent = false;
     this.editClickEvent = "";
     this.veoClickEvent = "";
     this.omniClickEvent = "";
     this.extendClickEvent = "";
     this._currentIndex = 0;
     this._activeTab = "details";
+    this._backdrop = "checkerboard";
   }
 
   _navigate(direction) {
@@ -344,10 +388,49 @@ class MediaDetailViewer extends LitElement {
   }
 
   render() {
+    const showTransparencyBackdrop =
+      this.transparent && this.mediaType === "image";
+    const assetClass = showTransparencyBackdrop
+      ? `main-asset backdrop-${this._backdrop}`
+      : "main-asset";
     return html`
       <div class="container">
         <div class="left-column">
-          <div class="main-asset">${this.renderPrimaryAsset()}</div>
+          <div class=${assetClass}>${this.renderPrimaryAsset()}</div>
+          ${showTransparencyBackdrop
+            ? html`
+                <div class="backdrop-bar">
+                  <span>Backdrop:</span>
+                  <button
+                    class="backdrop-btn"
+                    ?active=${this._backdrop === "checkerboard"}
+                    @click=${() => {
+                      this._backdrop = "checkerboard";
+                    }}
+                  >
+                    Checker
+                  </button>
+                  <button
+                    class="backdrop-btn"
+                    ?active=${this._backdrop === "light"}
+                    @click=${() => {
+                      this._backdrop = "light";
+                    }}
+                  >
+                    Light
+                  </button>
+                  <button
+                    class="backdrop-btn"
+                    ?active=${this._backdrop === "dark"}
+                    @click=${() => {
+                      this._backdrop = "dark";
+                    }}
+                  >
+                    Dark
+                  </button>
+                </div>
+              `
+            : ""}
           ${this.renderActions()}
           ${this.renderSourceImages()}
           <div id='gif-container' display="flex" flex-direction="column" align-items="center" gap="10"></div>

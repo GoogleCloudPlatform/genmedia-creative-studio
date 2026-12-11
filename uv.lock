@@ -473,7 +473,7 @@ wheels = [
 
 [[package]]
 name = "genmedia-creative-studio"
-version = "1.27.0"
+version = "1.28.0"
 source = { virtual = "." }
 dependencies = [
     { name = "black" },

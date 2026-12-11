@@ -62,9 +62,68 @@ def get_on_custom_height_blur(state_class):
 def get_on_output_mime_type_change(state_class):
     def on_output_mime_type_change(e: me.SelectSelectionChangeEvent):
         """Updates the requested output MIME type (image/png or image/jpeg)."""
-        me.state(state_class).output_mime_type = e.value
+        state = me.state(state_class)
+        if getattr(state, "background", "auto") == "transparent":
+            state.output_mime_type = "image/png"
+            return
+        state.output_mime_type = e.value
 
     return on_output_mime_type_change
+
+
+def get_on_background_change(state_class):
+    def on_background_change(e: me.SelectSelectionChangeEvent):
+        """Updates background mode (auto/opaque/transparent), locking PNG for transparent."""
+        state = me.state(state_class)
+        state.background = e.value
+        if e.value == "transparent" and hasattr(state, "output_mime_type"):
+            state.output_mime_type = "image/png"
+
+    return on_background_change
+
+
+def get_on_preview_backdrop_change(state_class):
+    def on_preview_backdrop_change(e: me.ButtonToggleChangeEvent):
+        """Updates the preview backdrop (checkerboard/light/dark) for transparent images."""
+        if e.value:
+            me.state(state_class).preview_backdrop = e.value
+
+    return on_preview_backdrop_change
+
+
+def get_on_nb_mode_change(state_class):
+    def on_nb_mode_change(e: me.ButtonToggleChangeEvent):
+        """Switches Nano Banana 3 between Generate/Edit and native Upscale modes."""
+        if not e.value:
+            return
+        state = me.state(state_class)
+        state.nb_mode = e.value
+        model_cfg = get_gemini_image_model_config(state.selected_model)
+        if e.value == "upscale":
+            allowed = (
+                model_cfg.supported_upscale_sizes
+                if model_cfg and model_cfg.supported_upscale_sizes
+                else ["2K", "4K", "8K"]
+            )
+            if state.image_size not in allowed:
+                state.image_size = "4K" if "4K" in allowed else allowed[0]
+            if hasattr(state, "use_custom_dimensions"):
+                state.use_custom_dimensions = False
+            _clear_interaction_chain(state)
+
+    return on_nb_mode_change
+
+
+def _clear_interaction_chain(state) -> None:
+    """Reset stateful Interactions API multi-turn session fields when present."""
+    if hasattr(state, "active_interaction_id"):
+        state.active_interaction_id = ""
+    if hasattr(state, "chain_turn_count"):
+        state.chain_turn_count = 0
+    if hasattr(state, "is_chained_followup"):
+        state.is_chained_followup = False
+    if hasattr(state, "chained_preview_url"):
+        state.chained_preview_url = ""
 
 
 def get_on_num_images_change(state_class):
@@ -122,11 +181,18 @@ def get_on_model_select(state_class):
         if not val:
             return
 
+        if state.selected_model != val:
+            _clear_interaction_chain(state)
+
         state.selected_model = val
         model_cfg = get_gemini_image_model_config(val)
         if model_cfg is None:
             state.image_size = "1K"
             state.aspect_ratio = "1:1"
+            if hasattr(state, "background"):
+                state.background = "auto"
+            if hasattr(state, "nb_mode"):
+                state.nb_mode = "generate"
             return
 
         if state.aspect_ratio not in model_cfg.supported_aspect_ratios:
@@ -143,6 +209,16 @@ def get_on_model_select(state_class):
             and not model_cfg.supports_custom_dimensions
         ):
             state.use_custom_dimensions = False
+
+        if hasattr(state, "background"):
+            if (
+                not model_cfg.supported_backgrounds
+                or state.background not in model_cfg.supported_backgrounds
+            ):
+                state.background = "auto"
+
+        if hasattr(state, "nb_mode") and not model_cfg.supports_interactions:
+            state.nb_mode = "generate"
 
         if (
             hasattr(state, "thinking_level")

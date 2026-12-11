@@ -20,6 +20,10 @@ from dataclasses import dataclass, field
 DEFAULT_GEMINI_IMAGE_MODEL_NAME = "gemini-nano-banana-3"
 DEFAULT_GEMINI_IMAGE_VERSION_ID = "nano-banana-3"
 
+INTERACTIONS_API_REVISION = "2026-05-20"
+NB3_BACKGROUND_MODES: tuple[str, ...] = ("auto", "opaque", "transparent")
+NB3_UPSCALE_SIZES: tuple[str, ...] = ("2K", "4K", "8K")
+
 MIN_CUSTOM_DIMENSION = 512
 MAX_CUSTOM_DIMENSION = 2048
 
@@ -100,6 +104,9 @@ class GeminiImageModelConfig:
         default_factory=lambda: ["image/png", "image/jpeg"],
     )
     supports_interactions: bool = False
+    supported_backgrounds: list[str] = field(default_factory=list)
+    supported_upscale_sizes: list[str] = field(default_factory=list)
+    supported_tasks: list[str] = field(default_factory=list)
 
 
 # Single source of truth
@@ -285,6 +292,9 @@ GEMINI_IMAGE_MODELS: list[GeminiImageModelConfig] = [
         supports_custom_dimensions=True,
         supported_output_mime_types=["image/png", "image/jpeg"],
         supports_interactions=True,
+        supported_backgrounds=list(NB3_BACKGROUND_MODES),
+        supported_upscale_sizes=list(NB3_UPSCALE_SIZES),
+        supported_tasks=["upscale"],
     ),
 ]
 

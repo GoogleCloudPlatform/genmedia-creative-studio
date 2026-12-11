@@ -149,10 +149,13 @@ class MediaItem:
     person_image_gcs: str | None = None
     product_image_gcs: str | None = None
 
-    # Upscale specific
+    # Upscale & Nano Banana Interactions specific
     original_resolution: str | None = None
     upscale_factor: str | None = None
     image_size: str | None = None
+    interaction_id: str | None = None
+    background: str | None = None
+    has_alpha: bool = False
 
     def __post_init__(self):
         # Ensure audio_analysis is always a JSON string for state serialization.
@@ -399,6 +402,9 @@ def _create_media_item_from_dict(doc_id: str, raw_item_data: dict) -> MediaItem:
         original_resolution=raw_item_data.get("original_resolution"),
         upscale_factor=raw_item_data.get("upscale_factor"),
         image_size=raw_item_data.get("image_size"),
+        interaction_id=raw_item_data.get("interaction_id"),
+        background=raw_item_data.get("background"),
+        has_alpha=bool(raw_item_data.get("has_alpha", False)),
     )
     return media_item
 
@@ -906,6 +912,17 @@ def get_media_for_page_optimized(
                 ),
                 original_resolution=raw_item_data.get("original_resolution"),
                 upscale_factor=raw_item_data.get("upscale_factor"),
+                interaction_id=(
+                    str(raw_item_data.get("interaction_id"))
+                    if raw_item_data.get("interaction_id") is not None
+                    else None
+                ),
+                background=(
+                    str(raw_item_data.get("background"))
+                    if raw_item_data.get("background") is not None
+                    else None
+                ),
+                has_alpha=bool(raw_item_data.get("has_alpha", False)),
             )
             media_items.append(media_item)
 

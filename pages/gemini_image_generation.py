@@ -29,14 +29,17 @@ from components.dialog import dialog
 from components.gemini_image.controls import gemini_image_controls
 from components.gemini_image.events import (
     get_on_aspect_ratio_change,
+    get_on_background_change,
     get_on_custom_height_blur,
     get_on_custom_width_blur,
     get_on_image_search_change,
     get_on_image_size_change,
     get_on_include_thoughts_change,
     get_on_model_select,
+    get_on_nb_mode_change,
     get_on_num_images_change,
     get_on_output_mime_type_change,
+    get_on_preview_backdrop_change,
     get_on_prompt_blur,
     get_on_search_change,
     get_on_thinking_level_change,
@@ -50,6 +53,7 @@ from components.library.events import LibrarySelectionChangeEvent
 from components.library.library_chooser_button import library_chooser_button
 from components.page_scaffold import page_frame, page_scaffold
 from components.snackbar import snackbar
+from components.styles import get_checkerboard_background
 from components.svg_icon.svg_icon import svg_icon
 from config.banana_presets import IMAGE_ACTION_PRESETS
 from config.default import Default
@@ -133,6 +137,14 @@ class PageState:
     custom_width: str = "1536"
     custom_height: str = "768"
     output_mime_type: str = "image/png"
+    nb_mode: str = "generate"
+    background: str = "auto"
+    preview_backdrop: str = "checkerboard"
+    generated_has_alpha: bool = False
+    active_interaction_id: str = ""
+    chain_turn_count: int = 0
+    is_chained_followup: bool = False
+    chained_preview_url: str = ""
     num_images_to_generate: int = 0
     suggested_transformations: list[dict] = field(default_factory=list)  # pylint: disable=invalid-field-call
     is_suggesting_transformations: bool = False
@@ -156,6 +168,9 @@ on_use_custom_dimensions_change = get_on_use_custom_dimensions_change(PageState)
 on_custom_width_blur = get_on_custom_width_blur(PageState)
 on_custom_height_blur = get_on_custom_height_blur(PageState)
 on_output_mime_type_change = get_on_output_mime_type_change(PageState)
+on_background_change = get_on_background_change(PageState)
+on_preview_backdrop_change = get_on_preview_backdrop_change(PageState)
+on_nb_mode_change = get_on_nb_mode_change(PageState)
 on_num_images_change = get_on_num_images_change(PageState)
 on_search_change = get_on_search_change(PageState)
 on_image_search_change = get_on_image_search_change(PageState)
@@ -233,14 +248,149 @@ def gemini_image_gen_page_content():
                             on_click=on_model_select,
                         )
 
+                supports_interactions = bool(
+                    model_config and model_config.supports_interactions,
+                )
+                effective_nb_mode = (
+                    state.nb_mode if supports_interactions else "generate"
+                )
+                is_upscale_mode = effective_nb_mode == "upscale"
+
+                if supports_interactions:
+                    with me.box(
+                        style=me.Style(
+                            display="flex",
+                            justify_content="center",
+                            margin=me.Margin(bottom=16),
+                        ),
+                    ):
+                        me.button_toggle(
+                            value=effective_nb_mode,
+                            buttons=[
+                                me.ButtonToggleButton(
+                                    label="Generate / Edit",
+                                    value="generate",
+                                ),
+                                me.ButtonToggleButton(
+                                    label="Upscale",
+                                    value="upscale",
+                                ),
+                            ],
+                            on_change=on_nb_mode_change,
+                            hide_selection_indicator=True,
+                        )
+
+                if (
+                    not is_upscale_mode
+                    and state.is_chained_followup
+                    and state.active_interaction_id
+                ):
+                    with me.box(
+                        style=me.Style(
+                            display="flex",
+                            flex_direction="row",
+                            align_items="center",
+                            justify_content="space-between",
+                            gap=12,
+                            padding=me.Padding.all(10),
+                            margin=me.Margin(bottom=16),
+                            border_radius=10,
+                            background=me.theme_var("surface-container-high"),
+                            border=me.Border.all(
+                                me.BorderSide(
+                                    width=1,
+                                    style="solid",
+                                    color=me.theme_var("outline-variant"),
+                                ),
+                            ),
+                        ),
+                    ):
+                        with me.box(
+                            style=me.Style(
+                                display="flex",
+                                flex_direction="row",
+                                align_items="center",
+                                gap=10,
+                            ),
+                        ):
+                            if state.chained_preview_url:
+                                me.image(
+                                    src=state.chained_preview_url,
+                                    style=me.Style(
+                                        width=44,
+                                        height=44,
+                                        border_radius=6,
+                                        object_fit="cover",
+                                        background=get_checkerboard_background(
+                                            app_state.theme_mode,
+                                        )
+                                        if state.generated_has_alpha
+                                        else None,
+                                    ),
+                                )
+                            with me.box(
+                                style=me.Style(
+                                    display="flex",
+                                    flex_direction="column",
+                                    gap=2,
+                                ),
+                            ):
+                                me.text(
+                                    f"Chained Session · Turn {state.chain_turn_count + 1}",
+                                    style=me.Style(font_size=13, font_weight="bold"),
+                                )
+                                me.text(
+                                    "Stateful Interactions API context active",
+                                    style=me.Style(
+                                        font_size=11,
+                                        color=me.theme_var("on-surface-variant"),
+                                    ),
+                                )
+                        me.button(
+                            "New Session",
+                            on_click=on_unchain_click,
+                            type="stroked",
+                            style=CHIP_STYLE,
+                        )
+
+                if is_upscale_mode:
+                    instruction_text = (
+                        "Upload or choose an image to upscale natively (2K, 4K, or 8K)"
+                    )
+                elif state.is_chained_followup and state.active_interaction_id:
+                    instruction_text = (
+                        "Describe your next edit (optionally add extra reference media)"
+                    )
+                else:
+                    instruction_text = "Type a prompt or add images and a prompt"
+
                 me.text(
-                    "Type a prompt or add images and a prompt",
+                    instruction_text,
                     style=me.Style(
                         margin=me.Margin(bottom=16),
                     ),
                 )
-                max_input_images = model_config.max_input_images if model_config else 3
+                max_input_images = (
+                    1
+                    if is_upscale_mode
+                    else (model_config.max_input_images if model_config else 3)
+                )
                 upload_disabled = len(state.uploaded_image_gcs_uris) >= max_input_images
+                default_mimes = [
+                    "image/jpeg",
+                    "image/png",
+                    "image/webp",
+                    "application/pdf",
+                ]
+                accepted_mimes = (
+                    model_config.supported_input_mime_types
+                    if model_config
+                    else default_mimes
+                )
+                if is_upscale_mode:
+                    accepted_mimes = [
+                        m for m in accepted_mimes if m.startswith("image/")
+                    ] or ["image/png", "image/jpeg", "image/webp"]
 
                 with me.box(
                     style=me.Style(
@@ -252,17 +402,10 @@ def gemini_image_gen_page_content():
                     ),
                 ):
                     me.uploader(
-                        label="Upload Media",
+                        label="Upload Image" if is_upscale_mode else "Upload Media",
                         on_upload=on_upload,
-                        multiple=True,
-                        accepted_file_types=model_config.supported_input_mime_types
-                        if model_config
-                        else [
-                            "image/jpeg",
-                            "image/png",
-                            "image/webp",
-                            "application/pdf",
-                        ],
+                        multiple=not is_upscale_mode,
+                        accepted_file_types=accepted_mimes,
                         style=me.Style(width="100%"),
                         disabled=upload_disabled,
                     )
@@ -288,15 +431,16 @@ def gemini_image_gen_page_content():
                                 on_remove=on_remove_image,
                                 icon_size=18,
                             )
-                me.textarea(
-                    label="Prompt",
-                    rows=3,
-                    max_rows=14,
-                    autosize=True,
-                    on_blur=on_prompt_blur,
-                    value=state.prompt,
-                    style=me.Style(width="100%", margin=me.Margin(bottom=16)),
-                )
+                if not is_upscale_mode:
+                    me.textarea(
+                        label="Prompt",
+                        rows=3,
+                        max_rows=14,
+                        autosize=True,
+                        on_blur=on_prompt_blur,
+                        value=state.prompt,
+                        style=me.Style(width="100%", margin=me.Margin(bottom=16)),
+                    )
 
                 gemini_image_controls(
                     state=state,
@@ -312,6 +456,8 @@ def gemini_image_gen_page_content():
                     on_custom_width_blur=on_custom_width_blur,
                     on_custom_height_blur=on_custom_height_blur,
                     on_output_mime_type_change=on_output_mime_type_change,
+                    on_background_change=on_background_change,
+                    nb_mode=effective_nb_mode,
                 )
 
                 with me.box(
@@ -333,12 +479,24 @@ def gemini_image_gen_page_content():
                                 ),
                             ):
                                 me.progress_spinner(diameter=20, stroke_width=3)
-                                me.text("Generating Images...")
+                                me.text(
+                                    "Upscaling Image..."
+                                    if is_upscale_mode
+                                    else "Generating Images...",
+                                )
                     else:
+                        if is_upscale_mode:
+                            cta_label = "Upscale Image"
+                        elif state.is_chained_followup and state.active_interaction_id:
+                            cta_label = "Continue Session"
+                        else:
+                            cta_label = "Generate Images"
                         me.button(
-                            "Generate Images",
+                            cta_label,
                             on_click=generate_images,
                             type="raised",
+                            disabled=is_upscale_mode
+                            and not state.uploaded_image_gcs_uris,
                         )
                         with me.content_button(on_click=on_clear_click, type="icon"):
                             me.icon("delete_sweep")
@@ -351,6 +509,10 @@ def gemini_image_gen_page_content():
 
                 # Actions row
                 if state.generated_image_urls:
+                    is_transparent_result = bool(
+                        state.generated_has_alpha
+                        or state.background == "transparent",
+                    )
                     with me.box(
                         style=me.Style(
                             display="flex",
@@ -375,13 +537,32 @@ def gemini_image_gen_page_content():
                                     height=100,
                                     border_radius=8,
                                     object_fit="cover",
+                                    background=get_checkerboard_background(
+                                        app_state.theme_mode,
+                                    )
+                                    if is_transparent_result
+                                    else None,
                                 ),
                             )
-                            me.button(
-                                "Continue",
-                                on_click=on_continue_click,
-                                type="stroked",
-                            )
+                            with me.box(
+                                style=me.Style(
+                                    display="flex",
+                                    flex_direction="column",
+                                    align_items="stretch",
+                                    gap=8,
+                                ),
+                            ):
+                                me.button(
+                                    "Continue",
+                                    on_click=on_continue_click,
+                                    type="stroked",
+                                )
+                                if supports_interactions:
+                                    me.button(
+                                        "Upscale",
+                                        on_click=on_upscale_selected_click,
+                                        type="stroked",
+                                    )
                             # Stack the video actions so the row fits the narrow
                             # left panel.
                             with me.box(
@@ -404,7 +585,9 @@ def gemini_image_gen_page_content():
                                 )
 
                 # Image presets
-                if state.generated_image_urls or state.uploaded_image_gcs_uris:
+                if not is_upscale_mode and (
+                    state.generated_image_urls or state.uploaded_image_gcs_uris
+                ):
                     with me.box(
                         style=me.Style(
                             display="flex",
@@ -449,7 +632,8 @@ def gemini_image_gen_page_content():
 
                 # Suggest transformations button
                 if (
-                    state.generation_complete
+                    not is_upscale_mode
+                    and state.generation_complete
                     and not state.suggested_transformations
                     and state.generated_image_urls
                 ):
@@ -529,6 +713,7 @@ def gemini_image_gen_page_content():
                     app_state=app_state,
                     on_thumbnail_click=on_thumbnail_click,
                     custom_placeholder_icon="banana",
+                    on_preview_backdrop_change=on_preview_backdrop_change,
                 )
         snackbar(is_visible=state.show_snackbar, label=state.snackbar_message)
 
@@ -538,7 +723,14 @@ def on_upload(e: me.UploadEvent):
     state = me.state(PageState)
     current_model_name = state.selected_model
     model_config = get_gemini_image_model_config(current_model_name)
-    max_input_images = model_config.max_input_images if model_config else 3
+    is_upscale = bool(
+        model_config
+        and model_config.supports_interactions
+        and state.nb_mode == "upscale",
+    )
+    max_input_images = (
+        1 if is_upscale else (model_config.max_input_images if model_config else 3)
+    )
 
     # Determine how many new images can be uploaded
     upload_slots_available = max_input_images - len(state.uploaded_image_gcs_uris)
@@ -574,7 +766,14 @@ def on_library_select(e: LibrarySelectionChangeEvent):
     state = me.state(PageState)
     current_model_name = state.selected_model
     model_config = get_gemini_image_model_config(current_model_name)
-    max_input_images = model_config.max_input_images if model_config else 3
+    is_upscale = bool(
+        model_config
+        and model_config.supports_interactions
+        and state.nb_mode == "upscale",
+    )
+    max_input_images = (
+        1 if is_upscale else (model_config.max_input_images if model_config else 3)
+    )
 
     if len(state.uploaded_image_gcs_uris) >= max_input_images:
         yield from show_snackbar(
@@ -603,6 +802,7 @@ def on_clear_click(e: me.ClickEvent):
     state.generated_gcs_uris = []
     state.generated_image_captions = []
     state.generated_resolution = ""
+    state.generated_has_alpha = False
     state.prompt = ""
     state.uploaded_image_gcs_uris = []
     state.uploaded_image_display_urls = []
@@ -610,11 +810,63 @@ def on_clear_click(e: me.ClickEvent):
     state.generation_time = 0.0
     state.generation_complete = False
     state.previous_media_item_id = None  # Reset the chain
+    state.active_interaction_id = ""
+    state.chain_turn_count = 0
+    state.is_chained_followup = False
+    state.chained_preview_url = ""
     state.num_images_to_generate = 0
     state.suggested_transformations = []
     state.thoughts = ""
     state.grounding_info = ""
     state.c2pa_manifests = {}
+    yield
+
+
+def on_unchain_click(e: me.ClickEvent):
+    """Breaks the active stateful Interactions API session without clearing inputs."""
+    state = me.state(PageState)
+    state.active_interaction_id = ""
+    state.chain_turn_count = 0
+    state.is_chained_followup = False
+    state.chained_preview_url = ""
+    yield
+
+
+def on_upscale_selected_click(e: me.ClickEvent):
+    """Promotes the selected generated image into native NB3 Upscale mode."""
+    state = me.state(PageState)
+    if not state.selected_image_url:
+        yield from show_snackbar(state, "Please select an image to upscale.")
+        return
+
+    gcs_uri = https_url_to_gcs_uri(state.selected_image_url)
+    model_cfg = get_gemini_image_model_config(state.selected_model)
+    allowed_sizes = (
+        model_cfg.supported_upscale_sizes
+        if model_cfg and model_cfg.supported_upscale_sizes
+        else ["2K", "4K", "8K"]
+    )
+    state.nb_mode = "upscale"
+    state.use_custom_dimensions = False
+    if state.image_size not in allowed_sizes:
+        state.image_size = "4K" if "4K" in allowed_sizes else allowed_sizes[0]
+    state.uploaded_image_gcs_uris = [gcs_uri]
+    state.uploaded_image_display_urls = [create_display_url(gcs_uri)]
+    state.generated_image_urls = []
+    state.generated_gcs_uris = []
+    state.generated_image_captions = []
+    state.generated_resolution = ""
+    state.generated_has_alpha = False
+    state.selected_image_url = ""
+    state.generation_time = 0.0
+    state.generation_complete = False
+    state.thoughts = ""
+    state.grounding_info = ""
+    state.c2pa_manifests = {}
+    state.active_interaction_id = ""
+    state.chain_turn_count = 0
+    state.is_chained_followup = False
+    state.chained_preview_url = ""
     yield
 
 
@@ -648,7 +900,11 @@ def on_transformation_click(e: me.ClickEvent):
     # The transformation uses the selected image as the sole input
     # and the button's key as the prompt.
     state.prompt = prompt  # Update the main prompt box for clarity
-    yield from _generate_and_save(base_prompt=prompt, input_gcs_uris=[input_gcs_uri])
+    yield from _generate_and_save(
+        base_prompt=prompt,
+        input_gcs_uris=[input_gcs_uri],
+        use_chain=False,
+    )
 
 
 def on_suggest_transformations_click(e: me.ClickEvent):
@@ -733,21 +989,43 @@ def on_image_action_click(e: me.ClickEvent):
     yield from _generate_and_save(
         base_prompt=preset["prompt"],
         input_gcs_uris=input_gcs_uris,
+        use_chain=False,
     )
 
 
 def on_continue_click(e: me.ClickEvent):
-    """Uses the currently selected generated image as the input for a subsequent generation."""
+    """Uses the currently selected generated image to continue generation.
+
+    On Interactions-capable models (Nano Banana 3) with an active interaction ID,
+    this enters a stateful multi-turn follow-up via ``previous_interaction_id``
+    without re-uploading the previous image. Legacy models keep stateless
+    image-reference continuation.
+    """
     state = me.state(PageState)
     if not state.selected_image_url:
         yield from show_snackbar(state, "Please select an image to continue with.")
         return
 
-    gcs_uri = https_url_to_gcs_uri(state.selected_image_url)
-    state.uploaded_image_gcs_uris = [gcs_uri]
-    state.uploaded_image_display_urls = [
-        create_display_url(gcs_uri),
-    ]  # This line is the fix
+    model_cfg = get_gemini_image_model_config(state.selected_model)
+    if (
+        model_cfg is not None
+        and model_cfg.supports_interactions
+        and state.active_interaction_id
+    ):
+        state.nb_mode = "generate"
+        state.is_chained_followup = True
+        state.chained_preview_url = state.selected_image_url
+        state.uploaded_image_gcs_uris = []
+        state.uploaded_image_display_urls = []
+    else:
+        gcs_uri = https_url_to_gcs_uri(state.selected_image_url)
+        state.uploaded_image_gcs_uris = [gcs_uri]
+        state.uploaded_image_display_urls = [
+            create_display_url(gcs_uri),
+        ]
+        state.is_chained_followup = False
+        state.chained_preview_url = ""
+
     state.generated_image_urls = []
     state.generated_gcs_uris = []
     state.generated_image_captions = []
@@ -758,7 +1036,8 @@ def on_continue_click(e: me.ClickEvent):
     state.thoughts = ""
     state.grounding_info = ""
     state.c2pa_manifests = {}
-    # Keep state.previous_media_item_id to maintain the chain
+    # Keep state.previous_media_item_id (and active_interaction_id when stateful)
+    # to maintain the chain.
     yield
 
 
@@ -789,8 +1068,13 @@ def _get_appended_prompt(base_prompt: str, num_images: int) -> str:
     return f"{base_prompt}. {suffix}"
 
 
-def _generate_and_save(base_prompt: str, input_gcs_uris: list[str]):
-    """Core logic to generate images and save results to Firestore."""
+def _generate_and_save(
+    base_prompt: str,
+    input_gcs_uris: list[str],
+    *,
+    use_chain: bool = True,
+):
+    """Core logic to generate or upscale images and save results to Firestore."""
     state = me.state(PageState)
     app_state = me.state(AppState)
 
@@ -798,69 +1082,128 @@ def _generate_and_save(base_prompt: str, input_gcs_uris: list[str]):
     state.suggested_transformations = []
 
     model_cfg = get_gemini_image_model_config(state.selected_model)
-    effective_image_size = state.image_size
-    effective_aspect_ratio = state.aspect_ratio
-    if (
-        state.use_custom_dimensions
-        and model_cfg is not None
-        and model_cfg.supports_custom_dimensions
-    ):
-        dim_str = f"{state.custom_width}x{state.custom_height}"
-        parsed_dims = parse_custom_dimensions(dim_str)
-        if parsed_dims is None:
+    supports_interactions = bool(model_cfg and model_cfg.supports_interactions)
+    is_upscale = bool(supports_interactions and state.nb_mode == "upscale")
+
+    if is_upscale:
+        if not input_gcs_uris:
             yield from show_snackbar(
                 state,
-                f"Custom width and height must be between {MIN_CUSTOM_DIMENSION} and {MAX_CUSTOM_DIMENSION} px.",
+                "Please upload or select an image to upscale.",
             )
             return
-        effective_image_size = f"{parsed_dims[0]}x{parsed_dims[1]}"
+        effective_image_size = (
+            state.image_size
+            if model_cfg and state.image_size in model_cfg.supported_upscale_sizes
+            else "4K"
+        )
         effective_aspect_ratio = ""
+        effective_bg = "auto"
+        effective_mime = state.output_mime_type or "image/png"
+        final_prompt = ""
+        effective_inputs = [input_gcs_uris[0]]
+        prev_interaction_id = None
+        should_store = False
+        task = "upscale"
+    else:
+        effective_image_size = state.image_size
+        effective_aspect_ratio = state.aspect_ratio
+        if (
+            state.use_custom_dimensions
+            and model_cfg is not None
+            and model_cfg.supports_custom_dimensions
+        ):
+            dim_str = f"{state.custom_width}x{state.custom_height}"
+            parsed_dims = parse_custom_dimensions(dim_str)
+            if parsed_dims is None:
+                yield from show_snackbar(
+                    state,
+                    f"Custom width and height must be between {MIN_CUSTOM_DIMENSION} and {MAX_CUSTOM_DIMENSION} px.",
+                )
+                return
+            effective_image_size = f"{parsed_dims[0]}x{parsed_dims[1]}"
+            effective_aspect_ratio = ""
 
-    final_prompt = _get_appended_prompt(base_prompt, state.num_images_to_generate)
+        effective_bg = (
+            state.background
+            if (model_cfg is not None and model_cfg.supported_backgrounds)
+            else "auto"
+        )
+        effective_mime = (
+            "image/png"
+            if effective_bg == "transparent"
+            else (state.output_mime_type or "image/png")
+        )
+        final_prompt = _get_appended_prompt(base_prompt, state.num_images_to_generate)
+        effective_inputs = list(input_gcs_uris)
+        prev_interaction_id = (
+            state.active_interaction_id
+            if (
+                use_chain
+                and supports_interactions
+                and state.is_chained_followup
+                and state.active_interaction_id
+            )
+            else None
+        )
+        should_store = supports_interactions
+        task = None
 
     state.is_generating = True
     state.generation_complete = False
     yield
 
     start_time = time.time()
-    meta: dict[str, list] = {}
+    original_resolution = (
+        get_image_resolution(effective_inputs[0])
+        if is_upscale and effective_inputs
+        else None
+    )
+    meta: dict[str, object] = {}
     try:
         gcs_uris, execution_time, captions, grounding_info, all_thoughts = (
             generate_image_from_prompt_and_images(
                 prompt=final_prompt,
-                images=input_gcs_uris,
+                images=effective_inputs,
                 aspect_ratio=effective_aspect_ratio,
                 gcs_folder="gemini_image_generations",
-                file_prefix="gemini_image",
+                file_prefix="gemini_upscale" if is_upscale else "gemini_image",
                 candidate_count=1,
                 image_size=effective_image_size,
-                use_search=state.use_search,
-                use_image_search=state.use_image_search,
-                thinking_level=state.thinking_level,
-                include_thoughts=state.include_thoughts,
+                use_search=False if is_upscale else state.use_search,
+                use_image_search=False if is_upscale else state.use_image_search,
+                thinking_level=None if is_upscale else state.thinking_level,
+                include_thoughts=False if is_upscale else state.include_thoughts,
                 model_name=state.selected_model,
-                output_mime_type=state.output_mime_type,
+                output_mime_type=effective_mime,
                 metadata_out=meta,
+                background=effective_bg,
+                task=task,
+                previous_interaction_id=prev_interaction_id,
+                store_interaction=should_store,
             )
         )
 
         state.generation_time = execution_time
         state.grounding_info = json.dumps(grounding_info) if grounding_info else ""
         state.thoughts = all_thoughts[0] if all_thoughts else ""
-
-        if grounding_info:
-            analytics_logger.info(
-                f"Grounding Metadata Keys: {list(grounding_info.keys())}",
-            )
+        new_interaction_id = str(meta.get("interaction_id") or "")
 
         if not gcs_uris:
             item = MediaItem(
                 prompt=final_prompt,
-                mime_type=state.output_mime_type or "image/png",
+                mime_type=effective_mime,
                 aspect=effective_aspect_ratio or effective_image_size,
+                image_size=effective_image_size,
+                original_resolution=original_resolution,
+                mode="upscale" if is_upscale else None,
+                background=effective_bg if effective_bg != "auto" else None,
+                interaction_id=new_interaction_id or None,
                 user_email=app_state.user_email,
-                source_images_gcs=input_gcs_uris,
-                comment="generated by gemini image generation",
+                source_images_gcs=effective_inputs,
+                comment="upscaled by nano banana 3"
+                if is_upscale
+                else "generated by gemini image generation",
                 model=state.selected_model,
                 related_media_item_id=state.previous_media_item_id,
                 error_message="No images returned.",
@@ -885,12 +1228,28 @@ def _generate_and_save(base_prompt: str, input_gcs_uris: list[str]):
 
             mime_types = meta.get("mime_types") or []
             primary_mime = (
-                mime_types[0]
-                if mime_types and mime_types[0]
-                else (state.output_mime_type or "image/png")
+                mime_types[0] if mime_types and mime_types[0] else effective_mime
             )
             thumb_uris = meta.get("thumbnail_uris") or []
             primary_thumb = thumb_uris[0] if thumb_uris else None
+            has_alpha_list = meta.get("has_alpha") or []
+            primary_has_alpha = (
+                bool(has_alpha_list[0])
+                if has_alpha_list
+                else (effective_bg == "transparent")
+            )
+            state.generated_has_alpha = primary_has_alpha
+
+            if is_upscale or not new_interaction_id:
+                state.active_interaction_id = ""
+                state.chain_turn_count = 0
+            else:
+                state.active_interaction_id = new_interaction_id
+                state.chain_turn_count = (
+                    state.chain_turn_count + 1 if prev_interaction_id else 1
+                )
+            state.is_chained_followup = False
+            state.chained_preview_url = ""
 
             # Read C2PA Manifests for all images
             state.c2pa_manifests = {}
@@ -915,10 +1274,17 @@ def _generate_and_save(base_prompt: str, input_gcs_uris: list[str]):
                 mime_type=primary_mime,
                 aspect=effective_aspect_ratio or effective_image_size,
                 resolution=state.generated_resolution,
+                original_resolution=original_resolution,
                 image_size=effective_image_size,
+                mode="upscale" if is_upscale else None,
+                background=effective_bg if effective_bg != "auto" else None,
+                has_alpha=primary_has_alpha,
+                interaction_id=new_interaction_id or None,
                 user_email=app_state.user_email,
-                source_images_gcs=input_gcs_uris,
-                comment="generated by gemini image generation",
+                source_images_gcs=effective_inputs,
+                comment="upscaled by nano banana 3"
+                if is_upscale
+                else "generated by gemini image generation",
                 model=state.selected_model,
                 related_media_item_id=state.previous_media_item_id,
                 generation_time=execution_time,
@@ -933,11 +1299,17 @@ def _generate_and_save(base_prompt: str, input_gcs_uris: list[str]):
         analytics_logger.error(f"Failed to generate images. Details: {ex}")
         item = MediaItem(
             prompt=final_prompt,
-            mime_type=state.output_mime_type or "image/png",
+            mime_type=effective_mime,
             aspect=effective_aspect_ratio or effective_image_size,
+            image_size=effective_image_size,
+            original_resolution=original_resolution,
+            mode="upscale" if is_upscale else None,
+            background=effective_bg if effective_bg != "auto" else None,
             user_email=app_state.user_email,
-            source_images_gcs=input_gcs_uris,
-            comment="generated by gemini image generation",
+            source_images_gcs=effective_inputs,
+            comment="upscaled by nano banana 3"
+            if is_upscale
+            else "generated by gemini image generation",
             model=state.selected_model,
             related_media_item_id=state.previous_media_item_id,
             error_message=str(ex),
@@ -981,10 +1353,19 @@ from components.veo_button.veo_button import veo_button
 
 
 def on_load(e: me.LoadEvent):
-    """Handles the initial load of the page, checking for an image URI in the query parameters."""
+    """Handles the initial load of the page, checking for query parameters."""
     state = me.state(PageState)
     # This flag ensures the logic runs only once on initial page load,
     # not on subsequent yields or interactions.
+    mode_param = me.query_params.get("mode")
+    if mode_param == "upscale":
+        model_cfg = get_gemini_image_model_config(state.selected_model)
+        if model_cfg and model_cfg.supports_interactions:
+            state.nb_mode = "upscale"
+            state.use_custom_dimensions = False
+            if state.image_size not in model_cfg.supported_upscale_sizes:
+                state.image_size = "4K"
+
     image_uri = me.query_params.get("image_uri")
     if image_uri:
         final_gcs_uri = image_uri

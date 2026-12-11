@@ -59,3 +59,24 @@ PAGE_BACKGROUND_PADDING_STYLE = me.Style(
     flex_direction="column",
     height="inherit",
 )
+
+
+def get_checkerboard_background(theme_mode: str = "light") -> str:
+    """Return a theme-aware CSS checkerboard pattern for transparent PNG previews."""
+    if theme_mode == "dark":
+        return (
+            "repeating-conic-gradient(#2c2f36 0% 25%, #1e2025 0% 50%) 50% / 20px 20px"
+        )
+    return "repeating-conic-gradient(#d8dce2 0% 25%, #f5f7fa 0% 50%) 50% / 20px 20px"
+
+
+def get_preview_backdrop_background(
+    backdrop: str = "checkerboard",
+    theme_mode: str = "light",
+) -> str:
+    """Return the CSS background value for a transparent image preview backdrop."""
+    if backdrop == "light":
+        return "#f8f9fa"
+    if backdrop == "dark":
+        return "#181a1f"
+    return get_checkerboard_background(theme_mode)

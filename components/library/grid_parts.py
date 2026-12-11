@@ -18,6 +18,7 @@ import mesop as me
 from common.metadata import MediaItem
 from common.utils import gcs_uri_to_https_url
 from components.pill import pill
+from components.styles import get_checkerboard_background
 
 from ..video_thumbnail.video_thumbnail import video_thumbnail
 
@@ -58,6 +59,8 @@ def render_image_pills(item: MediaItem):
     pill("Image", "media_type_image")
     if item.aspect:
         pill(item.aspect, "aspect")
+    if item.has_alpha or item.background == "transparent":
+        pill("Transparent", "transparent")
     if len(item.gcs_uris) > 1:
         pill(str(len(item.gcs_uris)), "multi_image_count")
 
@@ -149,6 +152,7 @@ def render_video_preview(item: MediaItem, item_url: str):
 def render_image_preview(item: MediaItem, item_url: str):
     """Renders the preview for an image item."""
     if item_url:
+        is_transparent = bool(item.has_alpha or item.background == "transparent")
         me.image(
             src=item_url,
             style=me.Style(
@@ -157,6 +161,7 @@ def render_image_preview(item: MediaItem, item_url: str):
                 height="auto",
                 border_radius=6,
                 object_fit="contain",
+                background=get_checkerboard_background() if is_transparent else None,
             ),
         )
     else:

@@ -20,6 +20,7 @@ from config.gemini_image_models import (
     GeminiImageModelConfig,
     MAX_CUSTOM_DIMENSION,
     MIN_CUSTOM_DIMENSION,
+    NB3_MASK_EDIT_SIZES,
     NB3_SVG_LAYERING_SIZES,
 )
 
@@ -160,6 +161,94 @@ def gemini_image_controls(
         me.text(
             "Generates an editable layered .svg plus a composite .png preview. "
             "High thinking is recommended for clean layers.",
+            style=me.Style(
+                font_size=12,
+                color=me.theme_var("on-surface-variant"),
+                margin=me.Margin(top=6, bottom=12),
+            ),
+        )
+        if model_config and getattr(model_config, "supports_thinking", False):
+            thinking_levels = getattr(
+                model_config,
+                "supported_thinking_levels",
+                ["MINIMAL", "HIGH"],
+            )
+            with me.box(
+                style=me.Style(
+                    display="grid",
+                    grid_template_columns="auto minmax(0, 1fr)",
+                    gap=12,
+                    align_items="center",
+                    width="100%",
+                    margin=me.Margin(bottom=16),
+                ),
+            ):
+                me.checkbox(
+                    label="Show Thoughts",
+                    checked=state.include_thoughts,
+                    on_change=on_include_thoughts_change,
+                )
+                me.select(
+                    label="Thinking Level",
+                    options=[
+                        me.SelectOption(label=level.title(), value=level)
+                        for level in thinking_levels
+                    ],
+                    on_selection_change=on_thinking_level_change,
+                    value=str(state.thinking_level),
+                    style=me.Style(width="100%", min_width=0),
+                )
+        return
+
+    if nb_mode == "mask_edit":
+        mask_sizes = list(NB3_MASK_EDIT_SIZES)
+        current_mask_size = (
+            str(state.image_size)
+            if str(state.image_size) in mask_sizes
+            else ""
+        )
+        show_mask_mime = (
+            on_output_mime_type_change is not None and len(supported_mimes) > 1
+        )
+        with me.box(
+            style=me.Style(
+                display="grid",
+                grid_template_columns="minmax(0, 1fr) minmax(0, 1fr)"
+                if show_mask_mime
+                else "minmax(0, 1fr)",
+                gap=12,
+                width="100%",
+            ),
+        ):
+            me.select(
+                label="Output Size",
+                options=[
+                    me.SelectOption(
+                        label="Auto (Base)" if size == "" else size,
+                        value=size,
+                    )
+                    for size in mask_sizes
+                ],
+                on_selection_change=on_image_size_change,
+                value=current_mask_size,
+                style=me.Style(width="100%", min_width=0),
+            )
+            if show_mask_mime:
+                me.select(
+                    label="Output Format",
+                    options=[
+                        me.SelectOption(
+                            label=_OUTPUT_MIME_LABELS.get(mime, mime),
+                            value=mime,
+                        )
+                        for mime in supported_mimes
+                    ],
+                    on_selection_change=on_output_mime_type_change,
+                    value=str(getattr(state, "output_mime_type", "image/png")),
+                    style=me.Style(width="100%", min_width=0),
+                )
+        me.text(
+            "Preserves base image geometry. Paint the editable region in the canvas on the right.",
             style=me.Style(
                 font_size=12,
                 color=me.theme_var("on-surface-variant"),

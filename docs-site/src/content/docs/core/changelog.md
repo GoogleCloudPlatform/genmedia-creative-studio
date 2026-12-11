@@ -14,6 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.30.0] - 2026-12-11
+
+### Added
+- **Interactive Binary Mask Editor (`components/mask_editor/`, Phase 4):** Add a zero-taint two-layer Lit `<mask-editor>` canvas web component featuring **Brush**, **Eraser**, **Brush Size**, **Overlay Opacity**, **Invert**, **Undo** (`Ctrl/Cmd+Z`), **Clear**, and **Upload PNG** controls that exports strict lossless binary PNG masks (`#FFFFFF` = edit, `#000000` = keep) matching the base image's exact pixel dimensions (`gmcs-cjw.4`, [#2264]).
+- **NB3 Binary Mask Editing Mode on `/nano-banana`:** Add `supports_mask_edit` on `gemini-nano-banana-3` (`config/gemini_image_models.py`), server-side Pillow mask normalization (`normalize_binary_mask_png` / `decode_mask_data_url`) and `base_image` + `mask_image` Interactions API `image_metadata` annotations preserved via `extra_body["input"]` (`models/gemini.py`), a **Mask Edit** mode toggle (`?mode=mask_edit`) with optional Reference Media and a 1-click **Mask Edit** / **Mask Output** shortcut in the Actions row (`pages/gemini_image_generation.py`, `components/gemini_image/{controls,events}.py`), and `source_images_gcs` persistence of both base and mask assets (`gmcs-cjw.4`, [#2264]).
+
 ## [1.29.0] - 2026-12-11
 
 ### Added
@@ -278,6 +284,7 @@ git rebase --onto origin/main <old-base-commit> <your-feature-branch>
 ### Added
 - **Veo 3.1 GA Discovery Matrix & C2PA Provenance:** Integrate Veo 3.1 GA capabilities, video extension actions, and server-side C2PA Content Credentials inspection ([#960]).
 
+[1.29.0]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/d40508e5
 [1.28.0]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/19634cad
 [1.27.0]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/1bb6257c
 [1.26.0]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/7b37b75c
@@ -311,6 +318,7 @@ git rebase --onto origin/main <old-base-commit> <your-feature-branch>
 [1.7.6]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/e8f687ca
 [1.6.0]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/45f3d87e
 [1.4.0]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/c58dd1e0
+[#2264]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/pull/2264
 [#2262]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/pull/2262
 [#2260]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/pull/2260
 [#2235]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/pull/2235

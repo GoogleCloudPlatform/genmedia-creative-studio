@@ -14,7 +14,9 @@
 """Gemini Image Generation - Nano Banana."""
 
 import json
+import re
 import time
+import uuid
 from dataclasses import field
 
 import mesop as me
@@ -51,7 +53,9 @@ from components.header import header
 from components.image_thumbnail import image_thumbnail
 from components.library.events import LibrarySelectionChangeEvent
 from components.library.library_chooser_button import library_chooser_button
+from components.mask_editor.mask_editor import mask_editor
 from components.page_scaffold import page_frame, page_scaffold
+from components.pill import pill
 from components.snackbar import snackbar
 from components.styles import get_checkerboard_background
 from components.svg_icon.svg_icon import svg_icon
@@ -61,13 +65,16 @@ from config.gemini_image_models import (
     GEMINI_IMAGE_MODELS,
     MAX_CUSTOM_DIMENSION,
     MIN_CUSTOM_DIMENSION,
+    NB3_MASK_EDIT_SIZES,
     NB3_SVG_LAYERING_SIZES,
     get_gemini_image_model_config,
     parse_custom_dimensions,
 )
 from models.gemini import (
+    decode_mask_data_url,
     generate_image_from_prompt_and_images,
     generate_transformation_prompts,
+    normalize_binary_mask_png,
 )
 from models.upscale import get_image_resolution
 from services.c2pa_service import c2pa_service
@@ -144,6 +151,14 @@ class PageState:
     generated_has_alpha: bool = False
     generated_svg_uri: str = ""
     generated_svg_layer_count: int = 0
+    mask_base_image_gcs_uri: str = ""
+    mask_base_image_display_url: str = ""
+    mask_data_url: str = ""
+    mask_dimensions: str = ""
+    mask_has_strokes: bool = False
+    mask_coverage_pct: float = 0.0
+    mask_reset_token: int = 0
+    show_mask_editor_canvas: bool = True
     active_interaction_id: str = ""
     chain_turn_count: int = 0
     is_chained_followup: bool = False
@@ -254,6 +269,9 @@ def gemini_image_gen_page_content():
                 supports_interactions = bool(
                     model_config and model_config.supports_interactions,
                 )
+                supports_mask_edit = bool(
+                    model_config and model_config.supports_mask_edit,
+                )
                 supported_tasks = (
                     list(model_config.supported_tasks)
                     if model_config and model_config.supported_tasks
@@ -262,13 +280,18 @@ def gemini_image_gen_page_content():
                 effective_nb_mode = (
                     state.nb_mode if supports_interactions else "generate"
                 )
+                if effective_nb_mode == "mask_edit" and not supports_mask_edit:
+                    effective_nb_mode = "generate"
                 is_upscale_mode = effective_nb_mode == "upscale"
                 is_svg_mode = effective_nb_mode == "svg_layering"
+                is_mask_edit_mode = effective_nb_mode == "mask_edit"
 
                 if supports_interactions:
                     mode_buttons = [
                         me.ButtonToggleButton(
-                            label="Generate / Edit",
+                            label="Generate"
+                            if supports_mask_edit
+                            else "Generate / Edit",
                             value="generate",
                         ),
                     ]
@@ -284,6 +307,13 @@ def gemini_image_gen_page_content():
                             me.ButtonToggleButton(
                                 label="Layered SVG",
                                 value="svg_layering",
+                            ),
+                        )
+                    if supports_mask_edit:
+                        mode_buttons.append(
+                            me.ButtonToggleButton(
+                                label="Mask Edit",
+                                value="mask_edit",
                             ),
                         )
                     with me.box(
@@ -303,6 +333,7 @@ def gemini_image_gen_page_content():
                 if (
                     not is_upscale_mode
                     and not is_svg_mode
+                    and not is_mask_edit_mode
                     and state.is_chained_followup
                     and state.active_interaction_id
                 ):
@@ -382,6 +413,10 @@ def gemini_image_gen_page_content():
                     instruction_text = (
                         "Describe an illustration, logo, or poster to generate an editable layered SVG (+ PNG preview)"
                     )
+                elif is_mask_edit_mode:
+                    instruction_text = (
+                        "Select a base image, paint the region to edit on the right, and describe your edit"
+                    )
                 elif state.is_chained_followup and state.active_interaction_id:
                     instruction_text = (
                         "Describe your next edit (optionally add extra reference media)"
@@ -412,53 +447,175 @@ def gemini_image_gen_page_content():
                     if model_config
                     else default_mimes
                 )
+                image_only_mimes = [
+                    m for m in accepted_mimes if m.startswith("image/")
+                ] or ["image/png", "image/jpeg", "image/webp"]
                 if is_upscale_mode:
-                    accepted_mimes = [
-                        m for m in accepted_mimes if m.startswith("image/")
-                    ] or ["image/png", "image/jpeg", "image/webp"]
+                    accepted_mimes = image_only_mimes
 
-                with me.box(
-                    style=me.Style(
-                        display="flex",
-                        flex_direction="row",
-                        gap=16,
-                        margin=me.Margin(bottom=16),
-                        justify_content="center",
-                    ),
-                ):
-                    me.uploader(
-                        label="Upload Image" if is_upscale_mode else "Upload Media",
-                        on_upload=on_upload,
-                        multiple=not is_upscale_mode,
-                        accepted_file_types=accepted_mimes,
-                        style=me.Style(width="100%"),
-                        disabled=upload_disabled,
-                    )
-                    library_chooser_button(
-                        on_library_select=on_library_select,
-                        button_label="Choose from Library",
-                        disabled=upload_disabled,
-                    )
-                if state.uploaded_image_gcs_uris:
+                if is_mask_edit_mode:
                     with me.box(
                         style=me.Style(
                             display="flex",
-                            flex_wrap="wrap",
-                            gap=10,
+                            flex_direction="row",
+                            gap=12,
+                            margin=me.Margin(bottom=12),
                             justify_content="center",
-                            margin=me.Margin(bottom=16),
                         ),
                     ):
-                        for i, uri in enumerate(state.uploaded_image_display_urls):
+                        me.uploader(
+                            label="Upload Base Image",
+                            on_upload=on_mask_base_upload,
+                            multiple=False,
+                            accepted_file_types=image_only_mimes,
+                            style=me.Style(width="100%"),
+                        )
+                        library_chooser_button(
+                            on_library_select=on_mask_base_library_select,
+                            button_label="Choose Base",
+                        )
+                    if state.mask_base_image_display_url:
+                        with me.box(
+                            style=me.Style(
+                                display="flex",
+                                flex_direction="row",
+                                align_items="center",
+                                gap=12,
+                                padding=me.Padding.all(10),
+                                margin=me.Margin(bottom=12),
+                                border_radius=10,
+                                background=me.theme_var("surface-container-low"),
+                                border=me.Border.all(
+                                    me.BorderSide(
+                                        width=1,
+                                        style="solid",
+                                        color=me.theme_var("outline-variant"),
+                                    ),
+                                ),
+                            ),
+                        ):
                             image_thumbnail(
-                                image_uri=uri,
-                                index=i,
-                                on_remove=on_remove_image,
+                                image_uri=state.mask_base_image_display_url,
+                                index=0,
+                                on_remove=on_remove_mask_base,
                                 icon_size=18,
                             )
+                            with me.box(
+                                style=me.Style(
+                                    display="flex",
+                                    flex_direction="column",
+                                    gap=6,
+                                ),
+                            ):
+                                me.text(
+                                    "Base Image Loaded",
+                                    style=me.Style(font_size=13, font_weight="bold"),
+                                )
+                                if state.mask_has_strokes:
+                                    mask_label = (
+                                        f"Mask ready · {state.mask_coverage_pct:.1f}%"
+                                    )
+                                    pill(label=mask_label, pill_type="svg")
+                                else:
+                                    me.text(
+                                        "Paint a mask in the canvas →",
+                                        style=me.Style(
+                                            font_size=12,
+                                            color=me.theme_var("on-surface-variant"),
+                                        ),
+                                    )
+                    with me.box(style=me.Style(margin=me.Margin(bottom=16))):
+                        with me.expansion_panel(
+                            title=(
+                                f"Reference Media ({len(state.uploaded_image_gcs_uris)})"
+                                if state.uploaded_image_gcs_uris
+                                else "Reference Media (Optional)"
+                            ),
+                            icon="add_photo_alternate",
+                        ):
+                            with me.box(
+                                style=me.Style(
+                                    display="flex",
+                                    flex_direction="row",
+                                    gap=12,
+                                    margin=me.Margin(bottom=12),
+                                    justify_content="center",
+                                ),
+                            ):
+                                me.uploader(
+                                    label="Upload Ref",
+                                    on_upload=on_upload,
+                                    multiple=True,
+                                    accepted_file_types=accepted_mimes,
+                                    style=me.Style(width="100%"),
+                                    disabled=upload_disabled,
+                                )
+                                library_chooser_button(
+                                    on_library_select=on_library_select,
+                                    button_label="Choose Ref",
+                                    disabled=upload_disabled,
+                                )
+                            if state.uploaded_image_gcs_uris:
+                                with me.box(
+                                    style=me.Style(
+                                        display="flex",
+                                        flex_wrap="wrap",
+                                        gap=10,
+                                        justify_content="center",
+                                    ),
+                                ):
+                                    for i, uri in enumerate(
+                                        state.uploaded_image_display_urls,
+                                    ):
+                                        image_thumbnail(
+                                            image_uri=uri,
+                                            index=i,
+                                            on_remove=on_remove_image,
+                                            icon_size=18,
+                                        )
+                else:
+                    with me.box(
+                        style=me.Style(
+                            display="flex",
+                            flex_direction="row",
+                            gap=16,
+                            margin=me.Margin(bottom=16),
+                            justify_content="center",
+                        ),
+                    ):
+                        me.uploader(
+                            label="Upload Image" if is_upscale_mode else "Upload Media",
+                            on_upload=on_upload,
+                            multiple=not is_upscale_mode,
+                            accepted_file_types=accepted_mimes,
+                            style=me.Style(width="100%"),
+                            disabled=upload_disabled,
+                        )
+                        library_chooser_button(
+                            on_library_select=on_library_select,
+                            button_label="Choose from Library",
+                            disabled=upload_disabled,
+                        )
+                    if state.uploaded_image_gcs_uris:
+                        with me.box(
+                            style=me.Style(
+                                display="flex",
+                                flex_wrap="wrap",
+                                gap=10,
+                                justify_content="center",
+                                margin=me.Margin(bottom=16),
+                            ),
+                        ):
+                            for i, uri in enumerate(state.uploaded_image_display_urls):
+                                image_thumbnail(
+                                    image_uri=uri,
+                                    index=i,
+                                    on_remove=on_remove_image,
+                                    icon_size=18,
+                                )
                 if not is_upscale_mode:
                     me.textarea(
-                        label="Prompt",
+                        label="Edit Prompt" if is_mask_edit_mode else "Prompt",
                         rows=3,
                         max_rows=14,
                         autosize=True,
@@ -508,6 +665,8 @@ def gemini_image_gen_page_content():
                                     generating_label = "Upscaling Image..."
                                 elif is_svg_mode:
                                     generating_label = "Generating Layered SVG..."
+                                elif is_mask_edit_mode:
+                                    generating_label = "Applying Mask Edit..."
                                 else:
                                     generating_label = "Generating Images..."
                                 me.text(generating_label)
@@ -516,16 +675,27 @@ def gemini_image_gen_page_content():
                             cta_label = "Upscale Image"
                         elif is_svg_mode:
                             cta_label = "Generate Layered SVG"
+                        elif is_mask_edit_mode:
+                            cta_label = "Apply Mask Edit"
                         elif state.is_chained_followup and state.active_interaction_id:
                             cta_label = "Continue Session"
                         else:
                             cta_label = "Generate Images"
+                        cta_disabled = (
+                            (is_upscale_mode and not state.uploaded_image_gcs_uris)
+                            or (
+                                is_mask_edit_mode
+                                and (
+                                    not state.mask_base_image_gcs_uri
+                                    or not state.mask_has_strokes
+                                )
+                            )
+                        )
                         me.button(
                             cta_label,
                             on_click=generate_images,
                             type="raised",
-                            disabled=is_upscale_mode
-                            and not state.uploaded_image_gcs_uris,
+                            disabled=cta_disabled,
                         )
                         with me.content_button(on_click=on_clear_click, type="icon"):
                             me.icon("delete_sweep")
@@ -598,6 +768,14 @@ def gemini_image_gen_page_content():
                                         on_click=on_upscale_selected_click,
                                         type="stroked",
                                     )
+                                if supports_mask_edit:
+                                    me.button(
+                                        "Mask Output"
+                                        if is_mask_edit_mode
+                                        else "Mask Edit",
+                                        on_click=on_mask_edit_selected_click,
+                                        type="stroked",
+                                    )
                             # Stack the video actions so the row fits the narrow
                             # left panel.
                             with me.box(
@@ -620,7 +798,7 @@ def gemini_image_gen_page_content():
                                 )
 
                 # Image presets
-                if not is_upscale_mode and not is_svg_mode and (
+                if not is_upscale_mode and not is_svg_mode and not is_mask_edit_mode and (
                     state.generated_image_urls or state.uploaded_image_gcs_uris
                 ):
                     with me.box(
@@ -669,6 +847,7 @@ def gemini_image_gen_page_content():
                 if (
                     not is_upscale_mode
                     and not is_svg_mode
+                    and not is_mask_edit_mode
                     and state.generation_complete
                     and not state.suggested_transformations
                     and state.generated_image_urls
@@ -731,26 +910,140 @@ def gemini_image_gen_page_content():
                                         svg_icon(icon_name="image_edit_auto")
                                         me.text(transformation["title"])
 
-            # Right column (generated images)
+            # Right column (mask editor canvas or generated images)
             with me.box(
                 style=me.Style(
                     flex_grow=1,
                     display="flex",
                     flex_direction="column",
                     align_items="center",
-                    justify_content="center",
+                    justify_content="flex-start" if is_mask_edit_mode else "center",
                     border_radius=12,
                     padding=me.Padding.all(16),
                     min_height=400,
+                    min_width=0,
                 ),
             ):
-                gemini_image_gallery(
-                    state=state,
-                    app_state=app_state,
-                    on_thumbnail_click=on_thumbnail_click,
-                    custom_placeholder_icon="banana",
-                    on_preview_backdrop_change=on_preview_backdrop_change,
-                )
+                if is_mask_edit_mode:
+                    if state.mask_base_image_display_url and (
+                        state.show_mask_editor_canvas
+                        or not state.generated_image_urls
+                    ):
+                        if state.generated_image_urls:
+                            with me.box(
+                                style=me.Style(
+                                    width="100%",
+                                    display="flex",
+                                    flex_direction="row",
+                                    align_items="center",
+                                    justify_content="space-between",
+                                    margin=me.Margin(bottom=12),
+                                ),
+                            ):
+                                me.text(
+                                    "Mask Editor Canvas",
+                                    type="headline-6",
+                                )
+                                me.button(
+                                    "View Latest Result",
+                                    on_click=on_view_mask_result_click,
+                                    type="stroked",
+                                    style=CHIP_STYLE,
+                                )
+                        mask_editor(
+                            base_image_url=state.mask_base_image_display_url,
+                            initial_mask_data_url=state.mask_data_url,
+                            reset_token=state.mask_reset_token,
+                            on_mask_change=on_mask_change,
+                            key="nb3_mask_editor",
+                        )
+                    elif state.generated_image_urls:
+                        with me.box(
+                            style=me.Style(
+                                width="100%",
+                                display="flex",
+                                flex_direction="row",
+                                align_items="center",
+                                justify_content="space-between",
+                                flex_wrap="wrap",
+                                gap=8,
+                                margin=me.Margin(bottom=12),
+                            ),
+                        ):
+                            me.text("Mask Edit Result", type="headline-6")
+                            with me.box(
+                                style=me.Style(
+                                    display="flex",
+                                    flex_direction="row",
+                                    gap=8,
+                                ),
+                            ):
+                                me.button(
+                                    "Back to Mask Canvas",
+                                    on_click=on_toggle_mask_canvas_click,
+                                    type="stroked",
+                                    style=CHIP_STYLE,
+                                )
+                                me.button(
+                                    "Mask This Output",
+                                    on_click=on_mask_edit_selected_click,
+                                    type="stroked",
+                                    style=CHIP_STYLE,
+                                )
+                        gemini_image_gallery(
+                            state=state,
+                            app_state=app_state,
+                            on_thumbnail_click=on_thumbnail_click,
+                            custom_placeholder_icon="banana",
+                            on_preview_backdrop_change=on_preview_backdrop_change,
+                        )
+                    else:
+                        with me.box(
+                            style=me.Style(
+                                width="100%",
+                                flex_grow=1,
+                                display="flex",
+                                flex_direction="column",
+                                align_items="center",
+                                justify_content="center",
+                                gap=12,
+                                padding=me.Padding.all(32),
+                                border_radius=12,
+                                background=me.theme_var("surface-container-low"),
+                                border=me.Border.all(
+                                    me.BorderSide(
+                                        width=1,
+                                        style="dashed",
+                                        color=me.theme_var("outline-variant"),
+                                    ),
+                                ),
+                            ),
+                        ):
+                            me.icon(
+                                "brush",
+                                style=me.Style(
+                                    font_size=64,
+                                    color=me.theme_var("primary"),
+                                ),
+                            )
+                            me.text("Interactive Mask Editor", type="headline-6")
+                            me.text(
+                                "Upload or choose a Base Image in the left panel to paint a binary edit mask.",
+                                style=me.Style(
+                                    font_size=14,
+                                    color=me.theme_var("on-surface-variant"),
+                                    text_align="center",
+                                    max_width=420,
+                                ),
+                            )
+                else:
+                    gemini_image_gallery(
+                        state=state,
+                        app_state=app_state,
+                        on_thumbnail_click=on_thumbnail_click,
+                        custom_placeholder_icon="banana",
+                        on_preview_backdrop_change=on_preview_backdrop_change,
+                    )
         snackbar(is_visible=state.show_snackbar, label=state.snackbar_message)
 
 
@@ -831,6 +1124,152 @@ def on_remove_image(e: me.ClickEvent):
     yield
 
 
+def _reset_mask_strokes(state: PageState) -> None:
+    """Reset painted mask stroke data and trigger canvas reset."""
+    state.mask_data_url = ""
+    state.mask_dimensions = ""
+    state.mask_has_strokes = False
+    state.mask_coverage_pct = 0.0
+    state.mask_reset_token += 1
+
+
+def _parse_resolution_dims(resolution_str: str | None) -> tuple[int, int] | None:
+    """Parse an arbitrary ``WIDTHxHEIGHT`` resolution string into ``(w, h)``."""
+    if not resolution_str:
+        return None
+    match = re.match(r"^(\d+)[xX](\d+)$", resolution_str.strip())
+    if not match:
+        return None
+    w, h = int(match.group(1)), int(match.group(2))
+    if w <= 0 or h <= 0:
+        return None
+    return w, h
+
+
+def on_mask_base_upload(e: me.UploadEvent):
+    """Upload a base image for interactive binary mask editing."""
+    state = me.state(PageState)
+    if not e.files:
+        return
+    file = e.files[0]
+    if file.name.lower().endswith(".svg") or file.mime_type == "image/svg+xml":
+        yield from show_snackbar(
+            state,
+            "Mask editing requires a raster base image (PNG, JPEG, or WebP).",
+        )
+        return
+    gcs_url = store_to_gcs(
+        "gemini_image_gen_references",
+        file.name,
+        file.mime_type,
+        file.getvalue(),
+    )
+    state.mask_base_image_gcs_uri = gcs_url
+    state.mask_base_image_display_url = create_display_url(gcs_url)
+    _reset_mask_strokes(state)
+    state.show_mask_editor_canvas = True
+    yield
+
+
+def on_mask_base_library_select(e: LibrarySelectionChangeEvent):
+    """Select an existing Library raster image as the mask edit base image."""
+    state = me.state(PageState)
+    if not e.gcs_uri or e.gcs_uri.split("?", 1)[0].lower().endswith(".svg"):
+        yield from show_snackbar(
+            state,
+            "Mask editing requires a raster base image (PNG, JPEG, or WebP).",
+        )
+        return
+    state.mask_base_image_gcs_uri = e.gcs_uri
+    state.mask_base_image_display_url = create_display_url(e.gcs_uri)
+    _reset_mask_strokes(state)
+    state.show_mask_editor_canvas = True
+    yield
+
+
+def on_remove_mask_base(e: me.ClickEvent):
+    """Remove the loaded base image and clear the mask canvas."""
+    state = me.state(PageState)
+    state.mask_base_image_gcs_uri = ""
+    state.mask_base_image_display_url = ""
+    _reset_mask_strokes(state)
+    state.show_mask_editor_canvas = True
+    yield
+
+
+def on_mask_change(e: me.WebEvent):
+    """Receive exported strict binary PNG mask data from <mask-editor>."""
+    state = me.state(PageState)
+    payload = e.value if isinstance(e.value, dict) else {}
+    has_mask = bool(payload.get("hasMask"))
+    data_url = str(payload.get("dataUrl") or "") if has_mask else ""
+    width = int(payload.get("width") or 0)
+    height = int(payload.get("height") or 0)
+    coverage = float(payload.get("coveragePct") or 0.0)
+    state.mask_has_strokes = has_mask and bool(data_url)
+    state.mask_data_url = data_url
+    state.mask_dimensions = f"{width}x{height}" if width > 0 and height > 0 else ""
+    state.mask_coverage_pct = coverage if state.mask_has_strokes else 0.0
+    yield
+
+
+def on_toggle_mask_canvas_click(e: me.ClickEvent):
+    """Return to the interactive mask editor canvas with prior strokes intact."""
+    state = me.state(PageState)
+    state.show_mask_editor_canvas = True
+    yield
+
+
+def on_view_mask_result_click(e: me.ClickEvent):
+    """Switch the right column back to the latest mask-edited image result."""
+    state = me.state(PageState)
+    if state.generated_image_urls:
+        state.show_mask_editor_canvas = False
+    yield
+
+
+def on_mask_edit_selected_click(e: me.ClickEvent):
+    """Promote the selected generated image into NB3 Mask Edit mode."""
+    state = me.state(PageState)
+    if not state.selected_image_url:
+        yield from show_snackbar(state, "Please select an image to mask-edit.")
+        return
+    if state.selected_image_url.split("?", 1)[0].lower().endswith(".svg"):
+        yield from show_snackbar(
+            state,
+            "Mask editing requires a raster image (PNG or JPEG).",
+        )
+        return
+    gcs_uri = https_url_to_gcs_uri(state.selected_image_url)
+    state.nb_mode = "mask_edit"
+    state.use_custom_dimensions = False
+    state.background = "auto"
+    if state.image_size not in NB3_MASK_EDIT_SIZES:
+        state.image_size = ""
+    state.mask_base_image_gcs_uri = gcs_uri
+    state.mask_base_image_display_url = create_display_url(gcs_uri)
+    _reset_mask_strokes(state)
+    state.show_mask_editor_canvas = True
+    state.generated_image_urls = []
+    state.generated_gcs_uris = []
+    state.generated_image_captions = []
+    state.generated_resolution = ""
+    state.generated_has_alpha = False
+    state.generated_svg_uri = ""
+    state.generated_svg_layer_count = 0
+    state.selected_image_url = ""
+    state.generation_time = 0.0
+    state.generation_complete = False
+    state.thoughts = ""
+    state.grounding_info = ""
+    state.c2pa_manifests = {}
+    state.active_interaction_id = ""
+    state.chain_turn_count = 0
+    state.is_chained_followup = False
+    state.chained_preview_url = ""
+    yield
+
+
 def on_clear_click(e: me.ClickEvent):
     """Resets the entire page state to its initial values, clearing all inputs and outputs."""
     state = me.state(PageState)
@@ -841,6 +1280,10 @@ def on_clear_click(e: me.ClickEvent):
     state.generated_has_alpha = False
     state.generated_svg_uri = ""
     state.generated_svg_layer_count = 0
+    state.mask_base_image_gcs_uri = ""
+    state.mask_base_image_display_url = ""
+    _reset_mask_strokes(state)
+    state.show_mask_editor_canvas = True
     state.prompt = ""
     state.uploaded_image_gcs_uris = []
     state.uploaded_image_display_urls = []
@@ -1067,6 +1510,12 @@ def on_continue_click(e: me.ClickEvent):
         state.is_chained_followup = False
         state.chained_preview_url = ""
 
+    if not state.image_size:
+        state.image_size = (
+            model_cfg.supported_image_sizes[0]
+            if model_cfg and model_cfg.supported_image_sizes
+            else "1K"
+        )
     state.generated_image_urls = []
     state.generated_gcs_uris = []
     state.generated_image_captions = []
@@ -1126,8 +1575,14 @@ def _generate_and_save(
 
     model_cfg = get_gemini_image_model_config(state.selected_model)
     supports_interactions = bool(model_cfg and model_cfg.supports_interactions)
+    supports_mask_edit = bool(model_cfg and model_cfg.supports_mask_edit)
     is_upscale = bool(supports_interactions and state.nb_mode == "upscale")
     is_svg_layering = bool(supports_interactions and state.nb_mode == "svg_layering")
+    is_mask_edit = bool(
+        supports_interactions and supports_mask_edit and state.nb_mode == "mask_edit",
+    )
+    mask_base_uri: str | None = None
+    mask_gcs_uri: str | None = None
 
     if is_upscale:
         if not input_gcs_uris:
@@ -1169,6 +1624,64 @@ def _generate_and_save(
         prev_interaction_id = None
         should_store = False
         task = "svg_layering"
+    elif is_mask_edit:
+        if not state.mask_base_image_gcs_uri:
+            yield from show_snackbar(
+                state,
+                "Please upload or choose a Base Image to edit.",
+            )
+            return
+        if not state.mask_has_strokes or not state.mask_data_url:
+            yield from show_snackbar(
+                state,
+                "Please paint a mask region (or upload a binary PNG mask) first.",
+            )
+            return
+        if not (base_prompt or "").strip():
+            yield from show_snackbar(
+                state,
+                "Please enter a prompt describing the masked edit.",
+            )
+            return
+        try:
+            raw_mask_bytes = decode_mask_data_url(state.mask_data_url)
+            target_dims = _parse_resolution_dims(state.mask_dimensions)
+            if target_dims is None:
+                target_dims = _parse_resolution_dims(
+                    get_image_resolution(state.mask_base_image_gcs_uri),
+                )
+            normalized_mask_bytes, _, white_pixels = normalize_binary_mask_png(
+                raw_mask_bytes,
+                target_size=target_dims,
+            )
+        except Exception as ex:
+            yield from show_snackbar(state, f"Invalid mask image: {ex}")
+            return
+        if white_pixels == 0:
+            yield from show_snackbar(
+                state,
+                "The mask has no editable (white) pixels. Paint or invert the mask first.",
+            )
+            return
+
+        mask_base_uri = state.mask_base_image_gcs_uri
+        mask_gcs_uri = store_to_gcs(
+            folder="gemini_image_gen_masks",
+            file_name=f"mask_{uuid.uuid4()}.png",
+            mime_type="image/png",
+            contents=normalized_mask_bytes,
+        )
+        effective_image_size = (
+            state.image_size if state.image_size in NB3_MASK_EDIT_SIZES else ""
+        )
+        effective_aspect_ratio = ""
+        effective_bg = "auto"
+        effective_mime = state.output_mime_type or "image/png"
+        final_prompt = base_prompt
+        effective_inputs = list(input_gcs_uris)
+        prev_interaction_id = None
+        should_store = True
+        task = None
     else:
         effective_image_size = state.image_size
         effective_aspect_ratio = state.aspect_ratio
@@ -1213,6 +1726,12 @@ def _generate_and_save(
         should_store = supports_interactions
         task = None
 
+    persisted_sources = (
+        [mask_base_uri, mask_gcs_uri, *effective_inputs]
+        if is_mask_edit and mask_base_uri and mask_gcs_uri
+        else effective_inputs
+    )
+
     state.generated_svg_uri = ""
     state.generated_svg_layer_count = 0
     state.is_generating = True
@@ -1223,24 +1742,40 @@ def _generate_and_save(
     original_resolution = (
         get_image_resolution(effective_inputs[0])
         if is_upscale and effective_inputs
-        else None
+        else (
+            state.mask_dimensions or get_image_resolution(mask_base_uri)
+            if is_mask_edit and mask_base_uri
+            else None
+        )
     )
     item_mode = (
-        "svg_layering" if is_svg_layering else ("upscale" if is_upscale else None)
+        "mask_edit"
+        if is_mask_edit
+        else (
+            "svg_layering" if is_svg_layering else ("upscale" if is_upscale else None)
+        )
     )
     item_comment = (
-        "layered SVG by nano banana 3"
-        if is_svg_layering
+        "mask edited by nano banana 3"
+        if is_mask_edit
         else (
-            "upscaled by nano banana 3"
-            if is_upscale
-            else "generated by gemini image generation"
+            "layered SVG by nano banana 3"
+            if is_svg_layering
+            else (
+                "upscaled by nano banana 3"
+                if is_upscale
+                else "generated by gemini image generation"
+            )
         )
     )
     file_prefix = (
-        "gemini_svg"
-        if is_svg_layering
-        else ("gemini_upscale" if is_upscale else "gemini_image")
+        "gemini_mask_edit"
+        if is_mask_edit
+        else (
+            "gemini_svg"
+            if is_svg_layering
+            else ("gemini_upscale" if is_upscale else "gemini_image")
+        )
     )
     meta: dict[str, object] = {}
     try:
@@ -1252,10 +1787,12 @@ def _generate_and_save(
                 gcs_folder="gemini_image_generations",
                 file_prefix=file_prefix,
                 candidate_count=1,
-                image_size=effective_image_size,
-                use_search=False if (is_upscale or is_svg_layering) else state.use_search,
+                image_size=effective_image_size or None,
+                use_search=False
+                if (is_upscale or is_svg_layering or is_mask_edit)
+                else state.use_search,
                 use_image_search=False
-                if (is_upscale or is_svg_layering)
+                if (is_upscale or is_svg_layering or is_mask_edit)
                 else state.use_image_search,
                 thinking_level=None if is_upscale else state.thinking_level,
                 include_thoughts=False if is_upscale else state.include_thoughts,
@@ -1264,6 +1801,8 @@ def _generate_and_save(
                 metadata_out=meta,
                 background=effective_bg,
                 task=task,
+                base_image=mask_base_uri,
+                mask_image=mask_gcs_uri,
                 previous_interaction_id=prev_interaction_id,
                 store_interaction=should_store,
             )
@@ -1284,14 +1823,14 @@ def _generate_and_save(
             item = MediaItem(
                 prompt=final_prompt,
                 mime_type="image/svg+xml" if is_svg_layering else effective_mime,
-                aspect=effective_aspect_ratio or effective_image_size,
-                image_size=effective_image_size,
+                aspect=effective_aspect_ratio or effective_image_size or None,
+                image_size=effective_image_size or None,
                 original_resolution=original_resolution,
                 mode=item_mode,
                 background=effective_bg if effective_bg != "auto" else None,
                 interaction_id=new_interaction_id or None,
                 user_email=app_state.user_email,
-                source_images_gcs=effective_inputs,
+                source_images_gcs=persisted_sources,
                 comment=item_comment,
                 model=state.selected_model,
                 related_media_item_id=state.previous_media_item_id,
@@ -1311,6 +1850,8 @@ def _generate_and_save(
             state.generated_gcs_uris = gcs_uris
             state.generated_image_urls = [create_display_url(uri) for uri in gcs_uris]
             state.generated_image_captions = captions
+            if is_mask_edit and gcs_uris:
+                state.show_mask_editor_canvas = False
 
             if gcs_uris:
                 resolutions = meta.get("resolutions") or []
@@ -1371,10 +1912,10 @@ def _generate_and_save(
                 captions=captions,
                 prompt=final_prompt,
                 mime_type=primary_mime,
-                aspect=effective_aspect_ratio or effective_image_size,
+                aspect=effective_aspect_ratio or effective_image_size or None,
                 resolution=state.generated_resolution or None,
                 original_resolution=original_resolution,
-                image_size=effective_image_size,
+                image_size=effective_image_size or None,
                 mode=item_mode,
                 background=effective_bg if effective_bg != "auto" else None,
                 has_alpha=primary_has_alpha,
@@ -1382,7 +1923,7 @@ def _generate_and_save(
                 svg_layer_count=primary_svg_layers if primary_svg_uri else None,
                 interaction_id=new_interaction_id or None,
                 user_email=app_state.user_email,
-                source_images_gcs=effective_inputs,
+                source_images_gcs=persisted_sources,
                 comment=item_comment,
                 model=state.selected_model,
                 related_media_item_id=state.previous_media_item_id,
@@ -1399,13 +1940,13 @@ def _generate_and_save(
         item = MediaItem(
             prompt=final_prompt,
             mime_type="image/svg+xml" if is_svg_layering else effective_mime,
-            aspect=effective_aspect_ratio or effective_image_size,
-            image_size=effective_image_size,
+            aspect=effective_aspect_ratio or effective_image_size or None,
+            image_size=effective_image_size or None,
             original_resolution=original_resolution,
             mode=item_mode,
             background=effective_bg if effective_bg != "auto" else None,
             user_email=app_state.user_email,
-            source_images_gcs=effective_inputs,
+            source_images_gcs=persisted_sources,
             comment=item_comment,
             model=state.selected_model,
             related_media_item_id=state.previous_media_item_id,
@@ -1455,21 +1996,26 @@ def on_load(e: me.LoadEvent):
     # This flag ensures the logic runs only once on initial page load,
     # not on subsequent yields or interactions.
     mode_param = me.query_params.get("mode")
-    if mode_param in ("upscale", "svg_layering"):
+    if mode_param in ("upscale", "svg_layering", "mask_edit"):
         model_cfg = get_gemini_image_model_config(state.selected_model)
         if model_cfg and model_cfg.supports_interactions:
-            state.nb_mode = mode_param
-            state.use_custom_dimensions = False
-            if (
-                mode_param == "upscale"
-                and state.image_size not in model_cfg.supported_upscale_sizes
-            ):
-                state.image_size = "4K"
-            elif (
-                mode_param == "svg_layering"
-                and state.image_size not in NB3_SVG_LAYERING_SIZES
-            ):
-                state.image_size = NB3_SVG_LAYERING_SIZES[0]
+            if mode_param != "mask_edit" or model_cfg.supports_mask_edit:
+                state.nb_mode = mode_param
+                state.use_custom_dimensions = False
+                if (
+                    mode_param == "upscale"
+                    and state.image_size not in model_cfg.supported_upscale_sizes
+                ):
+                    state.image_size = "4K"
+                elif (
+                    mode_param == "svg_layering"
+                    and state.image_size not in NB3_SVG_LAYERING_SIZES
+                ):
+                    state.image_size = NB3_SVG_LAYERING_SIZES[0]
+                elif mode_param == "mask_edit":
+                    if state.image_size not in NB3_MASK_EDIT_SIZES:
+                        state.image_size = ""
+                    state.show_mask_editor_canvas = True
 
     image_uri = me.query_params.get("image_uri")
     if image_uri:
@@ -1480,7 +2026,13 @@ def on_load(e: me.LoadEvent):
             base_url = image_uri.split("?")[0]
             final_gcs_uri = https_url_to_gcs_uri(base_url)
 
-        if final_gcs_uri and final_gcs_uri not in state.uploaded_image_gcs_uris:
+        if state.nb_mode == "mask_edit" and final_gcs_uri:
+            if not final_gcs_uri.split("?", 1)[0].lower().endswith(".svg"):
+                state.mask_base_image_gcs_uri = final_gcs_uri
+                state.mask_base_image_display_url = create_display_url(final_gcs_uri)
+                _reset_mask_strokes(state)
+                state.show_mask_editor_canvas = True
+        elif final_gcs_uri and final_gcs_uri not in state.uploaded_image_gcs_uris:
             state.uploaded_image_gcs_uris.append(final_gcs_uri)
             state.uploaded_image_display_urls.append(
                 create_display_url(final_gcs_uri),

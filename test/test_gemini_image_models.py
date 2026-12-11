@@ -118,6 +118,7 @@ def test_gemini_nano_banana_3_config_lookup_and_capabilities() -> None:
     assert by_short.supports_thinking is True
     assert by_short.supported_thinking_levels == ["MINIMAL", "MEDIUM", "HIGH"]
     assert by_short.supports_interactions is True
+    assert by_short.supports_mask_edit is True
     assert by_short.supported_backgrounds == ["auto", "opaque", "transparent"]
     assert by_short.supported_upscale_sizes == ["2K", "4K", "8K"]
     assert by_short.supported_tasks == ["upscale", "svg_layering"]
@@ -1314,3 +1315,358 @@ def test_nb3_phase3_svg_ui_persistence_and_library_guards(
     # Raster PNG URLs still navigate normally.
     lib_mod.handle_edit_click(SimpleNamespace(value={"url": "/media/bucket/preview.png"}))
     assert len(nav_calls) == 1
+
+
+def test_nb3_binary_mask_normalization_and_data_url_decoding() -> None:
+    """Verify binary mask decoding, strict 0/255 thresholding, NEAREST resize, and alpha fallback."""
+    # 1. Grayscale image with anti-aliased edge values (127 -> black, 128/200 -> white)
+    raw_img = Image.new("L", (4, 4), color=0)
+    raw_img.putpixel((0, 0), 127)
+    raw_img.putpixel((1, 0), 128)
+    raw_img.putpixel((2, 0), 200)
+    buf = io.BytesIO()
+    raw_img.save(buf, format="PNG")
+    data_url = f"data:image/png;base64,{base64.b64encode(buf.getvalue()).decode('ascii')}"
+
+    decoded = gemini_mod.decode_mask_data_url(data_url)
+    assert decoded == buf.getvalue()
+
+    norm_bytes, dims, white_px = gemini_mod.normalize_binary_mask_png(
+        decoded,
+        target_size=(8, 8),
+    )
+    assert dims == (8, 8)
+    assert white_px > 0
+    with Image.open(io.BytesIO(norm_bytes)) as out:
+        assert out.format == "PNG"
+        assert out.mode == "RGB"
+        assert out.size == (8, 8)
+        raw_rgb = out.tobytes()
+        unique_pixels = {
+            (raw_rgb[i], raw_rgb[i + 1], raw_rgb[i + 2])
+            for i in range(0, len(raw_rgb), 3)
+        }
+        assert unique_pixels.issubset({(0, 0, 0), (255, 255, 255)})
+        assert (255, 255, 255) in unique_pixels
+        assert (0, 0, 0) in unique_pixels
+
+    # 2. Alpha-only mask (dark strokes painted on transparent RGBA background)
+    alpha_img = Image.new("RGBA", (8, 8), color=(0, 0, 0, 0))
+    for x in range(2, 6):
+        for y in range(2, 6):
+            alpha_img.putpixel((x, y), (10, 10, 10, 255))
+    abuf = io.BytesIO()
+    alpha_img.save(abuf, format="PNG")
+    _, a_dims, a_white = gemini_mod.normalize_binary_mask_png(abuf.getvalue())
+    assert a_dims == (8, 8)
+    assert a_white == 16
+
+    # 3. All-black mask reports 0 editable pixels
+    black_buf = io.BytesIO()
+    Image.new("RGB", (8, 8), color=(0, 0, 0)).save(black_buf, format="PNG")
+    _, _, black_white = gemini_mod.normalize_binary_mask_png(black_buf.getvalue())
+    assert black_white == 0
+
+    # 4. Data URL error guards
+    with pytest.raises(GenerationError, match="empty"):
+        gemini_mod.decode_mask_data_url("")
+    with pytest.raises(GenerationError, match="image data URL"):
+        gemini_mod.decode_mask_data_url("data:text/plain;base64,aGk=")
+    with pytest.raises(GenerationError, match="base64"):
+        gemini_mod.decode_mask_data_url("data:image/png;base64,!!!not-b64!!!")
+
+
+def test_nb3_mask_edit_request_builder_and_gaos_wire_serialization() -> None:
+    """Verify base_image+mask_image annotations, guards, and google-genai extra_body preservation."""
+    nb3_cfg = get_gemini_image_model_config("gemini-nano-banana-3")
+    nb21_cfg = get_gemini_image_model_config("gemini-nano-banana-2.1")
+    assert nb3_cfg is not None
+    assert nb21_cfg is not None
+    assert nb21_cfg.supports_mask_edit is False
+
+    req = gemini_mod._build_nb3_interaction_request(
+        model_name=nb3_cfg.model_name,
+        model_cfg=nb3_cfg,
+        prompt="Replace the masked jacket with the denim jacket from the reference photo.",
+        images=["gs://b/denim_ref.jpg"],
+        aspect_ratio="",
+        image_size="2K",
+        output_mime_type="image/png",
+        base_image="gs://b/portrait.jpg",
+        mask_image="gs://b/mask.png",
+        thinking_level="MEDIUM",
+        include_thoughts=True,
+        store_interaction=True,
+    )
+    assert req["store"] is True
+    assert req["response_format"] == [
+        {"type": "text"},
+        {"type": "image", "mime_type": "image/png", "image_size": "2K"},
+    ]
+    content = req["input"][0]["content"]
+    assert len(content) == 4
+    assert content[0] == {
+        "type": "image",
+        "mime_type": "image/jpeg",
+        "uri": "gs://b/portrait.jpg",
+        "annotations": [{"type": "image_metadata", "reference_type": "base_image"}],
+    }
+    assert content[1] == {
+        "type": "image",
+        "mime_type": "image/png",
+        "uri": "gs://b/mask.png",
+        "annotations": [{"type": "image_metadata", "reference_type": "mask"}],
+    }
+    assert content[2] == {
+        "type": "image",
+        "mime_type": "image/jpeg",
+        "uri": "gs://b/denim_ref.jpg",
+    }
+    assert content[3]["type"] == "text"
+    assert req["extra_body"]["input"] == req["input"]
+
+    # Validation guards
+    with pytest.raises(GenerationError, match="provided together"):
+        gemini_mod._build_nb3_interaction_request(
+            model_name=nb3_cfg.model_name,
+            model_cfg=nb3_cfg,
+            prompt="Add sunglasses",
+            images=[],
+            base_image="gs://b/portrait.jpg",
+        )
+    with pytest.raises(GenerationError, match="provided together"):
+        gemini_mod._build_nb3_interaction_request(
+            model_name=nb3_cfg.model_name,
+            model_cfg=nb3_cfg,
+            prompt="Add sunglasses",
+            images=[],
+            mask_image="gs://b/mask.png",
+        )
+    with pytest.raises(GenerationError, match="lossless PNG"):
+        gemini_mod._build_nb3_interaction_request(
+            model_name=nb3_cfg.model_name,
+            model_cfg=nb3_cfg,
+            prompt="Add sunglasses",
+            images=[],
+            base_image="gs://b/portrait.jpg",
+            mask_image="gs://b/mask.jpg",
+        )
+    with pytest.raises(GenerationError, match="prompt"):
+        gemini_mod._build_nb3_interaction_request(
+            model_name=nb3_cfg.model_name,
+            model_cfg=nb3_cfg,
+            prompt="   ",
+            images=[],
+            base_image="gs://b/portrait.jpg",
+            mask_image="gs://b/mask.png",
+        )
+    with pytest.raises(GenerationError, match="cannot be combined"):
+        gemini_mod._build_nb3_interaction_request(
+            model_name=nb3_cfg.model_name,
+            model_cfg=nb3_cfg,
+            prompt="Add sunglasses",
+            images=[],
+            task="upscale",
+            base_image="gs://b/portrait.jpg",
+            mask_image="gs://b/mask.png",
+        )
+    with pytest.raises(GenerationError, match="not supported by model"):
+        gemini_mod.generate_image_from_prompt_and_images(
+            prompt="Add sunglasses",
+            images=[],
+            aspect_ratio="",
+            model_name="gemini-nano-banana-2.1",
+            base_image="gs://b/portrait.jpg",
+            mask_image="gs://b/mask.png",
+        )
+
+    # Regression check against google-genai 2.22.0 ImageContent serializer:
+    # Verify extra_body["input"] preserves image_metadata annotations on the wire JSON.
+    from google.genai._gaos import models as gaos_models
+    from google.genai._gaos import utils as gaos_utils
+
+    body_kwargs = {k: v for k, v in req.items() if k != "extra_body"}
+    unmarshaled = gaos_utils.unmarshal(
+        {"body": body_kwargs},
+        gaos_models.CreateInteractionRequest,
+    )
+    serialized = gaos_utils.serialize_request_body(
+        unmarshaled.body,
+        False,
+        False,
+        "json",
+        gaos_models.CreateInteractionRequestBody,
+        extra_body=req["extra_body"],
+    )
+    wire = json.loads(serialized.content)
+    wire_parts = wire["input"][0]["content"]
+    assert wire_parts[0]["annotations"] == [
+        {"type": "image_metadata", "reference_type": "base_image"},
+    ]
+    assert wire_parts[1]["annotations"] == [
+        {"type": "image_metadata", "reference_type": "mask"},
+    ]
+
+
+def test_nb3_phase4_mask_edit_ui_events_and_persistence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify Mask Edit mode switching, <mask-editor> events, mask upload, and persistence."""
+    import pages.gemini_image_generation as page_mod
+    from common.metadata import MediaItem
+    from components.gemini_image.events import get_on_nb_mode_change
+
+    # 1. Switching to mask_edit promotes an existing uploaded raster image to base image
+    ev_state = page_mod.PageState(
+        selected_model="gemini-nano-banana-3",
+        image_size="8K",
+        use_custom_dimensions=True,
+        background="transparent",
+        uploaded_image_gcs_uris=["gs://bucket/photo.png"],
+        uploaded_image_display_urls=["/media/bucket/photo.png"],
+        active_interaction_id="v1_old",
+        chain_turn_count=1,
+        is_chained_followup=True,
+    )
+    monkeypatch.setattr("components.gemini_image.events.me.state", lambda _cls: ev_state)
+    mode_handler = get_on_nb_mode_change(page_mod.PageState)
+    mode_handler(SimpleNamespace(value="mask_edit"))
+    assert ev_state.nb_mode == "mask_edit"
+    assert ev_state.image_size == ""
+    assert ev_state.use_custom_dimensions is False
+    assert ev_state.background == "auto"
+    assert ev_state.mask_base_image_gcs_uri == "gs://bucket/photo.png"
+    assert ev_state.mask_base_image_display_url == "/media/bucket/photo.png"
+    assert ev_state.uploaded_image_gcs_uris == []
+    assert ev_state.active_interaction_id == ""
+
+    # Switching back to generate restores non-empty default image size
+    mode_handler(SimpleNamespace(value="generate"))
+    assert ev_state.nb_mode == "generate"
+    assert ev_state.image_size == "1K"
+
+    # 2. Full /nano-banana Mask Edit flow -> on_mask_change -> _generate_and_save
+    mask_state = page_mod.PageState(
+        selected_model="gemini-nano-banana-3",
+        nb_mode="mask_edit",
+        image_size="",
+        output_mime_type="image/png",
+        mask_base_image_gcs_uri="gs://bucket/base.png",
+        mask_base_image_display_url="/media/bucket/base.png",
+        uploaded_image_gcs_uris=["gs://bucket/extra_ref.png"],
+        uploaded_image_display_urls=["/media/bucket/extra_ref.png"],
+    )
+    fake_app_state = SimpleNamespace(user_email="editor@example.com", theme_mode="light")
+    monkeypatch.setattr(
+        page_mod.me,
+        "state",
+        lambda cls: mask_state if cls is page_mod.PageState else fake_app_state,
+    )
+    persisted: list[MediaItem] = []
+    monkeypatch.setattr(
+        page_mod,
+        "add_media_item_to_firestore",
+        lambda item: (setattr(item, "id", f"mask-doc-{len(persisted) + 1}"), persisted.append(item)),
+    )
+    monkeypatch.setattr(page_mod, "create_display_url", lambda uri: f"/media/{uri[5:]}")
+    monkeypatch.setattr(page_mod.c2pa_service, "read_manifest", lambda _uri: None)
+    snackbars: list[str] = []
+    monkeypatch.setattr(
+        page_mod,
+        "show_snackbar",
+        lambda _s, msg: (snackbars.append(msg), iter([None]))[1],
+    )
+
+    uploaded_masks: list[tuple[str, str, str, bytes]] = []
+
+    def fake_store_to_gcs(
+        *,
+        folder: str,
+        file_name: str,
+        mime_type: str,
+        contents: bytes,
+    ) -> str:
+        uploaded_masks.append((folder, file_name, mime_type, contents))
+        return f"gs://bucket/{folder}/{file_name}"
+
+    monkeypatch.setattr(page_mod, "store_to_gcs", fake_store_to_gcs)
+
+    captured_calls: list[dict[str, object]] = []
+
+    def fake_mask_generate(**kwargs: object):
+        captured_calls.append(kwargs)
+        meta = kwargs["metadata_out"]
+        assert isinstance(meta, dict)
+        meta["mime_types"] = ["image/png"]
+        meta["resolutions"] = ["64x64"]
+        meta["thumbnail_uris"] = [None]
+        meta["has_alpha"] = [False]
+        meta["interaction_id"] = "v1_mask_turn1"
+        return ["gs://bucket/gemini_image_generations/masked_out.png"], 2.3, [""], None, [""]
+
+    monkeypatch.setattr(page_mod, "generate_image_from_prompt_and_images", fake_mask_generate)
+
+    # Without mask strokes, _generate_and_save warns and does not invoke model
+    list(page_mod._generate_and_save("Add a red bow", mask_state.uploaded_image_gcs_uris))
+    assert captured_calls == []
+    assert any("paint a mask" in m.lower() for m in snackbars)
+
+    # Simulate <mask-editor> emitting a binary PNG data URL
+    mask_img = Image.new("RGB", (64, 64), color=(0, 0, 0))
+    for y in range(16, 48):
+        for x in range(16, 48):
+            mask_img.putpixel((x, y), (255, 255, 255))
+    mbuf = io.BytesIO()
+    mask_img.save(mbuf, format="PNG")
+    mask_data_url = f"data:image/png;base64,{base64.b64encode(mbuf.getvalue()).decode('ascii')}"
+
+    list(
+        page_mod.on_mask_change(
+            SimpleNamespace(
+                value={
+                    "dataUrl": mask_data_url,
+                    "width": 64,
+                    "height": 64,
+                    "hasMask": True,
+                    "coveragePct": 25.0,
+                },
+            ),
+        ),
+    )
+    assert mask_state.mask_has_strokes is True
+    assert mask_state.mask_dimensions == "64x64"
+    assert mask_state.mask_coverage_pct == 25.0
+
+    # Generate mask edit -> uploads normalized PNG mask once & persists source_images_gcs
+    list(page_mod._generate_and_save("Add a red bow", mask_state.uploaded_image_gcs_uris))
+    assert len(uploaded_masks) == 1
+    assert uploaded_masks[0][0] == "gemini_image_gen_masks"
+    assert uploaded_masks[0][2] == "image/png"
+    assert len(captured_calls) == 1
+    call = captured_calls[0]
+    assert call["base_image"] == "gs://bucket/base.png"
+    assert str(call["mask_image"]).startswith("gs://bucket/gemini_image_gen_masks/mask_")
+    assert call["images"] == ["gs://bucket/extra_ref.png"]
+    assert call["aspect_ratio"] == ""
+    assert call["store_interaction"] is True
+    assert mask_state.show_mask_editor_canvas is False
+    assert mask_state.active_interaction_id == "v1_mask_turn1"
+    assert len(persisted) == 1
+    saved = persisted[0]
+    assert saved.mode == "mask_edit"
+    assert saved.source_images_gcs == [
+        "gs://bucket/base.png",
+        call["mask_image"],
+        "gs://bucket/extra_ref.png",
+    ]
+
+    # Toggle back to mask canvas preserves prior strokes, and Continue resets image_size -> 1K
+    list(page_mod.on_toggle_mask_canvas_click(SimpleNamespace()))
+    assert mask_state.show_mask_editor_canvas is True
+    assert mask_state.mask_has_strokes is True
+
+    list(page_mod.on_continue_click(SimpleNamespace()))
+    assert mask_state.nb_mode == "generate"
+    assert mask_state.image_size == "1K"
+    assert mask_state.is_chained_followup is True
+    assert mask_state.active_interaction_id == "v1_mask_turn1"

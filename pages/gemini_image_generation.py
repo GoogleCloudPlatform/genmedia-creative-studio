@@ -24,7 +24,7 @@ import mesop as me
 from common.analytics import analytics_logger, log_ui_click
 from common.metadata import MediaItem, add_media_item_to_firestore
 from common.prompt_template_service import prompt_template_service
-from common.storage import store_to_gcs
+from common.storage import download_from_gcs, store_to_gcs
 from common.utils import create_display_url, https_url_to_gcs_uri
 from components.banana_button.banana_button import banana_button
 from components.dialog import dialog
@@ -72,6 +72,7 @@ from config.gemini_image_models import (
 )
 from models.gemini import (
     decode_mask_data_url,
+    ensure_opaque_base_image_png,
     generate_image_from_prompt_and_images,
     generate_transformation_prompts,
     normalize_binary_mask_png,
@@ -1646,10 +1647,31 @@ def _generate_and_save(
         try:
             raw_mask_bytes = decode_mask_data_url(state.mask_data_url)
             target_dims = _parse_resolution_dims(state.mask_dimensions)
-            if target_dims is None:
-                target_dims = _parse_resolution_dims(
-                    get_image_resolution(state.mask_base_image_gcs_uri),
+            mask_base_uri = state.mask_base_image_gcs_uri
+            try:
+                raw_base_bytes = download_from_gcs(state.mask_base_image_gcs_uri)
+                opaque_base_bytes, base_dims, was_flattened = (
+                    ensure_opaque_base_image_png(raw_base_bytes)
                 )
+                target_dims = base_dims
+                if was_flattened:
+                    analytics_logger.info(
+                        "Flattened RGBA base image to opaque RGB PNG for NB3 binary mask editing.",
+                    )
+                    mask_base_uri = store_to_gcs(
+                        folder="gemini_image_gen_masks",
+                        file_name=f"base_opaque_{uuid.uuid4()}.png",
+                        mime_type="image/png",
+                        contents=opaque_base_bytes,
+                    )
+            except Exception as base_ex:
+                analytics_logger.warning(
+                    f"Could not inspect base image for alpha flattening: {base_ex}",
+                )
+                if target_dims is None:
+                    target_dims = _parse_resolution_dims(
+                        get_image_resolution(state.mask_base_image_gcs_uri),
+                    )
             normalized_mask_bytes, _, white_pixels = normalize_binary_mask_png(
                 raw_mask_bytes,
                 target_size=target_dims,
@@ -1664,7 +1686,6 @@ def _generate_and_save(
             )
             return
 
-        mask_base_uri = state.mask_base_image_gcs_uri
         mask_gcs_uri = store_to_gcs(
             folder="gemini_image_gen_masks",
             file_name=f"mask_{uuid.uuid4()}.png",

@@ -1375,6 +1375,25 @@ def test_nb3_binary_mask_normalization_and_data_url_decoding() -> None:
     with pytest.raises(GenerationError, match="base64"):
         gemini_mod.decode_mask_data_url("data:image/png;base64,!!!not-b64!!!")
 
+    # 5. Opaque base image flattening (NB3 rejects 4-channel RGBA base images)
+    rgb_bytes = _make_png_bytes((16, 12), transparent=False)
+    out_rgb, rgb_dims, rgb_flattened = gemini_mod.ensure_opaque_base_image_png(rgb_bytes)
+    assert out_rgb == rgb_bytes
+    assert rgb_dims == (16, 12)
+    assert rgb_flattened is False
+
+    rgba_bytes = _make_png_bytes((16, 12), transparent=True)
+    out_flat, flat_dims, flat_flattened = gemini_mod.ensure_opaque_base_image_png(rgba_bytes)
+    assert flat_dims == (16, 12)
+    assert flat_flattened is True
+    with Image.open(io.BytesIO(out_flat)) as flat_img:
+        assert flat_img.mode == "RGB"
+        assert flat_img.size == (16, 12)
+        # Transparent corner (0, 0) composites cleanly onto white (255, 255, 255)
+        assert flat_img.getpixel((0, 0)) == (255, 255, 255)
+        # Opaque center pixel preserved
+        assert flat_img.getpixel((8, 6)) == (255, 200, 0)
+
 
 def test_nb3_mask_edit_request_builder_and_gaos_wire_serialization() -> None:
     """Verify base_image+mask_image annotations, guards, and google-genai extra_body preservation."""
@@ -1590,6 +1609,13 @@ def test_nb3_phase4_mask_edit_ui_events_and_persistence(
         return f"gs://bucket/{folder}/{file_name}"
 
     monkeypatch.setattr(page_mod, "store_to_gcs", fake_store_to_gcs)
+    opaque_base_bytes = _make_png_bytes((64, 64), transparent=False)
+    rgba_base_bytes = _make_png_bytes((64, 64), transparent=True)
+    monkeypatch.setattr(
+        page_mod,
+        "download_from_gcs",
+        lambda uri: rgba_base_bytes if "rgba" in uri else opaque_base_bytes,
+    )
 
     captured_calls: list[dict[str, object]] = []
 
@@ -1670,3 +1696,21 @@ def test_nb3_phase4_mask_edit_ui_events_and_persistence(
     assert mask_state.image_size == "1K"
     assert mask_state.is_chained_followup is True
     assert mask_state.active_interaction_id == "v1_mask_turn1"
+
+    # 3. RGBA base image is automatically flattened to an opaque RGB PNG before NB3 call
+    mask_state.nb_mode = "mask_edit"
+    mask_state.mask_base_image_gcs_uri = "gs://bucket/rgba_sticker.png"
+    mask_state.mask_has_strokes = True
+    mask_state.mask_data_url = mask_data_url
+    uploaded_masks.clear()
+    captured_calls.clear()
+    list(page_mod._generate_and_save("Add a hair bow", []))
+    assert len(uploaded_masks) == 2
+    assert uploaded_masks[0][1].startswith("base_opaque_")
+    assert uploaded_masks[1][1].startswith("mask_")
+    with Image.open(io.BytesIO(uploaded_masks[0][3])) as flat_uploaded:
+        assert flat_uploaded.mode == "RGB"
+        assert flat_uploaded.size == (64, 64)
+    assert str(captured_calls[0]["base_image"]).startswith(
+        "gs://bucket/gemini_image_gen_masks/base_opaque_",
+    )

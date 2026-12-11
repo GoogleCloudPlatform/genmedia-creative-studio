@@ -400,6 +400,41 @@ def normalize_binary_mask_png(
     return buf.getvalue(), (width, height), white_pixels
 
 
+def ensure_opaque_base_image_png(
+    image_bytes: bytes,
+    background_rgb: tuple[int, int, int] = (255, 255, 255),
+) -> tuple[bytes, tuple[int, int], bool]:
+    """Ensure a base image for NB3 binary mask editing has no alpha channel (opaque RGB).
+
+    Nano Banana 3's binary mask editing API rejects 4-channel RGBA/LA base images
+    with HTTP 400 ``invalid_request``. Returns ``(bytes, (width, height), was_flattened)``.
+    Opaque RGB/L/CMYK images are returned unmodified (``was_flattened=False``).
+    """
+    if not image_bytes:
+        raise GenerationError("Base image bytes are empty.")
+    try:
+        with Image.open(io.BytesIO(image_bytes)) as opened:
+            dims = opened.size
+            has_alpha_channel = (
+                "A" in opened.getbands()
+                or opened.mode in ("RGBA", "LA", "PA")
+                or (opened.mode == "P" and "transparency" in opened.info)
+            )
+            if not has_alpha_channel:
+                return image_bytes, dims, False
+
+            rgba = opened.convert("RGBA")
+            flat = Image.new("RGB", dims, background_rgb)
+            flat.paste(rgba, mask=rgba.getchannel("A"))
+            buf = io.BytesIO()
+            flat.save(buf, format="PNG", optimize=True)
+            return buf.getvalue(), dims, True
+    except GenerationError:
+        raise
+    except Exception as exc:
+        raise GenerationError(f"Could not inspect base image: {exc}") from exc
+
+
 def _get_nb3_interactions_client(location: str | None = None) -> genai.Client:
     """Return a cached Enterprise/Vertex genai.Client for NB3 Interactions API."""
     loc = location or cfg.GEMINI_IMAGE_GEN_LOCATION or "global"

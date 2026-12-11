@@ -17,15 +17,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.28.0] - 2026-12-11
 
 ### Added
-- **Gemini Nano Banana 3 Interactions API Adapter (Phase 2):** Add `generate_image_via_interactions` in `models/gemini.py` (sending `Api-Revision: 2026-05-20` over `google-genai` `client.interactions.create`) supporting transparent backgrounds (`background="transparent"` with PNG enforcement and RGBA alpha detection), native `2K`/`4K`/`8K` upscaling (`task="upscale"` with image-only `response_format`), stateful multi-turn sessions (`store=True` + `previous_interaction_id`), thought summaries (`thinking_summaries="auto"`), and Google Search grounding (`gmcs-cjw.2`, [#2258]).
-- **Transparent Backgrounds & Checkerboard Previews:** Add the **Background** (`Auto` / `Opaque` / `Transparent`) selector with automatic PNG locking to both `/nano-banana` (`pages/gemini_image_generation.py`) and `/banana-studio` (`pages/banana_studio.py`), plus a **Checker / Light / Dark** backdrop toggle in the shared gallery (`components/gemini_image/gallery.py`) and transparency checkerboard + **Transparent** pill support in the Library grid (`components/media_tile/`) and detail viewer (`components/media_detail_viewer/`, `pages/library_v2.py`) (`gmcs-cjw.2`, [#2258]).
-- **In-App NB3 Upscaling & Stateful Continue Chaining:** Add a **Generate / Edit** | **Upscale** mode toggle, a 1-click **Upscale** shortcut in the Actions row, and stateful **Chained Session (`Turn N`)** continuation with a **New Session** unchain control on `/nano-banana`, persisting `interaction_id`, `background`, and `has_alpha` on `MediaItem` (`common/metadata.py`) (`gmcs-cjw.2`, [#2258]).
+- **Gemini Nano Banana 3 Interactions API Adapter (Phase 2):** Add `generate_image_via_interactions` in `models/gemini.py` (sending `Api-Revision: 2026-05-20` over `google-genai` `client.interactions.create`) supporting transparent backgrounds (`background="transparent"` with PNG enforcement and RGBA alpha detection), native `2K`/`4K`/`8K` upscaling (`task="upscale"` with image-only `response_format`), stateful multi-turn sessions (`store=True` + `previous_interaction_id`), thought summaries (`thinking_summaries="auto"`), and Google Search grounding (`gmcs-cjw.2`, [#2260]).
+- **Transparent Backgrounds & Checkerboard Previews:** Add the **Background** (`Auto` / `Opaque` / `Transparent`) selector with automatic PNG locking to both `/nano-banana` (`pages/gemini_image_generation.py`) and `/banana-studio` (`pages/banana_studio.py`), plus a **Checker / Light / Dark** backdrop toggle in the shared gallery (`components/gemini_image/gallery.py`) and transparency checkerboard + **Transparent** pill support in the Library grid (`components/media_tile/`) and detail viewer (`components/media_detail_viewer/`, `pages/library_v2.py`) (`gmcs-cjw.2`, [#2260]).
+- **In-App NB3 Upscaling & Stateful Continue Chaining:** Add a **Generate / Edit** | **Upscale** mode toggle, a 1-click **Upscale** shortcut in the Actions row, and stateful **Chained Session (`Turn N`)** continuation with a **New Session** unchain control on `/nano-banana`, persisting `interaction_id`, `background`, and `has_alpha` on `MediaItem` (`common/metadata.py`) (`gmcs-cjw.2`, [#2260]).
 
 ### Changed
-- **Imagen 4 Upscale Deprecation Banner:** Add a non-breaking deprecation banner on `/imagen-upscale` (`pages/imagen_upscale.py`) linking directly to `/nano-banana?mode=upscale` (`gmcs-cjw.2`, [#2258]).
+- **Imagen 4 Upscale Deprecation Banner:** Add a non-breaking deprecation banner on `/imagen-upscale` (`pages/imagen_upscale.py`) linking directly to `/nano-banana?mode=upscale` (`gmcs-cjw.2`, [#2260]).
 
 ### Fixed
-- **Banana Studio Gallery `app_state` Binding:** Bind `app_state = me.state(AppState)` inside `pages/banana_studio.py::gemini_image_gen_page_content` before passing it to `gemini_image_gallery` (`gmcs-cjw.2`, [#2258]).
+- **Banana Studio Gallery `app_state` Binding:** Bind `app_state = me.state(AppState)` inside `pages/banana_studio.py::gemini_image_gen_page_content` before passing it to `gemini_image_gallery` (`gmcs-cjw.2`, [#2260]).
 
 ## [1.27.0] - 2026-12-08
 
@@ -298,7 +298,7 @@ git rebase --onto origin/main <old-base-commit> <your-feature-branch>
 [1.7.6]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/e8f687ca
 [1.6.0]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/45f3d87e
 [1.4.0]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/c58dd1e0
-[#2258]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/pull/2258
+[#2260]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/pull/2260
 [#2235]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/pull/2235
 [#2174]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/pull/2174
 [#2170]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/pull/2170

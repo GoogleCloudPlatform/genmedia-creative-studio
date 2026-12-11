@@ -39,6 +39,8 @@ def selected_image_actions_row(
     on_continue_click: Callable[[me.ClickEvent], object],
     on_upscale_selected_click: Callable[[me.ClickEvent], object],
     on_mask_edit_selected_click: Callable[[me.ClickEvent], object],
+    supports_svg_layering: bool = False,
+    on_svg_layering_selected_click: Callable[[me.ClickEvent], object] | None = None,
 ) -> None:
     """Render downstream raster Actions (Continue, Upscale, Mask Edit, Omni, Veo)."""
     if (
@@ -105,6 +107,12 @@ def selected_image_actions_row(
                     me.button(
                         "Mask Output" if is_mask_edit_mode else "Mask Edit",
                         on_click=on_mask_edit_selected_click,
+                        type="stroked",
+                    )
+                if supports_svg_layering and on_svg_layering_selected_click is not None:
+                    me.button(
+                        "Layered SVG",
+                        on_click=on_svg_layering_selected_click,
                         type="stroked",
                     )
             # Stack the video actions so the row fits the narrow left panel.

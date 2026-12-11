@@ -208,6 +208,8 @@ def mode_instruction_text(
     if is_upscale_mode:
         return "Upload or choose an image to upscale natively (2K, 4K, or 8K)"
     if is_svg_mode:
+        if state.uploaded_image_gcs_uris:
+            return "Describe how to turn the loaded image into an editable layered SVG (+ PNG preview)"
         return "Describe an illustration, logo, or poster to generate an editable layered SVG (+ PNG preview)"
     if is_mask_edit_mode:
         return "Select a base image, paint the region to edit on the right, and describe your edit"

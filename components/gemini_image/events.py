@@ -16,6 +16,7 @@
 
 import mesop as me
 
+from common.utils import create_display_url, https_url_to_gcs_uri
 from config.gemini_image_models import (
     NB3_MASK_EDIT_SIZES,
     NB3_SVG_LAYERING_SIZES,
@@ -101,14 +102,104 @@ def _is_raster_image_uri(uri: str) -> bool:
     return clean.endswith((".png", ".jpg", ".jpeg", ".webp", ".heic", ".heif"))
 
 
+def _reset_mask_canvas_fields(state) -> None:
+    """Clear mask stroke fields and bump the canvas reset token when present."""
+    if hasattr(state, "mask_data_url"):
+        state.mask_data_url = ""
+        state.mask_dimensions = ""
+        state.mask_has_strokes = False
+        state.mask_coverage_pct = 0.0
+    if hasattr(state, "mask_reset_token"):
+        state.mask_reset_token += 1
+
+
+def _selected_raster_output(state) -> tuple[str, str]:
+    """Return ``(gcs_uri, display_url)`` for a selected raster output, or ``("", "")``."""
+    selected_url = getattr(state, "selected_image_url", "") or ""
+    if not selected_url or not _is_raster_image_uri(selected_url):
+        return "", ""
+    gcs_uri = https_url_to_gcs_uri(selected_url)
+    if not gcs_uri or not _is_raster_image_uri(gcs_uri):
+        return "", ""
+    return gcs_uri, selected_url
+
+
+def _carry_image_across_mode_switch(state, prev_mode: str, next_mode: str) -> None:
+    """Preserve the active working raster image symmetrically across NB3 modes.
+
+    Priority 1: Carry the currently selected generated raster result (when one is
+    displayed) into the target mode's primary source slot.
+    Priority 2: Carry the active input/base image symmetrically between
+    ``uploaded_image_gcs_uris`` and ``mask_base_image_gcs_uri``.
+    """
+    selected_gcs, selected_display = _selected_raster_output(state)
+
+    if next_mode == "mask_edit":
+        if not hasattr(state, "mask_base_image_gcs_uri"):
+            return
+        if selected_gcs:
+            state.mask_base_image_gcs_uri = selected_gcs
+            if hasattr(state, "mask_base_image_display_url"):
+                state.mask_base_image_display_url = (
+                    selected_display or create_display_url(selected_gcs)
+                )
+            _reset_mask_canvas_fields(state)
+            return
+        if not state.mask_base_image_gcs_uri and getattr(
+            state,
+            "uploaded_image_gcs_uris",
+            None,
+        ):
+            first_uri = state.uploaded_image_gcs_uris[0]
+            if _is_raster_image_uri(first_uri):
+                state.mask_base_image_gcs_uri = state.uploaded_image_gcs_uris.pop(0)
+                if getattr(state, "uploaded_image_display_urls", None):
+                    state.mask_base_image_display_url = (
+                        state.uploaded_image_display_urls.pop(0)
+                    )
+                _reset_mask_canvas_fields(state)
+        return
+
+    # Leaving mask_edit or switching among generate / upscale / svg_layering
+    mask_base_gcs = getattr(state, "mask_base_image_gcs_uri", "") or ""
+    mask_base_display = getattr(state, "mask_base_image_display_url", "") or ""
+    if prev_mode == "mask_edit" and hasattr(state, "mask_base_image_gcs_uri"):
+        state.mask_base_image_gcs_uri = ""
+        if hasattr(state, "mask_base_image_display_url"):
+            state.mask_base_image_display_url = ""
+        _reset_mask_canvas_fields(state)
+
+    if not hasattr(state, "uploaded_image_gcs_uris"):
+        return
+
+    if selected_gcs:
+        display = selected_display or create_display_url(selected_gcs)
+        state.uploaded_image_gcs_uris = [selected_gcs]
+        if hasattr(state, "uploaded_image_display_urls"):
+            state.uploaded_image_display_urls = [display]
+        return
+
+    if prev_mode == "mask_edit" and mask_base_gcs and _is_raster_image_uri(mask_base_gcs):
+        if mask_base_gcs not in state.uploaded_image_gcs_uris:
+            state.uploaded_image_gcs_uris.insert(0, mask_base_gcs)
+            if hasattr(state, "uploaded_image_display_urls"):
+                state.uploaded_image_display_urls.insert(
+                    0,
+                    mask_base_display or create_display_url(mask_base_gcs),
+                )
+
+
 def get_on_nb_mode_change(state_class):
     def on_nb_mode_change(e: me.ButtonToggleChangeEvent):
         """Switches Nano Banana 3 between Generate, Upscale, Layered SVG, and Mask Edit modes."""
         if not e.value:
             return
         state = me.state(state_class)
+        prev_mode = getattr(state, "nb_mode", "generate")
         state.nb_mode = e.value
         model_cfg = get_gemini_image_model_config(state.selected_model)
+        if e.value != prev_mode:
+            _carry_image_across_mode_switch(state, prev_mode, e.value)
         if e.value == "upscale":
             allowed = (
                 model_cfg.supported_upscale_sizes
@@ -144,25 +235,6 @@ def get_on_nb_mode_change(state_class):
                 state.background = "auto"
             if hasattr(state, "show_mask_editor_canvas"):
                 state.show_mask_editor_canvas = True
-            if (
-                hasattr(state, "mask_base_image_gcs_uri")
-                and not state.mask_base_image_gcs_uri
-                and getattr(state, "uploaded_image_gcs_uris", None)
-            ):
-                first_uri = state.uploaded_image_gcs_uris[0]
-                if _is_raster_image_uri(first_uri):
-                    state.mask_base_image_gcs_uri = state.uploaded_image_gcs_uris.pop(0)
-                    if getattr(state, "uploaded_image_display_urls", None):
-                        state.mask_base_image_display_url = (
-                            state.uploaded_image_display_urls.pop(0)
-                        )
-                    if hasattr(state, "mask_data_url"):
-                        state.mask_data_url = ""
-                        state.mask_dimensions = ""
-                        state.mask_has_strokes = False
-                        state.mask_coverage_pct = 0.0
-                    if hasattr(state, "mask_reset_token"):
-                        state.mask_reset_token += 1
             _clear_interaction_chain(state)
         elif e.value == "generate":
             if not state.image_size:

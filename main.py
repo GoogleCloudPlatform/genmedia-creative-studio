@@ -78,6 +78,11 @@ from common.identity import (
     LOCAL_APP_ENVS,
     set_internal_scope_headers,
 )
+from common.svg_sanitizer import (
+    MAX_SVG_INSPECT_BYTES,
+    SvgSanitizationError,
+    parse_and_sanitize_svg_layers,
+)
 from common.storage import _allowed_proxy_buckets, _is_proxy_bucket_allowed
 from common.http_security import (
     CORRELATION_ID_HEADER,
@@ -354,6 +359,65 @@ def get_signed_url(request: Request, gcs_uri: str):
             )
         # Do not echo internal error details to the client (log above only).
         return JSONResponse({"error": "Failed to generate signed URL"}, status_code=500)
+
+
+@app.get("/api/svg-layers")
+def get_svg_layers(request: Request, gcs_uri: str):
+    """Sanitize a layered SVG in an allowed GCS bucket and return inspectable layers.
+
+    Mirrors ``/media`` and ``/api/get_signed_url`` guards: requires verified
+    authentication outside local dev, enforces the fail-closed bucket allowlist,
+    restricts to ``.svg`` objects under ``MAX_SVG_INSPECT_BYTES``, and strips
+    all active/external SVG content via ``parse_and_sanitize_svg_layers``.
+    """
+    user_email = request.scope.get("MESOP_USER_EMAIL")
+    if config.Default.APP_ENV not in LOCAL_APP_ENVS and (
+        not user_email or user_email == ANONYMOUS_USER_EMAIL
+    ):
+        return JSONResponse({"error": "Forbidden"}, status_code=403)
+
+    normalized_uri = https_url_to_gcs_uri(gcs_uri)
+    if not normalized_uri.startswith("gs://"):
+        return JSONResponse({"error": "Invalid gcs_uri"}, status_code=400)
+    bucket_name, _, blob_name = normalized_uri.removeprefix("gs://").partition("/")
+    if not blob_name or not blob_name.split("?", 1)[0].lower().endswith(".svg"):
+        return JSONResponse({"error": "Expected an .svg gcs_uri"}, status_code=400)
+
+    if not _is_proxy_bucket_allowed(bucket_name):
+        return JSONResponse({"error": "Object not found"}, status_code=404)
+
+    try:
+        storage_client = get_proxy_storage_client()
+        blob = storage_client.bucket(bucket_name).blob(blob_name)
+        if not blob.exists():
+            return JSONResponse({"error": "Object not found"}, status_code=404)
+
+        blob.reload()
+        if blob.size is not None and blob.size > MAX_SVG_INSPECT_BYTES:
+            return JSONResponse(
+                {"error": "SVG exceeds maximum inspectable size"},
+                status_code=413,
+            )
+
+        raw_bytes = blob.download_as_bytes()
+        sanitized = parse_and_sanitize_svg_layers(raw_bytes)
+        return JSONResponse(
+            sanitized.to_dict(),
+            headers={
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "private, max-age=300",
+            },
+        )
+    except SvgSanitizationError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    except Exception as exc:
+        print(
+            f"Error inspecting SVG layers [{correlation_id_var.get()}]: {exc}",
+        )
+        return JSONResponse(
+            {"error": "Failed to inspect SVG layers"},
+            status_code=500,
+        )
 
 
 @app.middleware("http")

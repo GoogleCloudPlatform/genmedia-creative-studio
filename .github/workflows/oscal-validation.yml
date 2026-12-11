@@ -5,19 +5,17 @@ on:
     branches: [ "main" ]
     paths:
       - "compliance/oscal/**"
-      - "common/verified_identity.py"
-      - "common/identity.py"
-      - "common/task_auth.py"
-      - "common/tasks.py"
-      - "common/authz.py"
-      - "common/http_security.py"
-      - "common/storage.py"
-      - "common/metadata.py"
-      - "common/utils.py"
-      - "common/analytics.py"
-      - "main.py"
-      - "config/default.py"
+      - "common/**"
+      - "components/content_credentials/**"
+      - "components/imagen/**"
+      - "components/veo/**"
+      - "config/**"
+      - "models/**"
+      - "pages/**"
       - "routers/veo_router.py"
+      - "services/c2pa_service.py"
+      - "state/veo_state.py"
+      - "main.py"
       - "Dockerfile"
       - ".dockerignore"
       - ".gcloudignore"
@@ -26,26 +24,26 @@ on:
       - "renovate.json"
       - "deploy/scripts/apis.txt"
       - "deploy/terraform/**"
-      - "test/test_oscal_compliance.py"
+      - "docs-site/src/content/docs/core/responsible-ai.md"
+      - "scripts/oscal/**"
+      - "test/test_*.py"
       - ".github/workflows/oscal-validation.yml"
       - ".github/workflows/python-tests.yml"
       - ".github/workflows/terraform-compliance.yml"
   pull_request:
     paths:
       - "compliance/oscal/**"
-      - "common/verified_identity.py"
-      - "common/identity.py"
-      - "common/task_auth.py"
-      - "common/tasks.py"
-      - "common/authz.py"
-      - "common/http_security.py"
-      - "common/storage.py"
-      - "common/metadata.py"
-      - "common/utils.py"
-      - "common/analytics.py"
-      - "main.py"
-      - "config/default.py"
+      - "common/**"
+      - "components/content_credentials/**"
+      - "components/imagen/**"
+      - "components/veo/**"
+      - "config/**"
+      - "models/**"
+      - "pages/**"
       - "routers/veo_router.py"
+      - "services/c2pa_service.py"
+      - "state/veo_state.py"
+      - "main.py"
       - "Dockerfile"
       - ".dockerignore"
       - ".gcloudignore"
@@ -54,7 +52,9 @@ on:
       - "renovate.json"
       - "deploy/scripts/apis.txt"
       - "deploy/terraform/**"
-      - "test/test_oscal_compliance.py"
+      - "docs-site/src/content/docs/core/responsible-ai.md"
+      - "scripts/oscal/**"
+      - "test/test_*.py"
       - ".github/workflows/oscal-validation.yml"
       - ".github/workflows/python-tests.yml"
       - ".github/workflows/terraform-compliance.yml"
@@ -91,11 +91,11 @@ jobs:
             --schemafile "${SCHEMA_FILE}" \
             compliance/oscal/component-definition.json
 
-      - name: Run OSCAL Structural Integrity & Control-to-Code Drift Tests
+      - name: Run OSCAL Structural Integrity, Drift & Assessment Results Tests
         run: |
           mkdir -p oscal-results
           uv run --no-project --python 3.14 --with "pytest==9.1.1" \
-            pytest test/test_oscal_compliance.py \
+            pytest test/test_oscal_compliance.py test/test_oscal_assessment_results.py \
             -v \
             --junitxml=oscal-results/oscal-compliance-junit.xml
 

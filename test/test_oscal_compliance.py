@@ -18,6 +18,7 @@
 
 from __future__ import annotations
 
+import fnmatch
 import json
 import re
 from collections.abc import Iterator
@@ -388,6 +389,8 @@ def test_referenced_env_vars_exist_in_codebase(oscal_doc: dict[str, object]) -> 
         REPO_ROOT / "config" / "default.py",
         REPO_ROOT / "common" / "verified_identity.py",
         REPO_ROOT / "common" / "identity.py",
+        REPO_ROOT / "common" / "storage.py",
+        REPO_ROOT / "common" / "tasks.py",
         REPO_ROOT / "main.py",
         REPO_ROOT / "deploy" / "terraform" / "cloudrun" / "main.tf",
     ]
@@ -472,3 +475,63 @@ def test_ci_evidence_claims_are_wired_in_workflows(
             assert check_id in custom_policy_ids, (
                 f"Custom checkov-check {check_id!r} not found in deploy/terraform/policies/"
             )
+
+
+def _extract_workflow_paths(workflow_text: str, section: str) -> list[str]:
+    patterns: list[str] = []
+    in_section = False
+    in_paths = False
+    for line in workflow_text.splitlines():
+        if re.match(rf"^  {re.escape(section)}:\s*$", line):
+            in_section = True
+            in_paths = False
+            continue
+        if in_section and re.match(r"^  [a-z_]+:", line):
+            break
+        if in_section and re.match(r"^    paths:\s*$", line):
+            in_paths = True
+            continue
+        if in_paths:
+            match = re.match(r'^\s+-\s+"([^"]+)"', line)
+            if match:
+                patterns.append(match.group(1))
+            elif line.strip() and not line.strip().startswith("#"):
+                in_paths = False
+    return patterns
+
+
+def _path_matches_workflow_patterns(rel_path: str, patterns: list[str]) -> bool:
+    for pat in patterns:
+        if pat == rel_path:
+            return True
+        if pat.endswith("/**") and rel_path.startswith(pat[:-3]):
+            return True
+        if fnmatch.fnmatch(rel_path, pat):
+            return True
+    return False
+
+
+def test_oscal_workflow_paths_cover_cited_files(
+    oscal_doc: dict[str, object],
+) -> None:
+    oscal_ci = (REPO_ROOT / ".github" / "workflows" / "oscal-validation.yml").read_text(
+        encoding="utf-8",
+    )
+    path_props = {"source-file", "terraform-module", "evidence-path"}
+    cited_paths = {
+        str(prop["value"]).split(":", 1)[0].split("#", 1)[0].strip()
+        for _, prop in _all_props(oscal_doc)
+        if prop.get("name") in path_props
+    }
+    cited_paths.update(rel for _, rel in _iter_back_matter_repo_paths(oscal_doc))
+
+    for trigger in ("push", "pull_request"):
+        patterns = _extract_workflow_paths(oscal_ci, trigger)
+        assert patterns, f"No {trigger}.paths found in oscal-validation.yml"
+        untriggered = sorted(
+            p for p in cited_paths if not _path_matches_workflow_patterns(p, patterns)
+        )
+        assert not untriggered, (
+            f"oscal-validation.yml {trigger}.paths misses files cited in "
+            f"component-definition.json: {untriggered}"
+        )

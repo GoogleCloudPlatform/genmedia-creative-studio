@@ -3,7 +3,7 @@
     "uuid": "c466a63a-d9fe-4228-b92a-200819dd80dd",
     "metadata": {
       "title": "GenMedia Creative Studio Core Application and Terraform Deployment OSCAL Component Definition",
-      "last-modified": "2026-12-10T22:42:02Z",
+      "last-modified": "2026-12-11T00:25:00Z",
       "version": "1.27.0",
       "oscal-version": "1.1.3",
       "roles": [
@@ -120,6 +120,24 @@
             "value": "test/test_gemini_image_models.py"
           },
           {
+            "name": "evidence-path",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-model-registry",
+            "value": "test/test_default_models.py"
+          },
+          {
+            "name": "evidence-path",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-model-registry",
+            "value": "test/test_imagen_models.py"
+          },
+          {
+            "name": "evidence-path",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-model-registry",
+            "value": "test/test_omni.py"
+          },
+          {
             "name": "ai-rmf-category",
             "ns": "https://nist.gov/ai-rmf",
             "class": "govern",
@@ -184,6 +202,12 @@
             "value": "pages/portraits.py"
           },
           {
+            "name": "evidence-path",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-intended-use",
+            "value": "test/test_workflow_video.py"
+          },
+          {
             "name": "ai-rmf-category",
             "ns": "https://nist.gov/ai-rmf",
             "class": "map",
@@ -220,6 +244,12 @@
             "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
             "group": "ai-rmf-inclusive-representation",
             "value": "pages/test_vto_prompt_generator.py"
+          },
+          {
+            "name": "evidence-path",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-inclusive-representation",
+            "value": "test/test_virtual_model_generator.py"
           },
           {
             "name": "ai-rmf-category",
@@ -354,6 +384,12 @@
             "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
             "group": "ai-rmf-operational-guardrails",
             "value": "deploy/terraform/modules/cloud-run-service/main.tf"
+          },
+          {
+            "name": "evidence-path",
+            "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+            "group": "ai-rmf-operational-guardrails",
+            "value": "test/test_veo_deprecated_model_fallback.py"
           }
         ],
         "links": [
@@ -607,6 +643,11 @@
                     "value": "SERVICE_ACCOUNT_EMAIL"
                   },
                   {
+                    "name": "env-var",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "THUMBNAIL_QUEUE_ID"
+                  },
+                  {
                     "name": "evidence-path",
                     "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
                     "value": "test/test_veo_thumbnail_authz.py"
@@ -686,6 +727,26 @@
                     "name": "env-var",
                     "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
                     "value": "GENMEDIA_BUCKET"
+                  },
+                  {
+                    "name": "env-var",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "VIDEO_BUCKET"
+                  },
+                  {
+                    "name": "env-var",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "IMAGE_BUCKET"
+                  },
+                  {
+                    "name": "env-var",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "MEDIA_BUCKET"
+                  },
+                  {
+                    "name": "env-var",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "GCS_ASSETS_BUCKET"
                   },
                   {
                     "name": "env-var",
@@ -1307,7 +1368,30 @@
                   {
                     "name": "evidence-path",
                     "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "test/test_default_models.py"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "test/test_imagen_models.py"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "test/test_omni.py"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
                     "value": ".github/workflows/python-tests.yml"
+                  }
+                ],
+                "set-parameters": [
+                  {
+                    "param-id": "cm-08_odp.01",
+                    "values": [
+                      "Python dependency lockfile (uv.lock / pyproject.toml), curated foundation model registries (config/*_models.py, config/gemini_tts.py), and release metadata (VERSION, BUILD_COMMIT, BUILD_DATE)"
+                    ]
                   }
                 ],
                 "responsible-roles": [
@@ -1357,6 +1441,14 @@
                     "name": "evidence-path",
                     "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
                     "value": ".github/workflows/oscal-validation.yml"
+                  }
+                ],
+                "set-parameters": [
+                  {
+                    "param-id": "sa-10_odp.02",
+                    "values": [
+                      "Application source code, Terraform IaC modules, OSCAL Component Definition, and SHA-pinned GitHub Actions workflows"
+                    ]
                   }
                 ],
                 "responsible-roles": [
@@ -1803,6 +1895,14 @@
                     "value": ".github/workflows/terraform-compliance.yml"
                   }
                 ],
+                "set-parameters": [
+                  {
+                    "param-id": "sc-12_odp",
+                    "values": [
+                      "Google-managed AES-256 Secret Manager and TLS key lifecycle; secret payloads authored strictly out-of-band outside Terraform state"
+                    ]
+                  }
+                ],
                 "responsible-roles": [
                   {
                     "role-id": "provider",
@@ -1942,6 +2042,12 @@
                     "values": [
                       "Firestore Native database (create-studio-asset-metadata) via continuous Point-in-Time Recovery (7-day window)"
                     ]
+                  },
+                  {
+                    "param-id": "cp-09_odp.02",
+                    "values": [
+                      "Continuous Point-in-Time Recovery with 7-day rolling version history"
+                    ]
                   }
                 ],
                 "responsible-roles": [
@@ -2059,7 +2165,25 @@
                   {
                     "name": "evidence-path",
                     "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": "test/test_oscal_compliance.py"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
                     "value": ".github/workflows/terraform-compliance.yml"
+                  },
+                  {
+                    "name": "evidence-path",
+                    "ns": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/ns/oscal",
+                    "value": ".github/workflows/oscal-validation.yml"
+                  }
+                ],
+                "set-parameters": [
+                  {
+                    "param-id": "cm-07_odp.06",
+                    "values": [
+                      "16 canonical GCP APIs declared in deploy/terraform/modules/project-services/variables.tf matching deploy/scripts/apis.txt"
+                    ]
                   }
                 ],
                 "responsible-roles": [
@@ -2111,8 +2235,8 @@
         },
         {
           "uuid": "cde09762-4144-48a5-93f8-b8d508425b84",
-          "title": "Core & Security Unit Tests CI Workflow",
-          "description": "GitHub Actions workflow executing all 19 core and security pytest suites and uploading python-security-junit-report JUnit XML artifacts.",
+          "title": "Core, Security & Responsible AI Unit Tests CI Workflow",
+          "description": "GitHub Actions workflow executing all 25 core, security, and Responsible AI pytest suites and uploading python-security-junit-report JUnit XML artifacts.",
           "rlinks": [
             {
               "href": ".github/workflows/python-tests.yml",
@@ -2157,7 +2281,13 @@
             },
             {
               "href": "https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.100-1.pdf",
-              "media-type": "application/pdf"
+              "media-type": "application/pdf",
+              "hashes": [
+                {
+                  "algorithm": "SHA-256",
+                  "value": "7576edb531d9848825814ee88e28b1795d3a84b435b4b797d3670eafdc4a89f1"
+                }
+              ]
             }
           ]
         },

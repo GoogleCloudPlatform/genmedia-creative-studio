@@ -252,6 +252,12 @@ def on_upscale_selected_click(e: me.ClickEvent):
     if not state.selected_image_url:
         yield from show_snackbar(state, "Please select an image to upscale.")
         return
+    if state.selected_image_url.split("?", 1)[0].lower().endswith(".svg"):
+        yield from show_snackbar(
+            state,
+            "Upscaling requires a raster image (PNG, JPEG, or WebP).",
+        )
+        return
 
     gcs_uri = https_url_to_gcs_uri(state.selected_image_url)
     model_cfg = get_gemini_image_model_config(state.selected_model)
@@ -266,6 +272,38 @@ def on_upscale_selected_click(e: me.ClickEvent):
         state.image_size = "4K" if "4K" in allowed_sizes else allowed_sizes[0]
     state.uploaded_image_gcs_uris = [gcs_uri]
     state.uploaded_image_display_urls = [create_display_url(gcs_uri)]
+    state.mask_base_image_gcs_uri = ""
+    state.mask_base_image_display_url = ""
+    reset_mask_strokes(state)
+    clear_generated_outputs(state)
+    clear_interaction_chain(state)
+    yield
+
+
+def on_svg_layering_selected_click(e: me.ClickEvent):
+    """Promote the selected generated raster image into NB3 Layered SVG mode."""
+    state = me.state(PageState)
+    if not state.selected_image_url:
+        yield from show_snackbar(state, "Please select an image for Layered SVG.")
+        return
+    if state.selected_image_url.split("?", 1)[0].lower().endswith(".svg"):
+        yield from show_snackbar(
+            state,
+            "Layered SVG conditioning requires a raster image (PNG, JPEG, or WebP).",
+        )
+        return
+
+    gcs_uri = https_url_to_gcs_uri(state.selected_image_url)
+    state.nb_mode = "svg_layering"
+    state.use_custom_dimensions = False
+    state.background = "auto"
+    if state.image_size not in NB3_SVG_LAYERING_SIZES:
+        state.image_size = NB3_SVG_LAYERING_SIZES[0]
+    state.uploaded_image_gcs_uris = [gcs_uri]
+    state.uploaded_image_display_urls = [create_display_url(gcs_uri)]
+    state.mask_base_image_gcs_uri = ""
+    state.mask_base_image_display_url = ""
+    reset_mask_strokes(state)
     clear_generated_outputs(state)
     clear_interaction_chain(state)
     yield

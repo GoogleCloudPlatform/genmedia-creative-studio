@@ -18,6 +18,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -535,4 +536,23 @@ func TestInteractionsInlineImage(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("omits inline images when the GCS upload fails", func(t *testing.T) {
+		persistMediaOutputs = func(_ context.Context, _ common.MediaArtifact, _, _ string, _ time.Duration) (common.PersistedMedia, error) {
+			return common.PersistedMedia{GCSError: errors.New("permission denied")}, nil
+		}
+		in := &common.GeminiImageInteractionResult{
+			Artifacts: []common.GeminiImageArtifact{{Data: []byte("png"), MimeType: "image/png"}},
+		}
+		res, err := processInteractionImageResponse(context.Background(), in, map[string]any{}, "", "gs://bkt/pfx")
+		if err != nil {
+			t.Fatalf("processInteractionImageResponse error: %v", err)
+		}
+		if images := imageContents(res); len(images) != 0 {
+			t.Errorf("got %d image content item(s), want 0", len(images))
+		}
+		if text := res.Content[0].(mcp.TextContent).Text; !strings.Contains(text, "failed to upload generated image to GCS") {
+			t.Errorf("text missing GCS upload warning; got %q", text)
+		}
+	})
 }

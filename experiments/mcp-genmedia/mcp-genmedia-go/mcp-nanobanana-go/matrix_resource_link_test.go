@@ -17,6 +17,7 @@ package main
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -192,6 +193,32 @@ func TestNanobananaResourceLinkMatrix(t *testing.T) {
 		)
 		if got := firstText(t, res); got != want {
 			t.Errorf("back-compat text drift:\n got=%q\nwant=%q", got, want)
+		}
+	})
+
+	// Failed GCS upload: the requested sink, not the persistence result, decides
+	// whether the image is returned inline, so the response carries only the
+	// warning.
+	t.Run("failed GCS upload -> warning, no image content, no resource_link", func(t *testing.T) {
+		orig := persistMediaOutputs
+		t.Cleanup(func() { persistMediaOutputs = orig })
+		persistMediaOutputs = func(_ context.Context, _ common.MediaArtifact, _, _ string, _ time.Duration) (common.PersistedMedia, error) {
+			return common.PersistedMedia{GCSError: errors.New("permission denied")}, nil
+		}
+
+		resp := imageResponse(imagePart("image/png", []byte("x")))
+		res, err := processImageResponse(context.Background(), resp, map[string]any{}, "", "gs://bkt/pfx")
+		if err != nil {
+			t.Fatalf("processImageResponse error: %v", err)
+		}
+		if images := imageContents(res); len(images) != 0 {
+			t.Errorf("failed GCS upload produced %d image content item(s), want 0", len(images))
+		}
+		if links := resourceLinks(t, res); len(links) != 0 {
+			t.Errorf("failed GCS upload produced %d resource_link(s), want 0", len(links))
+		}
+		if text := firstText(t, res); !strings.Contains(text, "failed to upload generated image to GCS") {
+			t.Errorf("text missing GCS upload warning; got %q", text)
 		}
 	})
 }

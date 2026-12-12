@@ -16,7 +16,10 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -218,6 +221,16 @@ func imagePart(mime string, data []byte) *genai.Part {
 	return &genai.Part{InlineData: &genai.Blob{MIMEType: mime, Data: data}}
 }
 
+func imageContents(res *mcp.CallToolResult) []mcp.ImageContent {
+	var images []mcp.ImageContent
+	for _, c := range res.Content {
+		if img, ok := c.(mcp.ImageContent); ok {
+			images = append(images, img)
+		}
+	}
+	return images
+}
+
 // TestProcessImageResponseWiring exercises the actual handler response path
 // (two-pass count/assign, imgIdx, MediaArtifact.FileName -> seam, text
 // interleaving) with an injected persistence seam — the Phase-1 review nit 4.1.
@@ -394,4 +407,152 @@ func TestProcessInteractionImageResponseSVGLayeringAndID(t *testing.T) {
 	if !strings.Contains(text, "Interaction ID: v1_test_chain_id") {
 		t.Errorf("summary missing Interaction ID; got %q", text)
 	}
+}
+
+// TestGenerateContentInlineImage calls the tool handler against a fake Vertex
+// endpoint, so the GENMEDIA_BUCKET fallback the handler resolves is covered
+// along with the response.
+func TestGenerateContentInlineImage(t *testing.T) {
+	vertex := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"candidates":[{"content":{"parts":[`+
+			`{"thought":true,"inlineData":{"mimeType":"image/jpeg","data":%q}},`+
+			`{"inlineData":{"data":%q}}]}}]}`,
+			base64.StdEncoding.EncodeToString([]byte("draft")),
+			base64.StdEncoding.EncodeToString([]byte("final")))
+	}))
+	defer vertex.Close()
+	client, err := genai.NewClient(t.Context(), &genai.ClientConfig{
+		Backend: genai.BackendVertexAI, Project: "test", Location: "global",
+		HTTPClient: vertex.Client(), HTTPOptions: genai.HTTPOptions{BaseURL: vertex.URL},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := mcp.CallToolRequest{Params: mcp.CallToolParams{Arguments: map[string]any{"prompt": "a cat"}}}
+
+	original := appConfig
+	t.Cleanup(func() { appConfig = original })
+
+	t.Run("returns only the final image inline, as image/png when the MIME type is missing, without a destination", func(t *testing.T) {
+		appConfig = &common.Config{}
+		res, err := nanobananaGenerateContentHandler(client, t.Context(), req)
+		if err != nil || res == nil || res.IsError {
+			t.Fatalf("generate content: result=%v err=%v", res, err)
+		}
+		images := imageContents(res)
+		if len(images) != 1 {
+			t.Fatalf("got %d image content item(s), want 1", len(images))
+		}
+		if want := base64.StdEncoding.EncodeToString([]byte("final")); images[0].Data != want || images[0].MIMEType != "image/png" {
+			t.Errorf("inline image = (%q, %q), want (%q, image/png)", images[0].Data, images[0].MIMEType, want)
+		}
+	})
+
+	t.Run("saves to GENMEDIA_BUCKET instead of returning the image inline", func(t *testing.T) {
+		appConfig = &common.Config{GenmediaBucket: "bkt"}
+		orig := persistMediaOutputs
+		t.Cleanup(func() { persistMediaOutputs = orig })
+		persistMediaOutputs = func(_ context.Context, art common.MediaArtifact, _, gcsBucketURI string, _ time.Duration) (common.PersistedMedia, error) {
+			return common.PersistedMedia{GCSURI: "gs://" + gcsBucketURI + art.FileName}, nil
+		}
+
+		res, err := nanobananaGenerateContentHandler(client, t.Context(), req)
+		if err != nil || res == nil || res.IsError {
+			t.Fatalf("generate content: result=%v err=%v", res, err)
+		}
+		if images := imageContents(res); len(images) != 0 {
+			t.Errorf("got %d image content item(s), want 0", len(images))
+		}
+		var links []mcp.ResourceLink
+		for _, c := range res.Content {
+			if rl, ok := c.(mcp.ResourceLink); ok {
+				links = append(links, rl)
+			}
+		}
+		if len(links) != 1 || !strings.HasPrefix(links[0].URI, "gs://bkt/nanobanana_outputs/") {
+			t.Errorf("resource_links = %+v, want one under gs://bkt/nanobanana_outputs/", links)
+		}
+	})
+}
+
+func TestInteractionsInlineImage(t *testing.T) {
+	orig := persistMediaOutputs
+	t.Cleanup(func() { persistMediaOutputs = orig })
+	persistMediaOutputs = func(_ context.Context, art common.MediaArtifact, outputDir, gcsBucketURI string, _ time.Duration) (common.PersistedMedia, error) {
+		var p common.PersistedMedia
+		if outputDir != "" {
+			p.LocalPath = outputDir + "/" + art.FileName
+		}
+		if gcsBucketURI != "" {
+			p.GCSURI = strings.TrimSuffix(gcsBucketURI, "/") + "/" + art.FileName
+		}
+		return p, nil
+	}
+
+	t.Run("returns every artifact inline without a destination", func(t *testing.T) {
+		in := &common.GeminiImageInteractionResult{
+			InteractionID: "v1_inline_test",
+			Artifacts: []common.GeminiImageArtifact{
+				{Data: []byte("png"), MimeType: "image/png"},
+				{Data: []byte("jpeg"), MimeType: "image/jpeg"},
+			},
+		}
+		res, err := processInteractionImageResponse(context.Background(), in, map[string]any{}, "", "")
+		if err != nil {
+			t.Fatalf("processInteractionImageResponse error: %v", err)
+		}
+		images := imageContents(res)
+		if len(images) != len(in.Artifacts) {
+			t.Fatalf("got %d image content item(s), want %d", len(images), len(in.Artifacts))
+		}
+		for i, a := range in.Artifacts {
+			if want := base64.StdEncoding.EncodeToString(a.Data); images[i].Data != want || images[i].MIMEType != a.MimeType {
+				t.Errorf("image %d = (%q, %q), want (%q, %q)", i, images[i].Data, images[i].MIMEType, want, a.MimeType)
+			}
+		}
+		if text := res.Content[0].(mcp.TextContent).Text; !strings.Contains(text, "Interaction ID: v1_inline_test") {
+			t.Errorf("summary missing Interaction ID; got %q", text)
+		}
+	})
+
+	for _, tc := range []struct {
+		name                    string
+		outputDir, gcsBucketURI string
+	}{
+		{"omits inline images when output_directory is set", "/out", ""},
+		{"omits inline images when a GCS bucket is set", "", "gs://bkt/pfx"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := &common.GeminiImageInteractionResult{
+				Artifacts: []common.GeminiImageArtifact{{Data: []byte("png"), MimeType: "image/png"}},
+			}
+			res, err := processInteractionImageResponse(context.Background(), in, map[string]any{}, tc.outputDir, tc.gcsBucketURI)
+			if err != nil {
+				t.Fatalf("processInteractionImageResponse error: %v", err)
+			}
+			if images := imageContents(res); len(images) != 0 {
+				t.Errorf("got %d image content item(s), want 0", len(images))
+			}
+		})
+	}
+
+	t.Run("omits inline images when the GCS upload fails", func(t *testing.T) {
+		persistMediaOutputs = func(_ context.Context, _ common.MediaArtifact, _, _ string, _ time.Duration) (common.PersistedMedia, error) {
+			return common.PersistedMedia{GCSError: errors.New("permission denied")}, nil
+		}
+		in := &common.GeminiImageInteractionResult{
+			Artifacts: []common.GeminiImageArtifact{{Data: []byte("png"), MimeType: "image/png"}},
+		}
+		res, err := processInteractionImageResponse(context.Background(), in, map[string]any{}, "", "gs://bkt/pfx")
+		if err != nil {
+			t.Fatalf("processInteractionImageResponse error: %v", err)
+		}
+		if images := imageContents(res); len(images) != 0 {
+			t.Errorf("got %d image content item(s), want 0", len(images))
+		}
+		if text := res.Content[0].(mcp.TextContent).Text; !strings.Contains(text, "failed to upload generated image to GCS") {
+			t.Errorf("text missing GCS upload warning; got %q", text)
+		}
+	})
 }

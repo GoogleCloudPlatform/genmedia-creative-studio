@@ -26,7 +26,7 @@ Generates content (text and/or images) based on a multimodal prompt.
 - `mask_image` (string, optional, Nano Banana 3): Local path or `gs://` URI for a lossless PNG binary mask (`white` = edit, `black` = keep) matching the pixel dimensions of `base_image`.
 - `store_interaction` (boolean, optional, Nano Banana 3): Persists the interaction server-side for 7 days and returns an `Interaction ID` for multi-turn editing.
 - `previous_interaction_id` (string, optional, Nano Banana 3): Chains a follow-up edit turn onto a prior stored interaction ID without resending image bytes.
-- `output_directory` (string, optional): Local directory to save any generated image(s) to.
+- `output_directory` (string, optional): Local directory to save any generated image(s) to. When neither `output_directory` nor `gcs_bucket_uri` (or `GENMEDIA_BUCKET`) is set, the image(s) are returned in the response as base64 `image` content.
 - `output_filename` (string, optional): Base name for the output(s), e.g. `hero.png`. The extension is forced to the true output type (`.svg` and `.png` extensions are preserved cleanly for `task="svg_layering"`) and, when more than one image is generated, a `_1..n` suffix is inserted before the extension. Applied identically to local files and GCS objects. See [Naming Outputs](../index.md#naming-outputs-output_filename).
 - `gcs_bucket_uri` (string, optional): GCS URI prefix to store any generated images.
 - `seed` (number, optional): Non-negative integer seed for best-effort reproducible image generation. Not supported by `gemini-nano-banana-2.1` or `gemini-nano-banana-3` (those models reject `seed`, so any supplied seed is ignored for them).

@@ -16,6 +16,8 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -27,9 +29,10 @@ import (
 )
 
 // TestNanobananaResourceLinkMatrix is the cross-cutting sink matrix for nanobanana
-// (design #483 P4 Test Plan): it asserts the resource_link contract across the
-// inline (no sink), local-only, both-local+GCS, and GCS-only paths, plus an
-// explicit byte-for-byte back-compat check of the text summary on the GCS path.
+// (design #483 P4 Test Plan): it asserts the resource_link and inline image
+// contract across the inline (no sink), local-only, both-local+GCS, and GCS-only
+// paths, plus an explicit byte-for-byte back-compat check of the text summary on
+// the GCS path.
 // Every leg is network-free: the persistence seam is stubbed to return a
 // deterministic PersistedMedia for the requested sink, so the whole matrix runs
 // in CI without credentials.
@@ -58,8 +61,9 @@ func TestNanobananaResourceLinkMatrix(t *testing.T) {
 	}
 
 	// Inline sink (no output_directory, no gcs_bucket_uri): nanobanana persists
-	// nothing, so there is NO resource_link and no signed-URL / saved-files line.
-	t.Run("inline sink -> no resource_link", func(t *testing.T) {
+	// nothing, so the image comes back as base64 image content, with NO
+	// resource_link and no signed-URL / saved-files line.
+	t.Run("inline sink -> image content, no resource_link", func(t *testing.T) {
 		orig := persistMediaOutputs
 		t.Cleanup(func() { persistMediaOutputs = orig })
 		persistMediaOutputs = func(_ context.Context, _ common.MediaArtifact, _, _ string, _ time.Duration) (common.PersistedMedia, error) {
@@ -73,6 +77,13 @@ func TestNanobananaResourceLinkMatrix(t *testing.T) {
 		}
 		if links := resourceLinks(t, res); len(links) != 0 {
 			t.Errorf("inline sink produced %d resource_link(s), want 0", len(links))
+		}
+		images := imageContents(res)
+		if len(images) != 1 {
+			t.Fatalf("inline sink produced %d image content item(s), want 1", len(images))
+		}
+		if want := base64.StdEncoding.EncodeToString([]byte("x")); images[0].Data != want || images[0].MIMEType != "image/png" {
+			t.Errorf("inline image = (%q, %q), want (%q, image/png)", images[0].Data, images[0].MIMEType, want)
 		}
 		text := firstText(t, res)
 		if !strings.Contains(text, "hello") {
@@ -100,6 +111,9 @@ func TestNanobananaResourceLinkMatrix(t *testing.T) {
 		}
 		if links := resourceLinks(t, res); len(links) != 0 {
 			t.Errorf("local-only sink produced %d resource_link(s), want 0", len(links))
+		}
+		if images := imageContents(res); len(images) != 0 {
+			t.Errorf("local-only sink produced %d image content item(s), want 0", len(images))
 		}
 		text := firstText(t, res)
 		if !strings.Contains(text, "Generated and saved 1 image(s): /tmp/out/shot.png") {
@@ -133,6 +147,9 @@ func TestNanobananaResourceLinkMatrix(t *testing.T) {
 		if links[0].URI != "gs://bkt/pfx/shot.png" {
 			t.Errorf("resource_link URI = %q, want gs://bkt/pfx/shot.png", links[0].URI)
 		}
+		if images := imageContents(res); len(images) != 0 {
+			t.Errorf("both sink produced %d image content item(s), want 0", len(images))
+		}
 		text := firstText(t, res)
 		if !strings.Contains(text, "/tmp/out/shot.png") {
 			t.Errorf("both sink text lost the local path; got %q", text)
@@ -164,6 +181,9 @@ func TestNanobananaResourceLinkMatrix(t *testing.T) {
 		if links := resourceLinks(t, res); len(links) != 1 {
 			t.Fatalf("GCS sink produced %d resource_link(s), want 1", len(links))
 		}
+		if images := imageContents(res); len(images) != 0 {
+			t.Errorf("GCS sink produced %d image content item(s), want 0", len(images))
+		}
 
 		// The exact text the unchanged builder emits: model text, then the signed-URL
 		// line, then the saved-files summary — all TrimSpace'd.
@@ -173,6 +193,32 @@ func TestNanobananaResourceLinkMatrix(t *testing.T) {
 		)
 		if got := firstText(t, res); got != want {
 			t.Errorf("back-compat text drift:\n got=%q\nwant=%q", got, want)
+		}
+	})
+
+	// Failed GCS upload: the requested sink, not the persistence result, decides
+	// whether the image is returned inline, so the response carries only the
+	// warning.
+	t.Run("failed GCS upload -> warning, no image content, no resource_link", func(t *testing.T) {
+		orig := persistMediaOutputs
+		t.Cleanup(func() { persistMediaOutputs = orig })
+		persistMediaOutputs = func(_ context.Context, _ common.MediaArtifact, _, _ string, _ time.Duration) (common.PersistedMedia, error) {
+			return common.PersistedMedia{GCSError: errors.New("permission denied")}, nil
+		}
+
+		resp := imageResponse(imagePart("image/png", []byte("x")))
+		res, err := processImageResponse(context.Background(), resp, map[string]any{}, "", "gs://bkt/pfx")
+		if err != nil {
+			t.Fatalf("processImageResponse error: %v", err)
+		}
+		if images := imageContents(res); len(images) != 0 {
+			t.Errorf("failed GCS upload produced %d image content item(s), want 0", len(images))
+		}
+		if links := resourceLinks(t, res); len(links) != 0 {
+			t.Errorf("failed GCS upload produced %d resource_link(s), want 0", len(links))
+		}
+		if text := firstText(t, res); !strings.Contains(text, "failed to upload generated image to GCS") {
+			t.Errorf("text missing GCS upload warning; got %q", text)
 		}
 	})
 }

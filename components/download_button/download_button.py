@@ -25,6 +25,7 @@ def download_button(
     # --- Properties ---
     url: str = "",
     filename: str = "",
+    label: str = "",
     key: str | None = None,
 ):
     """Defines the API for the download button web component."""
@@ -34,5 +35,6 @@ def download_button(
         properties={
             "url": url,
             "filename": filename,
+            "label": label,
         },
     )

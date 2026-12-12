@@ -12,6 +12,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.30.0] - 2026-12-11
+
+### Added
+- **Interactive Binary Mask Editor (`components/mask_editor/`, Phase 4):** Add a zero-taint two-layer Lit `<mask-editor>` canvas web component featuring **Brush**, **Eraser**, **Brush Size**, **Overlay Opacity**, **Invert**, **Undo** (`Ctrl/Cmd+Z`), **Clear**, and **Upload PNG** controls that exports strict lossless binary PNG masks (`#FFFFFF` = edit, `#000000` = keep) matching the base image's exact pixel dimensions (`gmcs-cjw.4`, [#2264]).
+- **NB3 Binary Mask Editing Mode on `/nano-banana`:** Add `supports_mask_edit` on `gemini-nano-banana-3` (`config/gemini_image_models.py`), server-side Pillow mask normalization (`normalize_binary_mask_png` / `decode_mask_data_url`) and `base_image` + `mask_image` Interactions API `image_metadata` annotations preserved via `extra_body["input"]` (`models/gemini.py`), a **Mask Edit** mode toggle (`?mode=mask_edit`) with optional Reference Media and a 1-click **Mask Edit** / **Mask Output** shortcut in the Actions row (`pages/gemini_image_generation.py`, `components/gemini_image/{controls,events}.py`), and `source_images_gcs` persistence of both base and mask assets (`gmcs-cjw.4`, [#2264]).
+
+## [1.29.0] - 2026-12-11
+
+### Added
+- **Gemini Nano Banana 3 Editable Layered SVGs (`task="svg_layering"`, Phase 3):** Register `"svg_layering"` on `gemini-nano-banana-3` (`config/gemini_image_models.py`), add a **Layered SVG** toggle mode on `/nano-banana` (`pages/gemini_image_generation.py`, `components/gemini_image/{controls,events,gallery}.py`, supporting `?mode=svg_layering`), partition multi-step Interactions responses into raster composite `.png` previews (`gcs_uris`) plus editable layered `.svg` downloads (`metadata_out["svg_uris"]` and regex-counted `svg_layer_counts`), and persist `svg_uri` / `svg_layer_count` on `MediaItem` (`common/metadata.py`) (`gmcs-cjw.3`, [#2262]).
+- **Multi-Artifact Library & Dual PNG/SVG Downloads:** Add customizable button labels on `<download-button>` (`components/download_button/`) to surface paired **Download PNG** and **Download SVG** actions alongside a **Layered SVG** pill in `/nano-banana` and `/library_v2` (`components/media_tile/`, `components/media_detail_viewer/`, `components/library/{grid_parts,image_details}.py`, `pages/library_v2.py`), while guarding raster-only downstream actions (`Edit`, `Veo`, `Omni`) against `.svg` URIs (`gmcs-cjw.3`, [#2262]).
+
+### Security
+- **Sandboxed `/media` Proxy for SVG, XML, and HTML:** Add `build_media_proxy_headers` in `common/http_security.py` and wire `/media/{bucket_name}/{object_path}` in `main.py` to emit `X-Content-Type-Options: nosniff` on all proxied media and enforce `Content-Security-Policy: default-src 'none'; sandbox` plus `Content-Disposition: attachment` (with header-injection-safe filenames) on `image/svg+xml`, XML, and HTML responses, while updating `add_global_csp` to preserve stricter route-level CSP headers; document the control in `compliance/oscal/component-definition.json` (`sc-8`) (`gmcs-cjw.3`, [#2262]).
+
+### Fixed
+- **Python `google-genai` 2.22.0 Interactions `image_config.task` Serialization:** Pass `generation_config` via `extra_body={"generation_config": ...}` whenever `image_config` is present in `models/gemini.py::_build_nb3_interaction_request`, preventing Speakeasy's `ImageConfig.serialize_model()` from silently stripping `task` (`"upscale"` and `"svg_layering"`), and raise `_NB3_INTERACTIONS_TIMEOUT_SECONDS` to `480.0`s for complex `HIGH`-thinking layered SVG synthesis (`gmcs-cjw.3`, [#2262]).
+
+## [1.28.0] - 2026-12-11
+
+### Added
+- **Gemini Nano Banana 3 Interactions API Adapter (Phase 2):** Add `generate_image_via_interactions` in `models/gemini.py` (sending `Api-Revision: 2026-05-20` over `google-genai` `client.interactions.create`) supporting transparent backgrounds (`background="transparent"` with PNG enforcement and RGBA alpha detection), native `2K`/`4K`/`8K` upscaling (`task="upscale"` with image-only `response_format`), stateful multi-turn sessions (`store=True` + `previous_interaction_id`), thought summaries (`thinking_summaries="auto"`), and Google Search grounding (`gmcs-cjw.2`, [#2260]).
+- **Transparent Backgrounds & Checkerboard Previews:** Add the **Background** (`Auto` / `Opaque` / `Transparent`) selector with automatic PNG locking to both `/nano-banana` (`pages/gemini_image_generation.py`) and `/banana-studio` (`pages/banana_studio.py`), plus a **Checker / Light / Dark** backdrop toggle in the shared gallery (`components/gemini_image/gallery.py`) and transparency checkerboard + **Transparent** pill support in the Library grid (`components/media_tile/`) and detail viewer (`components/media_detail_viewer/`, `pages/library_v2.py`) (`gmcs-cjw.2`, [#2260]).
+- **In-App NB3 Upscaling & Stateful Continue Chaining:** Add a **Generate / Edit** | **Upscale** mode toggle, a 1-click **Upscale** shortcut in the Actions row, and stateful **Chained Session (`Turn N`)** continuation with a **New Session** unchain control on `/nano-banana`, persisting `interaction_id`, `background`, and `has_alpha` on `MediaItem` (`common/metadata.py`) (`gmcs-cjw.2`, [#2260]).
+
+### Changed
+- **Imagen 4 Upscale Deprecation Banner:** Add a non-breaking deprecation banner on `/imagen-upscale` (`pages/imagen_upscale.py`) linking directly to `/nano-banana?mode=upscale` (`gmcs-cjw.2`, [#2260]).
+
+### Fixed
+- **Banana Studio Gallery `app_state` Binding:** Bind `app_state = me.state(AppState)` inside `pages/banana_studio.py::gemini_image_gen_page_content` before passing it to `gemini_image_gallery` (`gmcs-cjw.2`, [#2260]).
+
 ## [1.27.0] - 2026-12-08
 
 ### Added
@@ -251,6 +282,8 @@ git rebase --onto origin/main <old-base-commit> <your-feature-branch>
 ### Added
 - **Veo 3.1 GA Discovery Matrix & C2PA Provenance:** Integrate Veo 3.1 GA capabilities, video extension actions, and server-side C2PA Content Credentials inspection ([#960]).
 
+[1.29.0]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/d40508e5
+[1.28.0]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/19634cad
 [1.27.0]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/1bb6257c
 [1.26.0]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/7b37b75c
 [1.25.0]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/a17a4caa
@@ -283,6 +316,9 @@ git rebase --onto origin/main <old-base-commit> <your-feature-branch>
 [1.7.6]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/e8f687ca
 [1.6.0]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/45f3d87e
 [1.4.0]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/c58dd1e0
+[#2264]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/pull/2264
+[#2262]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/pull/2262
+[#2260]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/pull/2260
 [#2235]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/pull/2235
 [#2174]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/pull/2174
 [#2170]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/pull/2170

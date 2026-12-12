@@ -22,6 +22,14 @@ class MediaTile extends LitElement {
       justify-content: center;
     }
 
+    .preview.checkerboard {
+      background: repeating-conic-gradient(
+          rgba(128, 128, 128, 0.25) 0% 25%,
+          rgba(128, 128, 128, 0.08) 0% 50%
+        )
+        50% / 16px 16px;
+    }
+
     .preview img,
     .preview video {
       width: 100%;
@@ -92,6 +100,7 @@ class MediaTile extends LitElement {
       thumbnailSrc: { type: String },
       audioSrc: { type: String },
       pillsJson: { type: String },
+      transparent: { type: Boolean },
       clickEvent: { type: String }, // Added to receive the event handler ID
     };
   }
@@ -102,6 +111,7 @@ class MediaTile extends LitElement {
     this.thumbnailSrc = "";
     this.audioSrc = "";
     this.pillsJson = "[]";
+    this.transparent = false;
     this.clickEvent = ""; // Initialize
     this.addEventListener("click", this.handleClick);
   }
@@ -122,6 +132,13 @@ class MediaTile extends LitElement {
   }
 
   renderPreview() {
+    // SVG-only assets never render via <img> (served as sandboxed downloads).
+    const isSvgSrc =
+      typeof this.thumbnailSrc === "string" &&
+      this.thumbnailSrc.split("?")[0].toLowerCase().endsWith(".svg");
+    if (this.mediaType === "svg" || isSvgSrc) {
+      return html`<div class="icon"><svg-icon .iconName=${'layers'}></svg-icon></div>`;
+    }
     // Failed or empty generations have no media URL: show a clean fallback icon
     // instead of an <img>/<video> with an empty src.
     if (
@@ -159,8 +176,12 @@ class MediaTile extends LitElement {
   }
 
   render() {
+    const previewClass =
+      this.transparent && this.mediaType === "image"
+        ? "preview checkerboard"
+        : "preview";
     return html`
-      <div class="preview">${this.renderPreview()}</div>
+      <div class=${previewClass}>${this.renderPreview()}</div>
       <div class="overlay">
         ${this.mediaType === "audio"
           ? html`<audio controls .src=${this.audioSrc}></audio>`

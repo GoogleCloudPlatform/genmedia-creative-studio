@@ -149,10 +149,15 @@ class MediaItem:
     person_image_gcs: str | None = None
     product_image_gcs: str | None = None
 
-    # Upscale specific
+    # Upscale & Nano Banana Interactions specific
     original_resolution: str | None = None
     upscale_factor: str | None = None
     image_size: str | None = None
+    interaction_id: str | None = None
+    background: str | None = None
+    has_alpha: bool = False
+    svg_uri: str | None = None
+    svg_layer_count: int | None = None
 
     def __post_init__(self):
         # Ensure audio_analysis is always a JSON string for state serialization.
@@ -277,6 +282,16 @@ def field_names(dataclass_instance):
     return [f.name for f in dataclass_instance.__dataclass_fields__.values()]
 
 
+def _safe_optional_int(value) -> int | None:
+    """Safely convert a Firestore field to an optional integer."""
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except (ValueError, TypeError):
+        return None
+
+
 def _create_media_item_from_dict(doc_id: str, raw_item_data: dict) -> MediaItem:
     """Helper to create a MediaItem from a Firestore document dictionary."""
     if raw_item_data is None:
@@ -399,6 +414,11 @@ def _create_media_item_from_dict(doc_id: str, raw_item_data: dict) -> MediaItem:
         original_resolution=raw_item_data.get("original_resolution"),
         upscale_factor=raw_item_data.get("upscale_factor"),
         image_size=raw_item_data.get("image_size"),
+        interaction_id=raw_item_data.get("interaction_id"),
+        background=raw_item_data.get("background"),
+        has_alpha=bool(raw_item_data.get("has_alpha", False)),
+        svg_uri=raw_item_data.get("svg_uri"),
+        svg_layer_count=_safe_optional_int(raw_item_data.get("svg_layer_count")),
     )
     return media_item
 
@@ -906,6 +926,25 @@ def get_media_for_page_optimized(
                 ),
                 original_resolution=raw_item_data.get("original_resolution"),
                 upscale_factor=raw_item_data.get("upscale_factor"),
+                interaction_id=(
+                    str(raw_item_data.get("interaction_id"))
+                    if raw_item_data.get("interaction_id") is not None
+                    else None
+                ),
+                background=(
+                    str(raw_item_data.get("background"))
+                    if raw_item_data.get("background") is not None
+                    else None
+                ),
+                has_alpha=bool(raw_item_data.get("has_alpha", False)),
+                svg_uri=(
+                    str(raw_item_data.get("svg_uri"))
+                    if raw_item_data.get("svg_uri") is not None
+                    else None
+                ),
+                svg_layer_count=_safe_optional_int(
+                    raw_item_data.get("svg_layer_count"),
+                ),
             )
             media_items.append(media_item)
 

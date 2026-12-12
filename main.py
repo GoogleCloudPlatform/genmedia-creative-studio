@@ -83,6 +83,8 @@ from common.http_security import (
     CORRELATION_ID_HEADER,
     HSTS_HEADER,
     HSTS_VALUE,
+    SVG_SANDBOX_CSP,
+    build_media_proxy_headers,
     correlation_id_var,
     effective_host,
     public_error_body,
@@ -357,16 +359,20 @@ def get_signed_url(request: Request, gcs_uri: str):
 @app.middleware("http")
 async def add_global_csp(request: Request, call_next):
     response = await call_next(request)
-    response.headers["Content-Security-Policy"] = (
-        "default-src 'self'; "
-        "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://esm.sh https://cdn.jsdelivr.net; "
-        "connect-src 'self' https://esm.sh https://cdn.jsdelivr.net https://storage.cloud.google.com https://storage.googleapis.com https://*.googleusercontent.com; "
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com http://fonts.googleapis.com/; "
-        "font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com http://fonts.googleapis.com;"
-        "img-src 'self' data: blob: https://google-ai-skin-tone-research.imgix.net https://storage.cloud.google.com https://storage.googleapis.com https://*.googleusercontent.com; "
-        "media-src 'self' https://deepmind.google https://storage.cloud.google.com https://storage.googleapis.com https://*.googleusercontent.com; "
-        "worker-src 'self' blob:;"
-    )
+    # Preserve the explicit /media SVG/XML/HTML sandbox CSP while still
+    # replacing Mesop's restrictive default nonce-only CSP on UI pages so
+    # Lit web components loaded from cdn.jsdelivr.net / esm.sh continue to work.
+    if response.headers.get("content-security-policy") != SVG_SANDBOX_CSP:
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; "
+            "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://esm.sh https://cdn.jsdelivr.net; "
+            "connect-src 'self' https://esm.sh https://cdn.jsdelivr.net https://storage.cloud.google.com https://storage.googleapis.com https://*.googleusercontent.com; "
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com http://fonts.googleapis.com/; "
+            "font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com http://fonts.googleapis.com;"
+            "img-src 'self' data: blob: https://google-ai-skin-tone-research.imgix.net https://storage.cloud.google.com https://storage.googleapis.com https://*.googleusercontent.com; "
+            "media-src 'self' https://deepmind.google https://storage.cloud.google.com https://storage.googleapis.com https://*.googleusercontent.com; "
+            "worker-src 'self' blob:;"
+        )
     # HSTS only in deployed environments over a real host: a browser that sees it
     # on localhost would refuse plain-HTTP local testing for a year.
     if should_send_hsts(config.Default.APP_ENV, request.url.hostname):
@@ -551,12 +557,18 @@ def get_media_proxy(request: Request, bucket_name: str, object_path: str):
         blob.reload()
         content_type = blob.content_type
 
-        # Set a cache header to instruct browsers and CDNs to cache for 1 hour.
-        headers = {"Cache-Control": "public, max-age=3600"}
+        effective_media_type, headers = build_media_proxy_headers(
+            content_type,
+            object_path,
+        )
 
         # Stream the file content directly from GCS to the user.
         stream = blob.open("rb")
-        return StreamingResponse(stream, media_type=content_type, headers=headers)
+        return StreamingResponse(
+            stream,
+            media_type=effective_media_type,
+            headers=headers,
+        )
 
     except HTTPException:
         raise

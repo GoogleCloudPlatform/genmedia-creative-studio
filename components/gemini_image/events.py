@@ -16,7 +16,11 @@
 
 import mesop as me
 
-from config.gemini_image_models import get_gemini_image_model_config
+from config.gemini_image_models import (
+    NB3_MASK_EDIT_SIZES,
+    NB3_SVG_LAYERING_SIZES,
+    get_gemini_image_model_config,
+)
 
 
 def get_on_aspect_ratio_change(state_class):
@@ -62,9 +66,125 @@ def get_on_custom_height_blur(state_class):
 def get_on_output_mime_type_change(state_class):
     def on_output_mime_type_change(e: me.SelectSelectionChangeEvent):
         """Updates the requested output MIME type (image/png or image/jpeg)."""
-        me.state(state_class).output_mime_type = e.value
+        state = me.state(state_class)
+        if getattr(state, "background", "auto") == "transparent":
+            state.output_mime_type = "image/png"
+            return
+        state.output_mime_type = e.value
 
     return on_output_mime_type_change
+
+
+def get_on_background_change(state_class):
+    def on_background_change(e: me.SelectSelectionChangeEvent):
+        """Updates background mode (auto/opaque/transparent), locking PNG for transparent."""
+        state = me.state(state_class)
+        state.background = e.value
+        if e.value == "transparent" and hasattr(state, "output_mime_type"):
+            state.output_mime_type = "image/png"
+
+    return on_background_change
+
+
+def get_on_preview_backdrop_change(state_class):
+    def on_preview_backdrop_change(e: me.ButtonToggleChangeEvent):
+        """Updates the preview backdrop (checkerboard/light/dark) for transparent images."""
+        if e.value:
+            me.state(state_class).preview_backdrop = e.value
+
+    return on_preview_backdrop_change
+
+
+def _is_raster_image_uri(uri: str) -> bool:
+    """Return True when a URI looks like a non-SVG raster image."""
+    clean = (uri or "").split("?", 1)[0].strip().lower()
+    return clean.endswith((".png", ".jpg", ".jpeg", ".webp", ".heic", ".heif"))
+
+
+def get_on_nb_mode_change(state_class):
+    def on_nb_mode_change(e: me.ButtonToggleChangeEvent):
+        """Switches Nano Banana 3 between Generate, Upscale, Layered SVG, and Mask Edit modes."""
+        if not e.value:
+            return
+        state = me.state(state_class)
+        state.nb_mode = e.value
+        model_cfg = get_gemini_image_model_config(state.selected_model)
+        if e.value == "upscale":
+            allowed = (
+                model_cfg.supported_upscale_sizes
+                if model_cfg and model_cfg.supported_upscale_sizes
+                else ["2K", "4K", "8K"]
+            )
+            if state.image_size not in allowed:
+                state.image_size = "4K" if "4K" in allowed else allowed[0]
+            if hasattr(state, "use_custom_dimensions"):
+                state.use_custom_dimensions = False
+            _clear_interaction_chain(state)
+        elif e.value == "svg_layering":
+            if state.image_size not in NB3_SVG_LAYERING_SIZES:
+                state.image_size = NB3_SVG_LAYERING_SIZES[0]
+            if hasattr(state, "use_custom_dimensions"):
+                state.use_custom_dimensions = False
+            if hasattr(state, "background"):
+                state.background = "auto"
+            if (
+                hasattr(state, "thinking_level")
+                and model_cfg
+                and model_cfg.supported_thinking_levels
+                and state.thinking_level not in model_cfg.supported_thinking_levels
+            ):
+                state.thinking_level = "HIGH"
+            _clear_interaction_chain(state)
+        elif e.value == "mask_edit":
+            if state.image_size not in NB3_MASK_EDIT_SIZES:
+                state.image_size = ""
+            if hasattr(state, "use_custom_dimensions"):
+                state.use_custom_dimensions = False
+            if hasattr(state, "background"):
+                state.background = "auto"
+            if hasattr(state, "show_mask_editor_canvas"):
+                state.show_mask_editor_canvas = True
+            if (
+                hasattr(state, "mask_base_image_gcs_uri")
+                and not state.mask_base_image_gcs_uri
+                and getattr(state, "uploaded_image_gcs_uris", None)
+            ):
+                first_uri = state.uploaded_image_gcs_uris[0]
+                if _is_raster_image_uri(first_uri):
+                    state.mask_base_image_gcs_uri = state.uploaded_image_gcs_uris.pop(0)
+                    if getattr(state, "uploaded_image_display_urls", None):
+                        state.mask_base_image_display_url = (
+                            state.uploaded_image_display_urls.pop(0)
+                        )
+                    if hasattr(state, "mask_data_url"):
+                        state.mask_data_url = ""
+                        state.mask_dimensions = ""
+                        state.mask_has_strokes = False
+                        state.mask_coverage_pct = 0.0
+                    if hasattr(state, "mask_reset_token"):
+                        state.mask_reset_token += 1
+            _clear_interaction_chain(state)
+        elif e.value == "generate":
+            if not state.image_size:
+                state.image_size = (
+                    model_cfg.supported_image_sizes[0]
+                    if model_cfg and model_cfg.supported_image_sizes
+                    else "1K"
+                )
+
+    return on_nb_mode_change
+
+
+def _clear_interaction_chain(state) -> None:
+    """Reset stateful Interactions API multi-turn session fields when present."""
+    if hasattr(state, "active_interaction_id"):
+        state.active_interaction_id = ""
+    if hasattr(state, "chain_turn_count"):
+        state.chain_turn_count = 0
+    if hasattr(state, "is_chained_followup"):
+        state.is_chained_followup = False
+    if hasattr(state, "chained_preview_url"):
+        state.chained_preview_url = ""
 
 
 def get_on_num_images_change(state_class):
@@ -122,11 +242,18 @@ def get_on_model_select(state_class):
         if not val:
             return
 
+        if state.selected_model != val:
+            _clear_interaction_chain(state)
+
         state.selected_model = val
         model_cfg = get_gemini_image_model_config(val)
         if model_cfg is None:
             state.image_size = "1K"
             state.aspect_ratio = "1:1"
+            if hasattr(state, "background"):
+                state.background = "auto"
+            if hasattr(state, "nb_mode"):
+                state.nb_mode = "generate"
             return
 
         if state.aspect_ratio not in model_cfg.supported_aspect_ratios:
@@ -143,6 +270,21 @@ def get_on_model_select(state_class):
             and not model_cfg.supports_custom_dimensions
         ):
             state.use_custom_dimensions = False
+
+        if hasattr(state, "background"):
+            if (
+                not model_cfg.supported_backgrounds
+                or state.background not in model_cfg.supported_backgrounds
+            ):
+                state.background = "auto"
+
+        if hasattr(state, "nb_mode"):
+            if not model_cfg.supports_interactions or (
+                state.nb_mode == "mask_edit" and not model_cfg.supports_mask_edit
+            ):
+                state.nb_mode = "generate"
+                if not state.image_size and model_cfg.supported_image_sizes:
+                    state.image_size = model_cfg.supported_image_sizes[0]
 
         if (
             hasattr(state, "thinking_level")

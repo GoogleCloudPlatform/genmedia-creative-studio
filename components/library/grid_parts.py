@@ -18,6 +18,7 @@ import mesop as me
 from common.metadata import MediaItem
 from common.utils import gcs_uri_to_https_url
 from components.pill import pill
+from components.styles import get_checkerboard_background
 
 from ..video_thumbnail.video_thumbnail import video_thumbnail
 
@@ -58,6 +59,10 @@ def render_image_pills(item: MediaItem):
     pill("Image", "media_type_image")
     if item.aspect:
         pill(item.aspect, "aspect")
+    if item.has_alpha or item.background == "transparent":
+        pill("Transparent", "transparent")
+    if item.svg_uri or item.mime_type == "image/svg+xml":
+        pill("Layered SVG", "svg")
     if len(item.gcs_uris) > 1:
         pill(str(len(item.gcs_uris)), "multi_image_count")
 
@@ -148,7 +153,9 @@ def render_video_preview(item: MediaItem, item_url: str):
 @me.component
 def render_image_preview(item: MediaItem, item_url: str):
     """Renders the preview for an image item."""
-    if item_url:
+    is_svg_url = bool(item_url and item_url.split("?", 1)[0].lower().endswith(".svg"))
+    if item_url and not is_svg_url:
+        is_transparent = bool(item.has_alpha or item.background == "transparent")
         me.image(
             src=item_url,
             style=me.Style(
@@ -157,8 +164,23 @@ def render_image_preview(item: MediaItem, item_url: str):
                 height="auto",
                 border_radius=6,
                 object_fit="contain",
+                background=get_checkerboard_background() if is_transparent else None,
             ),
         )
+    elif item.svg_uri or is_svg_url:
+        with me.box(
+            style=me.Style(
+                height="150px",
+                display="flex",
+                flex_direction="column",
+                align_items="center",
+                justify_content="center",
+                gap=6,
+                color=me.theme_var("on-surface-variant"),
+            ),
+        ):
+            me.icon("layers", style=me.Style(font_size=40))
+            me.text("Layered SVG", style=me.Style(font_size=12))
     else:
         me.text(
             "Image not available.",

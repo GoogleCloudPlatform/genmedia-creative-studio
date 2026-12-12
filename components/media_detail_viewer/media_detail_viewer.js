@@ -31,6 +31,46 @@ class MediaDetailViewer extends LitElement {
     }
     .main-asset {
       position: relative; /* For carousel buttons */
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .main-asset.backdrop-checkerboard {
+      background: repeating-conic-gradient(
+          rgba(128, 128, 128, 0.25) 0% 25%,
+          rgba(128, 128, 128, 0.08) 0% 50%
+        )
+        50% / 20px 20px;
+      border: 1px solid var(--mesop-outline-variant-color);
+    }
+    .main-asset.backdrop-light {
+      background: #f8f9fa;
+      border: 1px solid var(--mesop-outline-variant-color);
+    }
+    .main-asset.backdrop-dark {
+      background: #181a1f;
+      border: 1px solid var(--mesop-outline-variant-color);
+    }
+    .backdrop-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.85rem;
+      color: var(--mesop-on-surface-variant-color);
+    }
+    .backdrop-btn {
+      padding: 4px 10px;
+      border-radius: 14px;
+      border: 1px solid var(--mesop-outline-variant-color);
+      background: transparent;
+      color: var(--mesop-on-surface-color);
+      cursor: pointer;
+      font-size: 0.8rem;
+    }
+    .backdrop-btn[active] {
+      background: var(--mesop-secondary-container-color, #e0e8f9);
+      color: var(--mesop-on-secondary-container-color, #1a1c1e);
+      border-color: var(--mesop-primary-color, #1976d2);
+      font-weight: 600;
     }
     .main-asset img,
     .main-asset video {
@@ -98,8 +138,28 @@ class MediaDetailViewer extends LitElement {
     }
     .actions {
       display: flex;
+      flex-wrap: wrap;
       gap: 12px;
       margin-top: 16px;
+    }
+    .svg-placeholder {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      min-height: 240px;
+      padding: 24px;
+      border-radius: 8px;
+      background: var(--mesop-surface-container-low-color, rgba(128, 128, 128, 0.08));
+      border: 1px solid var(--mesop-outline-variant-color);
+      color: var(--mesop-on-surface-variant-color);
+      text-align: center;
+    }
+    .svg-placeholder svg-icon {
+      width: 56px;
+      height: 56px;
+      color: var(--mesop-primary-color, #1976d2);
     }
     .tabs {
       display: flex;
@@ -134,12 +194,15 @@ class MediaDetailViewer extends LitElement {
       metadataJson: { type: String },
       rawMetadataJson: { type: String },
       id: { type: String },
+      transparent: { type: Boolean },
+      svgUri: { type: String },
       editClickEvent: { type: String },
       veoClickEvent: { type: String },
       omniClickEvent: { type: String },
       extendClickEvent: { type: String },
       _currentIndex: { state: true },
       _activeTab: { state: true },
+      _backdrop: { state: true },
     };
   }
 
@@ -151,12 +214,15 @@ class MediaDetailViewer extends LitElement {
     this.metadataJson = "{}";
     this.rawMetadataJson = "{}";
     this.id = "";
+    this.transparent = false;
+    this.svgUri = "";
     this.editClickEvent = "";
     this.veoClickEvent = "";
     this.omniClickEvent = "";
     this.extendClickEvent = "";
     this._currentIndex = 0;
     this._activeTab = "details";
+    this._backdrop = "checkerboard";
   }
 
   _navigate(direction) {
@@ -193,11 +259,42 @@ class MediaDetailViewer extends LitElement {
     container.appendChild(gifViewer);
   }
 
+  _isSvgUrl(url) {
+    return (
+      typeof url === "string" &&
+      url.split("?")[0].toLowerCase().endsWith(".svg")
+    );
+  }
+
   renderPrimaryAsset() {
     const urls = JSON.parse(this.primaryUrlsJson);
-    if (urls.length === 0) return html``;
+    if (urls.length === 0) {
+      if (this.svgUri) {
+        return html`
+          <div class="svg-placeholder">
+            <svg-icon .iconName=${'layers'}></svg-icon>
+            <div>
+              <strong>Layered SVG</strong>
+              <div>Served as a sandboxed download for security. Use Download SVG below.</div>
+            </div>
+          </div>
+        `;
+      }
+      return html``;
+    }
 
     const currentUrl = urls[this._currentIndex];
+    if (this._isSvgUrl(currentUrl)) {
+      return html`
+        <div class="svg-placeholder">
+          <svg-icon .iconName=${'layers'}></svg-icon>
+          <div>
+            <strong>Layered SVG</strong>
+            <div>Served as a sandboxed download for security. Use Download SVG below.</div>
+          </div>
+        </div>
+      `;
+    }
 
     let assetHtml;
     switch (this.mediaType) {
@@ -299,15 +396,30 @@ class MediaDetailViewer extends LitElement {
 
   renderActions() {
     const urls = JSON.parse(this.primaryUrlsJson);
-    if (urls.length === 0) return html``;
-    const currentUrl = urls[this._currentIndex]; // This is the proxy URL, e.g., /media/bucket/object.png
+    const hasPrimary = urls.length > 0;
+    if (!hasPrimary && !this.svgUri) return html``;
 
-    // Correctly convert the proxy URL back to a GCS URI for backend functions
-    const isProxyUrl = currentUrl.startsWith("/media/");
-    const gcsPath = isProxyUrl ? currentUrl.substring(7) : new URL(currentUrl).pathname.substring(1);
-    const gcsUri = `gs://${gcsPath}`;
+    const currentUrl = hasPrimary ? urls[this._currentIndex] : "";
+    const isSvgPrimary = !currentUrl || this._isSvgUrl(currentUrl);
+
+    let gcsUri = "";
+    let gcsFilename = "";
+    if (currentUrl) {
+      const isProxyUrl = currentUrl.startsWith("/media/");
+      const gcsPath = isProxyUrl
+        ? currentUrl.substring(7)
+        : new URL(currentUrl).pathname.substring(1);
+      gcsUri = `gs://${gcsPath}`;
+      gcsFilename = gcsPath.split("/").pop();
+    }
+
+    const svgDownloadUri = this.svgUri || (isSvgPrimary ? gcsUri : "");
+    const svgFilename = svgDownloadUri
+      ? svgDownloadUri.split("?")[0].split("/").pop() || "layered.svg"
+      : "";
 
     const isImage = this.mediaType === 'image';
+    const canRasterAction = isImage && !isSvgPrimary;
     const isVideo = this.mediaType === 'video';
 
     const handleCopyLink = () => {
@@ -332,10 +444,23 @@ class MediaDetailViewer extends LitElement {
 
     return html`
       <div class="actions">
-        <download-button .url=${gcsUri} .filename=${gcsPath.split("/").pop()}></download-button>
-        ${isImage ? html`<mwc-button outlined @click=${() => this._dispatch(this.editClickEvent, {url: currentUrl})}><svg-icon slot="icon" .iconName=${'edit'}></svg-icon>Edit</mwc-button>` : ""}
-        ${isImage ? html`<mwc-button outlined @click=${() => this._dispatch(this.veoClickEvent, {url: currentUrl})}><svg-icon slot="icon" .iconName=${'movie_filter'}></svg-icon>Veo</mwc-button>` : ""}
-        ${isImage ? html`<mwc-button outlined @click=${() => this._dispatch(this.omniClickEvent, {url: currentUrl})}><svg-icon slot="icon" .iconName=${'spark'}></svg-icon>Omni</mwc-button>` : ""}
+        ${gcsUri && !isSvgPrimary
+          ? html`<download-button
+              .url=${gcsUri}
+              .filename=${gcsFilename}
+              .label=${svgDownloadUri ? 'Download PNG' : ''}
+            ></download-button>`
+          : ""}
+        ${svgDownloadUri
+          ? html`<download-button
+              .url=${svgDownloadUri}
+              .filename=${svgFilename}
+              .label=${'Download SVG'}
+            ></download-button>`
+          : ""}
+        ${canRasterAction ? html`<mwc-button outlined @click=${() => this._dispatch(this.editClickEvent, {url: currentUrl})}><svg-icon slot="icon" .iconName=${'edit'}></svg-icon>Edit</mwc-button>` : ""}
+        ${canRasterAction ? html`<mwc-button outlined @click=${() => this._dispatch(this.veoClickEvent, {url: currentUrl})}><svg-icon slot="icon" .iconName=${'movie_filter'}></svg-icon>Veo</mwc-button>` : ""}
+        ${canRasterAction ? html`<mwc-button outlined @click=${() => this._dispatch(this.omniClickEvent, {url: currentUrl})}><svg-icon slot="icon" .iconName=${'spark'}></svg-icon>Omni</mwc-button>` : ""}
         ${isVideo ? html`<mwc-button outlined @click=${() => this._dispatch(this.extendClickEvent, {url: currentUrl})}><svg-icon slot="icon" .iconName=${'movie_filter'}></svg-icon>Extend</mwc-button>` : ""}
         <mwc-button id="copy-link-btn" outlined @click=${handleCopyLink}><svg-icon slot="icon" .iconName=${'link'}></svg-icon>Copy Link</mwc-button>
         ${this.mediaType === 'video' ? html`<convert-to-gif-button .url=${gcsUri} @conversion-complete=${this._handleGifConversion}></convert-to-gif-button>` : ""}
@@ -344,10 +469,49 @@ class MediaDetailViewer extends LitElement {
   }
 
   render() {
+    const showTransparencyBackdrop =
+      this.transparent && this.mediaType === "image";
+    const assetClass = showTransparencyBackdrop
+      ? `main-asset backdrop-${this._backdrop}`
+      : "main-asset";
     return html`
       <div class="container">
         <div class="left-column">
-          <div class="main-asset">${this.renderPrimaryAsset()}</div>
+          <div class=${assetClass}>${this.renderPrimaryAsset()}</div>
+          ${showTransparencyBackdrop
+            ? html`
+                <div class="backdrop-bar">
+                  <span>Backdrop:</span>
+                  <button
+                    class="backdrop-btn"
+                    ?active=${this._backdrop === "checkerboard"}
+                    @click=${() => {
+                      this._backdrop = "checkerboard";
+                    }}
+                  >
+                    Checker
+                  </button>
+                  <button
+                    class="backdrop-btn"
+                    ?active=${this._backdrop === "light"}
+                    @click=${() => {
+                      this._backdrop = "light";
+                    }}
+                  >
+                    Light
+                  </button>
+                  <button
+                    class="backdrop-btn"
+                    ?active=${this._backdrop === "dark"}
+                    @click=${() => {
+                      this._backdrop = "dark";
+                    }}
+                  >
+                    Dark
+                  </button>
+                </div>
+              `
+            : ""}
           ${this.renderActions()}
           ${this.renderSourceImages()}
           <div id='gif-container' display="flex" flex-direction="column" align-items="center" gap="10"></div>

@@ -33,6 +33,7 @@ from components.dialog import dialog
 from components.gemini_image.controls import gemini_image_controls
 from components.gemini_image.events import (
     get_on_aspect_ratio_change,
+    get_on_background_change,
     get_on_custom_height_blur,
     get_on_custom_width_blur,
     get_on_image_search_change,
@@ -41,6 +42,7 @@ from components.gemini_image.events import (
     get_on_model_select,
     get_on_num_images_change,
     get_on_output_mime_type_change,
+    get_on_preview_backdrop_change,
     get_on_prompt_blur,
     get_on_search_change,
     get_on_thinking_level_change,
@@ -54,6 +56,7 @@ from components.library.events import LibrarySelectionChangeEvent
 from components.omni_button.omni_button import omni_button
 from components.page_scaffold import page_frame, page_scaffold
 from components.snackbar import snackbar
+from components.styles import get_checkerboard_background
 from components.svg_icon.svg_icon import svg_icon
 from components.veo_button.veo_button import veo_button
 from config.default import Default
@@ -138,6 +141,9 @@ class PageState:
     custom_width: str = "1536"
     custom_height: str = "768"
     output_mime_type: str = "image/png"
+    background: str = "auto"
+    preview_backdrop: str = "checkerboard"
+    generated_has_alpha: bool = False
     num_images_to_generate: int = 1
     suggested_transformations_json: str = "[]"
     is_suggesting_transformations: bool = False
@@ -167,6 +173,8 @@ on_use_custom_dimensions_change = get_on_use_custom_dimensions_change(PageState)
 on_custom_width_blur = get_on_custom_width_blur(PageState)
 on_custom_height_blur = get_on_custom_height_blur(PageState)
 on_output_mime_type_change = get_on_output_mime_type_change(PageState)
+on_background_change = get_on_background_change(PageState)
+on_preview_backdrop_change = get_on_preview_backdrop_change(PageState)
 on_num_images_change = get_on_num_images_change(PageState)
 on_search_change = get_on_search_change(PageState)
 on_image_search_change = get_on_image_search_change(PageState)
@@ -271,6 +279,10 @@ def _critique_questions_button():
 @me.component
 def _actions_row():
     state = me.state(PageState)
+    app_state = me.state(AppState)
+    is_transparent_result = bool(
+        state.generated_has_alpha or state.background == "transparent",
+    )
     with me.box(
         style=me.Style(
             display="flex" if state.generated_image_urls else "none",
@@ -295,6 +307,9 @@ def _actions_row():
                     height=100,
                     border_radius=8,
                     object_fit="cover",
+                    background=get_checkerboard_background(app_state.theme_mode)
+                    if is_transparent_result
+                    else None,
                 ),
             )
             me.button(
@@ -435,6 +450,7 @@ def _suggest_transformations_ui():
 def gemini_image_gen_page_content():
     """Renders the main UI for the Gemini Image Generation page."""
     state = me.state(PageState)
+    app_state = me.state(AppState)
 
     current_model_name = state.selected_model
     model_config = get_gemini_image_model_config(current_model_name)
@@ -537,6 +553,7 @@ def gemini_image_gen_page_content():
                     on_custom_width_blur=on_custom_width_blur,
                     on_custom_height_blur=on_custom_height_blur,
                     on_output_mime_type_change=on_output_mime_type_change,
+                    on_background_change=on_background_change,
                 )
 
                 # Generate images button
@@ -652,6 +669,7 @@ def gemini_image_gen_page_content():
                     on_thumbnail_click=on_thumbnail_click,
                     custom_placeholder_icon="banana",
                     custom_evaluations_ui=_render_studio_evaluations,
+                    on_preview_backdrop_change=on_preview_backdrop_change,
                 )
 
         snackbar(is_visible=state.show_snackbar, label=state.snackbar_message)
@@ -778,6 +796,7 @@ def on_clear_click(e: me.ClickEvent):
     state.generated_gcs_uris = []
     state.generated_image_captions = []
     state.generated_resolution = ""
+    state.generated_has_alpha = False
     state.prompt = ""
     state.uploaded_image_gcs_uris = []
     state.uploaded_image_display_urls = []
@@ -1015,13 +1034,25 @@ def _generate_and_save(base_prompt: str, input_gcs_uris: list[str]):
     state.generated_image_urls = []
     state.generated_gcs_uris = []
     state.generated_image_captions = []
+    state.generated_has_alpha = False
     state.selected_image_url = ""
     state.suggested_transformations_json = "[]"
     state.generation_complete = False
     state.is_generating = True
     yield
 
-    meta: dict[str, list] = {}
+    effective_bg = (
+        state.background
+        if (model_cfg is not None and model_cfg.supported_backgrounds)
+        else "auto"
+    )
+    effective_mime = (
+        "image/png"
+        if effective_bg == "transparent"
+        else (state.output_mime_type or "image/png")
+    )
+
+    meta: dict[str, object] = {}
     try:
         final_prompt = base_prompt
         gcs_uris, execution_time, captions, grounding_info, all_thoughts = (
@@ -1037,20 +1068,24 @@ def _generate_and_save(base_prompt: str, input_gcs_uris: list[str]):
                 thinking_level=state.thinking_level,
                 include_thoughts=state.include_thoughts,
                 model_name=state.selected_model,
-                output_mime_type=state.output_mime_type,
+                output_mime_type=effective_mime,
                 metadata_out=meta,
+                background=effective_bg,
             )
         )
 
         state.generation_time = execution_time
         state.grounding_info = json.dumps(grounding_info) if grounding_info else ""
         state.thoughts = all_thoughts[0] if all_thoughts else ""
+        new_interaction_id = str(meta.get("interaction_id") or "")
 
         if not gcs_uris:
             item = MediaItem(
                 prompt=final_prompt,
-                mime_type=state.output_mime_type or "image/png",
+                mime_type=effective_mime,
                 aspect=effective_aspect_ratio or effective_image_size,
+                background=effective_bg if effective_bg != "auto" else None,
+                interaction_id=new_interaction_id or None,
                 user_email=app_state.user_email,
                 source_images_gcs=input_gcs_uris,
                 comment="generated by gemini image generation",
@@ -1077,12 +1112,17 @@ def _generate_and_save(base_prompt: str, input_gcs_uris: list[str]):
                 state.generated_resolution = get_image_resolution(gcs_uris[0])
             mime_types = meta.get("mime_types") or []
             primary_mime = (
-                mime_types[0]
-                if mime_types and mime_types[0]
-                else (state.output_mime_type or "image/png")
+                mime_types[0] if mime_types and mime_types[0] else effective_mime
             )
             thumb_uris = meta.get("thumbnail_uris") or []
             primary_thumb = thumb_uris[0] if thumb_uris else None
+            has_alpha_list = meta.get("has_alpha") or []
+            primary_has_alpha = (
+                bool(has_alpha_list[0])
+                if has_alpha_list
+                else (effective_bg == "transparent")
+            )
+            state.generated_has_alpha = primary_has_alpha
 
             if state.generated_image_urls:
                 state.selected_image_url = state.generated_image_urls[0]
@@ -1097,6 +1137,9 @@ def _generate_and_save(base_prompt: str, input_gcs_uris: list[str]):
                 aspect=effective_aspect_ratio or effective_image_size,
                 resolution=state.generated_resolution,
                 image_size=effective_image_size,
+                background=effective_bg if effective_bg != "auto" else None,
+                has_alpha=primary_has_alpha,
+                interaction_id=new_interaction_id or None,
                 user_email=app_state.user_email,
                 source_images_gcs=input_gcs_uris,
                 comment="generated by gemini image generation",

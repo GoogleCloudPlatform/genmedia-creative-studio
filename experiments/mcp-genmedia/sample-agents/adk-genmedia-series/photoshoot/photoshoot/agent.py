@@ -115,9 +115,10 @@ what the user asked for:
   fallback (writing under `<bucket>/nanobanana_outputs/`). Prefer this over
   guessing a URI.
 - The trap: if you pass NEITHER output param AND no `GENMEDIA_BUCKET` fallback is
-  configured, the image bytes are DISCARDED. So for local requests always pass
-  `output_directory`; for GCS-without-a-named-bucket rely on the fallback (and if
-  the tool reports nothing was saved, tell the user to set `GENMEDIA_BUCKET`).
+  configured, nothing is saved and the image only comes back inline in the tool
+  response. So for local requests always pass `output_directory`; for
+  GCS-without-a-named-bucket rely on the fallback (and if the tool reports nothing
+  was saved, tell the user to set `GENMEDIA_BUCKET`).
 Default to LOCAL (`output_directory="./output"`) unless the user asks for GCS.
 
 # 3. Verify by existence — never trust the response blindly

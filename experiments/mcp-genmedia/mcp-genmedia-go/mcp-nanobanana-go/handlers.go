@@ -18,6 +18,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"log"
 	"strings"
@@ -161,6 +162,11 @@ func processInteractionImageResponse(ctx context.Context, res *common.GeminiImag
 	var responseText strings.Builder
 	var savedFiles []string
 	var mediaResults []common.MediaResult
+	// Decided by the requested destinations, not by what was persisted, so a
+	// failed GCS upload is reported as a warning instead of returning
+	// unexpected base64 data.
+	returnImageDataInResponse := outputDir == "" && gcsBucketURI == ""
+	var responseImages []mcp.Content
 
 	if res.SherlogLink != "" {
 		fmt.Fprintf(&responseText, "Optional header capture: %s\n\n", res.SherlogLink)
@@ -217,8 +223,12 @@ func processInteractionImageResponse(ctx context.Context, res *common.GeminiImag
 		if persisted.SignedURL != "" {
 			fmt.Fprintf(&responseText, "\n\nSigned URL for %s (valid %s):\n%s", persisted.GCSObject, expiry, persisted.SignedURL)
 		}
-		if persisted.LocalPath == "" && persisted.GCSURI == "" {
-			log.Println("Received image data but no output_directory or gcs_bucket_uri was specified/valid. Image not saved.")
+		if returnImageDataInResponse {
+			responseImages = append(responseImages, mcp.ImageContent{
+				Type:     "image",
+				Data:     base64.StdEncoding.EncodeToString(artifact.Data),
+				MIMEType: artifact.MimeType,
+			})
 		}
 	}
 
@@ -226,11 +236,15 @@ func processInteractionImageResponse(ctx context.Context, res *common.GeminiImag
 	if len(savedFiles) > 0 {
 		finalMessage += fmt.Sprintf("\n\nGenerated and saved %d image(s): %s", len(savedFiles), strings.Join(savedFiles, ", "))
 	}
+	if len(responseImages) > 0 {
+		finalMessage += "\n\nImage(s) are included in this MCP response as base64 data."
+	}
 	if res.InteractionID != "" {
 		finalMessage += fmt.Sprintf("\n\nInteraction ID: %s", res.InteractionID)
 	}
 
 	content := []mcp.Content{mcp.TextContent{Type: "text", Text: strings.TrimSpace(finalMessage)}}
+	content = append(content, responseImages...)
 	content = common.AppendMediaContent(content, mediaResults)
 	return &mcp.CallToolResult{Content: content}, nil
 }
@@ -250,8 +264,13 @@ func processImageResponse(ctx context.Context, resp *genai.GenerateContentRespon
 	var savedFiles []string
 	// mediaResults collects one entry per image persisted to GCS so the result
 	// can carry a resource_link per artifact in addition to the text summary
-	// (design #483 Phase 1). Purely additive: the text output below is unchanged.
+	// (design #483 Phase 1).
 	var mediaResults []common.MediaResult
+	// Decided by the requested destinations, not by what was persisted, so a
+	// failed GCS upload is reported as a warning instead of returning
+	// unexpected base64 data.
+	returnImageDataInResponse := outputDir == "" && gcsBucketURI == ""
+	var responseImages []mcp.Content
 
 	// Check for optional Sherlog header
 	if resp.SDKHTTPResponse != nil && resp.SDKHTTPResponse.Headers != nil {
@@ -350,8 +369,12 @@ func processImageResponse(ctx context.Context, resp *genai.GenerateContentRespon
 					fmt.Fprintf(&responseText, "\n\nSigned URL for %s (valid %s):\n%s", persisted.GCSObject, expiry, persisted.SignedURL)
 				}
 
-				if persisted.LocalPath == "" && persisted.GCSURI == "" {
-					log.Println("Received image data but no output_directory or gcs_bucket_uri was specified/valid. Image not saved.")
+				if returnImageDataInResponse {
+					responseImages = append(responseImages, mcp.ImageContent{
+						Type:     "image",
+						Data:     base64.StdEncoding.EncodeToString(part.InlineData.Data),
+						MIMEType: common.NormalizeImageMIMEType(part.InlineData.MIMEType),
+					})
 				}
 			}
 		}
@@ -362,9 +385,13 @@ func processImageResponse(ctx context.Context, resp *genai.GenerateContentRespon
 	if len(savedFiles) > 0 {
 		finalMessage += fmt.Sprintf("\n\nGenerated and saved %d image(s): %s", len(savedFiles), strings.Join(savedFiles, ", "))
 	}
+	if len(responseImages) > 0 {
+		finalMessage += "\n\nImage(s) are included in this MCP response as base64 data."
+	}
 
-	// Text output is unchanged; append one resource_link per GCS artifact.
+	// Append one resource_link per GCS artifact.
 	content := []mcp.Content{mcp.TextContent{Type: "text", Text: strings.TrimSpace(finalMessage)}}
+	content = append(content, responseImages...)
 	content = common.AppendMediaContent(content, mediaResults)
 	return &mcp.CallToolResult{Content: content}, nil
 }

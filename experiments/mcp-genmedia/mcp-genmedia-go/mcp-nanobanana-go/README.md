@@ -24,7 +24,7 @@ Generates content (text and/or images) based on a multimodal prompt.
 - `mask_image` (string, optional, Nano Banana 3): Local path or `gs://` URI for a lossless PNG binary mask (`white` = edit, `black` = keep) matching the pixel dimensions of `base_image`.
 - `store_interaction` (boolean, optional, Nano Banana 3): Persists the interaction server-side for 7 days and returns an `Interaction ID` for multi-turn editing.
 - `previous_interaction_id` (string, optional, Nano Banana 3): Chains a follow-up edit turn onto a prior stored interaction ID without resending image bytes.
-- `output_directory` (string, optional): Local directory to save any generated image(s) to.
+- `output_directory` (string, optional): Local directory to save any generated image(s) to. When neither `output_directory` nor `gcs_bucket_uri` (or `GENMEDIA_BUCKET`) is set, the image(s) are returned in the response as base64 `image` content.
 - `gcs_bucket_uri` (string, optional): GCS URI prefix to store any generated images.
 - `output_filename` (string, optional): Base name for the output(s), e.g. `hero.png`. The extension is forced to the true output type (`.svg` and `.png` extensions are preserved cleanly for `task="svg_layering"`) and, when more than one image is generated, a `_1..n` suffix is inserted before the extension. Applied identically to local files and GCS objects. See [Naming Outputs](../README.md#naming-outputs-output_filename).
 - `seed` (number, optional): Non-negative integer seed for best-effort reproducible image generation. Not supported by `gemini-nano-banana-2.1` or `gemini-nano-banana-3` (those models reject `seed`, so any supplied seed is ignored for them).
@@ -54,7 +54,7 @@ The tool utilizes the following environment variables:
 
 ## Saving to Google Cloud Storage
 
-When `gcs_bucket_uri` (or the `GENMEDIA_BUCKET` fallback) is set, the tool uploads each generated image to GCS, returns the `gs://` URI, and additionally returns a **V4-signed HTTPS URL** so MCP clients can display the image without the bucket being public. This is useful for remote/containerized deployments (SSE bridge, Cloud Run) where no retrievable local directory exists — without a bucket configured and no `output_directory`, generated image bytes are discarded.
+When `gcs_bucket_uri` (or the `GENMEDIA_BUCKET` fallback) is set, the tool uploads each generated image to GCS, returns the `gs://` URI, and additionally returns a **V4-signed HTTPS URL** so MCP clients can display the image without the bucket being public. This is useful for remote/containerized deployments (SSE bridge, Cloud Run) where no retrievable local directory exists.
 
 On the GCS path the tool also appends one MCP `resource_link` content item per uploaded image (`uri` = the `gs://` URI, with the object `name`, `mimeType`, and a 1-based `description`). The text summary is unchanged. See [Resource Links for GCS Outputs](../README.md#resource-links-for-gcs-outputs).
 

@@ -267,3 +267,42 @@ func ImageExtensionForMIMEType(mimeType string) string {
 		return ".png"
 	}
 }
+
+// IsInlineMCPImageMIMEType reports whether mimeType is a raster image type
+// safe to emit as an MCP ImageContent block. SVG (image/svg+xml) is excluded
+// because major multimodal LLM APIs (Claude, Gemini, OpenAI) reject it in
+// image content blocks and layered SVGs embed multi-megabyte raster plates.
+func IsInlineMCPImageMIMEType(mimeType string) bool {
+	base, _, _ := strings.Cut(NormalizeImageMIMEType(mimeType), ";")
+	return strings.TrimSpace(base) != "image/svg+xml"
+}
+
+// FormatOmittedInlineSVGNote returns a human-readable note explaining that one
+// or more generated SVG artifacts were omitted from the inline MCP response
+// and how to persist them to disk or GCS. Returns "" when svgSizes is empty.
+func FormatOmittedInlineSVGNote(svgSizes []int64, includeGenmediaBucket bool) string {
+	if len(svgSizes) == 0 {
+		return ""
+	}
+	var total int64
+	for _, size := range svgSizes {
+		total += size
+	}
+	destHint := "output_directory or gcs_bucket_uri"
+	if includeGenmediaBucket {
+		destHint = "output_directory or gcs_bucket_uri (or set GENMEDIA_BUCKET)"
+	}
+	if len(svgSizes) == 1 {
+		return fmt.Sprintf(
+			"Note: An editable SVG artifact (%s) was generated but omitted from the inline MCP response because multimodal LLM image APIs reject image/svg+xml and layered SVGs embed large raster plates. Pass %s to save the .svg file.",
+			FormatBytes(total),
+			destHint,
+		)
+	}
+	return fmt.Sprintf(
+		"Note: %d editable SVG artifacts (%s total) were generated but omitted from the inline MCP response because multimodal LLM image APIs reject image/svg+xml and layered SVGs embed large raster plates. Pass %s to save the .svg files.",
+		len(svgSizes),
+		FormatBytes(total),
+		destHint,
+	)
+}

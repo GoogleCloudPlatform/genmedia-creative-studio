@@ -238,4 +238,129 @@ func TestProcessGeminiImageResponseNaming(t *testing.T) {
 			t.Errorf("inline image = (%q, %q), want (image/png, %q)", img.MIMEType, img.Data, wantB64)
 		}
 	})
+
+	t.Run("omits image/svg+xml inline with note on GenerateContent path", func(t *testing.T) {
+		resp := imageResponse(
+			imagePart("image/svg+xml", []byte("<svg></svg>")),
+			imagePart("image/png", []byte("raster")),
+		)
+		res, err := processGeminiImageResponse(context.Background(), resp, map[string]any{}, "", "", "", "")
+		if err != nil {
+			t.Fatalf("error: %v", err)
+		}
+		if len(res.Content) != 2 {
+			t.Fatalf("content items = %d, want 2 (1 text + 1 PNG image)", len(res.Content))
+		}
+		img, ok := res.Content[1].(mcp.ImageContent)
+		if !ok || img.MIMEType != "image/png" {
+			t.Fatalf("content[1] = %#v, want image/png ImageContent", res.Content[1])
+		}
+		text := res.Content[0].(mcp.TextContent).Text
+		if !strings.Contains(text, "omitted from the inline MCP response") {
+			t.Errorf("summary missing omitted SVG note: %q", text)
+		}
+		if strings.Contains(text, "GENMEDIA_BUCKET") {
+			t.Errorf("mcp-gemini-go summary unexpectedly mentioned GENMEDIA_BUCKET: %q", text)
+		}
+	})
+}
+
+func TestProcessGeminiInteractionImageResponseInlineSVG(t *testing.T) {
+	origWrite := writeFileFn
+	origUpload := uploadToGCSFn
+	t.Cleanup(func() {
+		writeFileFn = origWrite
+		uploadToGCSFn = origUpload
+	})
+
+	t.Run("omits image/svg+xml inline with note while returning companion PNG preview", func(t *testing.T) {
+		in := &common.GeminiImageInteractionResult{
+			InteractionID: "v1_gemini_svg",
+			Artifacts: []common.GeminiImageArtifact{
+				{Data: []byte("<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>"), MimeType: "image/svg+xml"},
+				{Data: []byte("preview-png"), MimeType: "image/png"},
+			},
+		}
+		res, err := processGeminiInteractionImageResponse(context.Background(), in, map[string]any{}, "", "", "", "")
+		if err != nil {
+			t.Fatalf("processGeminiInteractionImageResponse error: %v", err)
+		}
+		if len(res.Content) != 2 {
+			t.Fatalf("content items = %d, want 2 (1 text + 1 PNG image)", len(res.Content))
+		}
+		img, ok := res.Content[1].(mcp.ImageContent)
+		if !ok {
+			t.Fatalf("content[1] has type %T, want mcp.ImageContent", res.Content[1])
+		}
+		wantPNG := base64.StdEncoding.EncodeToString([]byte("preview-png"))
+		if img.MIMEType != "image/png" || img.Data != wantPNG {
+			t.Errorf("inline image = (%q, %q), want (image/png, %q)", img.MIMEType, img.Data, wantPNG)
+		}
+		text := res.Content[0].(mcp.TextContent).Text
+		for _, want := range []string{
+			"included in this MCP response as base64 data",
+			"image/svg+xml",
+			"output_directory or gcs_bucket_uri",
+			"Interaction ID: v1_gemini_svg",
+		} {
+			if !strings.Contains(text, want) {
+				t.Errorf("summary missing %q; got %q", want, text)
+			}
+		}
+		if strings.Contains(text, "GENMEDIA_BUCKET") {
+			t.Errorf("mcp-gemini-go summary unexpectedly mentioned GENMEDIA_BUCKET: %q", text)
+		}
+	})
+
+	t.Run("omits image/svg+xml inline without base64 notice when SVG is the only artifact", func(t *testing.T) {
+		in := &common.GeminiImageInteractionResult{
+			Artifacts: []common.GeminiImageArtifact{
+				{Data: []byte("<svg></svg>"), MimeType: "image/svg+xml"},
+			},
+		}
+		res, err := processGeminiInteractionImageResponse(context.Background(), in, map[string]any{}, "", "", "", "")
+		if err != nil {
+			t.Fatalf("processGeminiInteractionImageResponse error: %v", err)
+		}
+		if len(res.Content) != 1 {
+			t.Fatalf("content items = %d, want 1 (text only)", len(res.Content))
+		}
+		text := res.Content[0].(mcp.TextContent).Text
+		if strings.Contains(text, "included in this MCP response as base64 data") {
+			t.Errorf("summary falsely claimed base64 image data was included: %q", text)
+		}
+		if !strings.Contains(text, "omitted from the inline MCP response") {
+			t.Errorf("summary missing omitted SVG note: %q", text)
+		}
+	})
+
+	t.Run("persists both SVG and PNG without omission note when output_directory is set", func(t *testing.T) {
+		var written []string
+		writeFileFn = func(path string, _ []byte, _ os.FileMode) error {
+			written = append(written, filepath.Base(path))
+			return nil
+		}
+		dir := t.TempDir()
+		t.Setenv("MCP_OUTPUT_ROOT", filepath.Dir(dir))
+		in := &common.GeminiImageInteractionResult{
+			Artifacts: []common.GeminiImageArtifact{
+				{Data: []byte("<svg></svg>"), MimeType: "image/svg+xml"},
+				{Data: []byte("preview-png"), MimeType: "image/png"},
+			},
+		}
+		res, err := processGeminiInteractionImageResponse(context.Background(), in, map[string]any{"output_filename": "poster"}, filepath.Base(dir), "", "", "")
+		if err != nil {
+			t.Fatalf("processGeminiInteractionImageResponse error: %v", err)
+		}
+		if want := []string{"poster.svg", "poster.png"}; !reflect.DeepEqual(written, want) {
+			t.Errorf("written files = %v, want %v", written, want)
+		}
+		if len(res.Content) != 1 {
+			t.Fatalf("content items = %d, want 1 (no inline images when persisted)", len(res.Content))
+		}
+		text := res.Content[0].(mcp.TextContent).Text
+		if strings.Contains(text, "omitted from the inline MCP response") {
+			t.Errorf("persisted response unexpectedly included omission note: %q", text)
+		}
+	})
 }

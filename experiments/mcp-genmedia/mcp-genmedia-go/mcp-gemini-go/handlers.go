@@ -139,6 +139,7 @@ func processGeminiInteractionImageResponse(ctx context.Context, res *common.Gemi
 	var gcsSavedURIs []string
 	var gcsSavedMimes []string
 	var responseImages []mcp.Content
+	var omittedInlineSVGSizes []int64
 	returnImageDataInResponse := outputDir == "" && gcsOutputURI == ""
 
 	if outputDir != "" {
@@ -203,11 +204,15 @@ func processGeminiInteractionImageResponse(ctx context.Context, res *common.Gemi
 		}
 
 		if returnImageDataInResponse {
-			responseImages = append(responseImages, mcp.ImageContent{
-				Type:     "image",
-				Data:     base64.StdEncoding.EncodeToString(artifact.Data),
-				MIMEType: mimeType,
-			})
+			if common.IsInlineMCPImageMIMEType(mimeType) {
+				responseImages = append(responseImages, mcp.ImageContent{
+					Type:     "image",
+					Data:     base64.StdEncoding.EncodeToString(artifact.Data),
+					MIMEType: mimeType,
+				})
+			} else {
+				omittedInlineSVGSizes = append(omittedInlineSVGSizes, int64(len(artifact.Data)))
+			}
 		}
 	}
 
@@ -223,6 +228,9 @@ func processGeminiInteractionImageResponse(ctx context.Context, res *common.Gemi
 	}
 	if returnImageDataInResponse && len(responseImages) > 0 {
 		finalMessage += "\n\nImage(s) are included in this MCP response as base64 data."
+	}
+	if svgNote := common.FormatOmittedInlineSVGNote(omittedInlineSVGSizes, false); svgNote != "" {
+		finalMessage += "\n\n" + svgNote
 	}
 	if res.InteractionID != "" {
 		finalMessage += fmt.Sprintf("\n\nInteraction ID: %s", res.InteractionID)
@@ -267,6 +275,7 @@ func processGeminiImageResponse(ctx context.Context, resp *genai.GenerateContent
 	// artifact carries the right MIME type (design #483).
 	var gcsSavedMimes []string
 	var responseImages []mcp.Content
+	var omittedInlineSVGSizes []int64
 	generatedImages := 0
 	returnImageDataInResponse := outputDir == "" && gcsOutputURI == ""
 
@@ -375,11 +384,15 @@ func processGeminiImageResponse(ctx context.Context, resp *genai.GenerateContent
 				}
 
 				if returnImageDataInResponse {
-					responseImages = append(responseImages, mcp.ImageContent{
-						Type:     "image",
-						Data:     base64.StdEncoding.EncodeToString(part.InlineData.Data),
-						MIMEType: mimeType,
-					})
+					if common.IsInlineMCPImageMIMEType(mimeType) {
+						responseImages = append(responseImages, mcp.ImageContent{
+							Type:     "image",
+							Data:     base64.StdEncoding.EncodeToString(part.InlineData.Data),
+							MIMEType: mimeType,
+						})
+					} else {
+						omittedInlineSVGSizes = append(omittedInlineSVGSizes, int64(len(part.InlineData.Data)))
+					}
 				}
 			}
 		}
@@ -398,6 +411,9 @@ func processGeminiImageResponse(ctx context.Context, resp *genai.GenerateContent
 	}
 	if returnImageDataInResponse && len(responseImages) > 0 {
 		finalMessage += "\n\nImage(s) are included in this MCP response as base64 data."
+	}
+	if svgNote := common.FormatOmittedInlineSVGNote(omittedInlineSVGSizes, false); svgNote != "" {
+		finalMessage += "\n\n" + svgNote
 	}
 
 	contentItems := []mcp.Content{mcp.TextContent{Type: "text", Text: strings.TrimSpace(finalMessage)}}

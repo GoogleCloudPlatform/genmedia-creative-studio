@@ -373,7 +373,7 @@ func processImageResponse(ctx context.Context, resp *genai.GenerateContentRespon
 					responseImages = append(responseImages, mcp.ImageContent{
 						Type:     "image",
 						Data:     base64.StdEncoding.EncodeToString(part.InlineData.Data),
-						MIMEType: part.InlineData.MIMEType,
+						MIMEType: common.NormalizeImageMIMEType(part.InlineData.MIMEType),
 					})
 				} else if persisted.LocalPath == "" && persisted.GCSURI == "" {
 					log.Println("Received image data but no output_directory or gcs_bucket_uri was specified/valid. Image not saved.")

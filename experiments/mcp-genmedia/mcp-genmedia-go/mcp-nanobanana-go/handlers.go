@@ -162,8 +162,9 @@ func processInteractionImageResponse(ctx context.Context, res *common.GeminiImag
 	var responseText strings.Builder
 	var savedFiles []string
 	var mediaResults []common.MediaResult
-	// With no local or GCS destination, return the images in the result (as
-	// mcp-gemini-go does) instead of discarding them.
+	// Decided by the requested destinations, not by what was persisted, so a
+	// failed GCS upload is reported as a warning instead of returning
+	// unexpected base64 data.
 	returnImageDataInResponse := outputDir == "" && gcsBucketURI == ""
 	var responseImages []mcp.Content
 
@@ -228,8 +229,6 @@ func processInteractionImageResponse(ctx context.Context, res *common.GeminiImag
 				Data:     base64.StdEncoding.EncodeToString(artifact.Data),
 				MIMEType: artifact.MimeType,
 			})
-		} else if persisted.LocalPath == "" && persisted.GCSURI == "" {
-			log.Println("Received image data but no output_directory or gcs_bucket_uri was specified/valid. Image not saved.")
 		}
 	}
 
@@ -265,10 +264,11 @@ func processImageResponse(ctx context.Context, resp *genai.GenerateContentRespon
 	var savedFiles []string
 	// mediaResults collects one entry per image persisted to GCS so the result
 	// can carry a resource_link per artifact in addition to the text summary
-	// (design #483 Phase 1). Purely additive: the text output below is unchanged.
+	// (design #483 Phase 1).
 	var mediaResults []common.MediaResult
-	// With no local or GCS destination, return the images in the result (as
-	// mcp-gemini-go does) instead of discarding them.
+	// Decided by the requested destinations, not by what was persisted, so a
+	// failed GCS upload is reported as a warning instead of returning
+	// unexpected base64 data.
 	returnImageDataInResponse := outputDir == "" && gcsBucketURI == ""
 	var responseImages []mcp.Content
 
@@ -375,8 +375,6 @@ func processImageResponse(ctx context.Context, resp *genai.GenerateContentRespon
 						Data:     base64.StdEncoding.EncodeToString(part.InlineData.Data),
 						MIMEType: common.NormalizeImageMIMEType(part.InlineData.MIMEType),
 					})
-				} else if persisted.LocalPath == "" && persisted.GCSURI == "" {
-					log.Println("Received image data but no output_directory or gcs_bucket_uri was specified/valid. Image not saved.")
 				}
 			}
 		}

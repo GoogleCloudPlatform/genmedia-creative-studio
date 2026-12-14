@@ -69,6 +69,7 @@ from components.gemini_image.page_handlers import (
     on_remove_image,
     on_remove_mask_base,
     on_suggest_transformations_click,
+    on_svg_layering_selected_click,
     on_toggle_mask_canvas_click,
     on_transformation_click,
     on_unchain_click,
@@ -242,6 +243,8 @@ def gemini_image_gen_page_content():
                     on_continue_click=on_continue_click,
                     on_upscale_selected_click=on_upscale_selected_click,
                     on_mask_edit_selected_click=on_mask_edit_selected_click,
+                    supports_svg_layering="svg_layering" in supported_tasks,
+                    on_svg_layering_selected_click=on_svg_layering_selected_click,
                 )
 
                 image_presets_panel(

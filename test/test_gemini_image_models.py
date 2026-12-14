@@ -1883,3 +1883,99 @@ def test_gmcs_38v2_modular_state_helpers_and_page_size() -> None:
     spec, err = gen_mod.resolve_generation_spec(cust_state, "Hello", [])
     assert spec is None
     assert err and "512" in err
+
+
+def test_nb3_mode_switch_image_continuity_and_svg_action(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify Option A (gmcs-6t6): symmetric source continuity & Actions Layered SVG shortcut."""
+    import components.gemini_image.page_handlers as handlers_mod
+    import pages.gemini_image_generation as page_mod
+    from components.gemini_image.events import get_on_nb_mode_change
+
+    # 1. Symmetric input-slot continuity (no generated output yet)
+    s = page_mod.PageState(
+        selected_model="gemini-nano-banana-3",
+        nb_mode="generate",
+        uploaded_image_gcs_uris=["gs://bucket/photo.png"],
+        uploaded_image_display_urls=["/media/bucket/photo.png"],
+    )
+    monkeypatch.setattr("components.gemini_image.events.me.state", lambda _cls: s)
+    mode_handler = get_on_nb_mode_change(page_mod.PageState)
+
+    # Generate -> Mask Edit moves photo into mask_base
+    mode_handler(SimpleNamespace(value="mask_edit"))
+    assert s.mask_base_image_gcs_uri == "gs://bucket/photo.png"
+    assert s.mask_base_image_display_url == "/media/bucket/photo.png"
+    assert s.uploaded_image_gcs_uris == []
+
+    # Mask Edit -> Layered SVG moves mask_base back into uploaded_image_gcs_uris
+    mode_handler(SimpleNamespace(value="svg_layering"))
+    assert s.mask_base_image_gcs_uri == ""
+    assert s.uploaded_image_gcs_uris == ["gs://bucket/photo.png"]
+    assert s.uploaded_image_display_urls == ["/media/bucket/photo.png"]
+
+    # 2. Full Generate -> Mask Edit -> Layered SVG generated-output continuity
+    s2 = page_mod.PageState(
+        selected_model="gemini-nano-banana-3",
+        nb_mode="generate",
+        selected_image_url="/media/bucket/gen_out.png",
+        generated_image_urls=["/media/bucket/gen_out.png"],
+    )
+    monkeypatch.setattr("components.gemini_image.events.me.state", lambda _cls: s2)
+    mode_handler(SimpleNamespace(value="mask_edit"))
+    assert s2.mask_base_image_gcs_uri == "gs://bucket/gen_out.png"
+    assert s2.mask_base_image_display_url == "/media/bucket/gen_out.png"
+    assert s2.show_mask_editor_canvas is True
+
+    # Simulate Mask Edit producing a newer result, then switching top toggle -> Layered SVG
+    s2.selected_image_url = "/media/bucket/mask_out.png"
+    s2.generated_image_urls = ["/media/bucket/mask_out.png"]
+    s2.show_mask_editor_canvas = False
+    mode_handler(SimpleNamespace(value="svg_layering"))
+    assert s2.nb_mode == "svg_layering"
+    assert s2.mask_base_image_gcs_uri == ""
+    assert s2.uploaded_image_gcs_uris == ["gs://bucket/mask_out.png"]
+    assert s2.uploaded_image_display_urls == ["/media/bucket/mask_out.png"]
+    assert s2.image_size == "1K"
+
+    # Raw .svg selected_image_url is NEVER promoted into raster inputs
+    s3 = page_mod.PageState(
+        selected_model="gemini-nano-banana-3",
+        nb_mode="svg_layering",
+        selected_image_url="/media/bucket/vector.svg",
+    )
+    monkeypatch.setattr("components.gemini_image.events.me.state", lambda _cls: s3)
+    mode_handler(SimpleNamespace(value="mask_edit"))
+    assert s3.mask_base_image_gcs_uri == ""
+
+    # 3. Actions row Layered SVG shortcut promotes raster output and rejects .svg
+    act_state = page_mod.PageState(
+        selected_model="gemini-nano-banana-3",
+        nb_mode="mask_edit",
+        image_size="",
+        mask_base_image_gcs_uri="gs://bucket/old_base.png",
+        selected_image_url="/media/bucket/mask_result.png",
+        generated_image_urls=["/media/bucket/mask_result.png"],
+        active_interaction_id="v1_mask",
+    )
+    monkeypatch.setattr(handlers_mod.me, "state", lambda _cls: act_state)
+    monkeypatch.setattr(handlers_mod, "create_display_url", lambda uri: f"/media/{uri[5:]}")
+    snackbars: list[str] = []
+    monkeypatch.setattr(
+        handlers_mod,
+        "show_snackbar",
+        lambda _s, msg: (snackbars.append(msg), iter([None]))[1],
+    )
+    list(page_mod.on_svg_layering_selected_click(SimpleNamespace()))
+    assert act_state.nb_mode == "svg_layering"
+    assert act_state.uploaded_image_gcs_uris == ["gs://bucket/mask_result.png"]
+    assert act_state.mask_base_image_gcs_uri == ""
+    assert act_state.image_size == "1K"
+    assert act_state.active_interaction_id == ""
+    assert act_state.generated_image_urls == []
+
+    # Guard against raw .svg
+    act_state.selected_image_url = "/media/bucket/vector.svg"
+    list(page_mod.on_svg_layering_selected_click(SimpleNamespace()))
+    assert any("raster" in msg.lower() for msg in snackbars)

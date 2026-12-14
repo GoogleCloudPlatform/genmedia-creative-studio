@@ -555,4 +555,91 @@ func TestInteractionsInlineImage(t *testing.T) {
 			t.Errorf("text missing GCS upload warning; got %q", text)
 		}
 	})
+
+	t.Run("omits image/svg+xml inline with note while keeping companion PNG preview", func(t *testing.T) {
+		persistMediaOutputs = func(_ context.Context, _ common.MediaArtifact, _, _ string, _ time.Duration) (common.PersistedMedia, error) {
+			return common.PersistedMedia{}, nil
+		}
+		svgBytes := []byte("<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>")
+		pngBytes := []byte("preview-png")
+		in := &common.GeminiImageInteractionResult{
+			InteractionID: "v1_svg_inline",
+			Artifacts: []common.GeminiImageArtifact{
+				{Data: svgBytes, MimeType: "image/svg+xml"},
+				{Data: pngBytes, MimeType: "image/png"},
+			},
+		}
+		res, err := processInteractionImageResponse(context.Background(), in, map[string]any{}, "", "")
+		if err != nil {
+			t.Fatalf("processInteractionImageResponse error: %v", err)
+		}
+		images := imageContents(res)
+		if len(images) != 1 {
+			t.Fatalf("got %d image content item(s), want 1 (PNG preview only)", len(images))
+		}
+		wantPNG := base64.StdEncoding.EncodeToString(pngBytes)
+		if images[0].MIMEType != "image/png" || images[0].Data != wantPNG {
+			t.Errorf("inline image = (%q, %q), want (image/png, %q)", images[0].MIMEType, images[0].Data, wantPNG)
+		}
+		text := res.Content[0].(mcp.TextContent).Text
+		for _, want := range []string{
+			"included in this MCP response as base64 data",
+			"image/svg+xml",
+			"output_directory",
+			"gcs_bucket_uri",
+			"GENMEDIA_BUCKET",
+			"Interaction ID: v1_svg_inline",
+		} {
+			if !strings.Contains(text, want) {
+				t.Errorf("summary missing %q; got %q", want, text)
+			}
+		}
+	})
+
+	t.Run("omits image/svg+xml inline without base64 notice when SVG is the only artifact", func(t *testing.T) {
+		persistMediaOutputs = func(_ context.Context, _ common.MediaArtifact, _, _ string, _ time.Duration) (common.PersistedMedia, error) {
+			return common.PersistedMedia{}, nil
+		}
+		in := &common.GeminiImageInteractionResult{
+			Artifacts: []common.GeminiImageArtifact{
+				{Data: []byte("<svg></svg>"), MimeType: "image/svg+xml"},
+			},
+		}
+		res, err := processInteractionImageResponse(context.Background(), in, map[string]any{}, "", "")
+		if err != nil {
+			t.Fatalf("processInteractionImageResponse error: %v", err)
+		}
+		if images := imageContents(res); len(images) != 0 {
+			t.Errorf("got %d image content item(s), want 0", len(images))
+		}
+		text := res.Content[0].(mcp.TextContent).Text
+		if strings.Contains(text, "included in this MCP response as base64 data") {
+			t.Errorf("summary falsely claimed base64 image data was included: %q", text)
+		}
+		if !strings.Contains(text, "omitted from the inline MCP response") {
+			t.Errorf("summary missing omitted SVG note: %q", text)
+		}
+	})
+
+	t.Run("GenerateContent omits image/svg+xml inline with note", func(t *testing.T) {
+		persistMediaOutputs = func(_ context.Context, _ common.MediaArtifact, _, _ string, _ time.Duration) (common.PersistedMedia, error) {
+			return common.PersistedMedia{}, nil
+		}
+		resp := imageResponse(
+			imagePart("image/svg+xml", []byte("<svg></svg>")),
+			imagePart("image/png", []byte("raster")),
+		)
+		res, err := processImageResponse(context.Background(), resp, map[string]any{}, "", "")
+		if err != nil {
+			t.Fatalf("processImageResponse error: %v", err)
+		}
+		images := imageContents(res)
+		if len(images) != 1 || images[0].MIMEType != "image/png" {
+			t.Fatalf("inline images = %+v, want single image/png", images)
+		}
+		text := res.Content[0].(mcp.TextContent).Text
+		if !strings.Contains(text, "omitted from the inline MCP response") {
+			t.Errorf("summary missing omitted SVG note: %q", text)
+		}
+	})
 }

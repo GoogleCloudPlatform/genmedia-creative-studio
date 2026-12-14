@@ -208,3 +208,60 @@ func TestPrepareInputFileLocalValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestIsInlineMCPImageMIMEType(t *testing.T) {
+	testCases := []struct {
+		mimeType string
+		want     bool
+	}{
+		{"", true},
+		{"image/png", true},
+		{"IMAGE/JPEG", true},
+		{"image/webp", true},
+		{"image/gif", true},
+		{"image/heic", true},
+		{"image/svg+xml", false},
+		{" IMAGE/SVG+XML ", false},
+		{"image/svg+xml; charset=utf-8", false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.mimeType, func(t *testing.T) {
+			if got := IsInlineMCPImageMIMEType(tc.mimeType); got != tc.want {
+				t.Errorf("IsInlineMCPImageMIMEType(%q) = %v, want %v", tc.mimeType, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestFormatOmittedInlineSVGNote(t *testing.T) {
+	if got := FormatOmittedInlineSVGNote(nil, true); got != "" {
+		t.Errorf("FormatOmittedInlineSVGNote(nil, true) = %q, want empty", got)
+	}
+
+	t.Run("single SVG with GENMEDIA_BUCKET hint", func(t *testing.T) {
+		got := FormatOmittedInlineSVGNote([]int64{2 * 1024 * 1024}, true)
+		for _, want := range []string{"2.0 MB", "image/svg+xml", "output_directory", "gcs_bucket_uri", "GENMEDIA_BUCKET"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("note missing %q: %q", want, got)
+			}
+		}
+	})
+
+	t.Run("single SVG without GENMEDIA_BUCKET hint", func(t *testing.T) {
+		got := FormatOmittedInlineSVGNote([]int64{1536}, false)
+		if !strings.Contains(got, "1.5 KB") || !strings.Contains(got, "output_directory or gcs_bucket_uri") {
+			t.Errorf("unexpected note: %q", got)
+		}
+		if strings.Contains(got, "GENMEDIA_BUCKET") {
+			t.Errorf("note unexpectedly mentioned GENMEDIA_BUCKET: %q", got)
+		}
+	})
+
+	t.Run("multiple SVGs sum total size", func(t *testing.T) {
+		got := FormatOmittedInlineSVGNote([]int64{1024 * 1024, 2 * 1024 * 1024}, false)
+		if !strings.Contains(got, "2 editable SVG artifacts (3.0 MB total)") {
+			t.Errorf("unexpected multi-SVG note: %q", got)
+		}
+	})
+}

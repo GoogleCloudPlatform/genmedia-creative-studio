@@ -167,6 +167,7 @@ func processInteractionImageResponse(ctx context.Context, res *common.GeminiImag
 	// unexpected base64 data.
 	returnImageDataInResponse := outputDir == "" && gcsBucketURI == ""
 	var responseImages []mcp.Content
+	var omittedInlineSVGSizes []int64
 
 	if res.SherlogLink != "" {
 		fmt.Fprintf(&responseText, "Optional header capture: %s\n\n", res.SherlogLink)
@@ -224,11 +225,16 @@ func processInteractionImageResponse(ctx context.Context, res *common.GeminiImag
 			fmt.Fprintf(&responseText, "\n\nSigned URL for %s (valid %s):\n%s", persisted.GCSObject, expiry, persisted.SignedURL)
 		}
 		if returnImageDataInResponse {
-			responseImages = append(responseImages, mcp.ImageContent{
-				Type:     "image",
-				Data:     base64.StdEncoding.EncodeToString(artifact.Data),
-				MIMEType: artifact.MimeType,
-			})
+			mimeType := common.NormalizeImageMIMEType(artifact.MimeType)
+			if common.IsInlineMCPImageMIMEType(mimeType) {
+				responseImages = append(responseImages, mcp.ImageContent{
+					Type:     "image",
+					Data:     base64.StdEncoding.EncodeToString(artifact.Data),
+					MIMEType: mimeType,
+				})
+			} else {
+				omittedInlineSVGSizes = append(omittedInlineSVGSizes, int64(len(artifact.Data)))
+			}
 		}
 	}
 
@@ -238,6 +244,9 @@ func processInteractionImageResponse(ctx context.Context, res *common.GeminiImag
 	}
 	if len(responseImages) > 0 {
 		finalMessage += "\n\nImage(s) are included in this MCP response as base64 data."
+	}
+	if svgNote := common.FormatOmittedInlineSVGNote(omittedInlineSVGSizes, true); svgNote != "" {
+		finalMessage += "\n\n" + svgNote
 	}
 	if res.InteractionID != "" {
 		finalMessage += fmt.Sprintf("\n\nInteraction ID: %s", res.InteractionID)
@@ -271,6 +280,7 @@ func processImageResponse(ctx context.Context, resp *genai.GenerateContentRespon
 	// unexpected base64 data.
 	returnImageDataInResponse := outputDir == "" && gcsBucketURI == ""
 	var responseImages []mcp.Content
+	var omittedInlineSVGSizes []int64
 
 	// Check for optional Sherlog header
 	if resp.SDKHTTPResponse != nil && resp.SDKHTTPResponse.Headers != nil {
@@ -370,11 +380,16 @@ func processImageResponse(ctx context.Context, resp *genai.GenerateContentRespon
 				}
 
 				if returnImageDataInResponse {
-					responseImages = append(responseImages, mcp.ImageContent{
-						Type:     "image",
-						Data:     base64.StdEncoding.EncodeToString(part.InlineData.Data),
-						MIMEType: common.NormalizeImageMIMEType(part.InlineData.MIMEType),
-					})
+					mimeType := common.NormalizeImageMIMEType(part.InlineData.MIMEType)
+					if common.IsInlineMCPImageMIMEType(mimeType) {
+						responseImages = append(responseImages, mcp.ImageContent{
+							Type:     "image",
+							Data:     base64.StdEncoding.EncodeToString(part.InlineData.Data),
+							MIMEType: mimeType,
+						})
+					} else {
+						omittedInlineSVGSizes = append(omittedInlineSVGSizes, int64(len(part.InlineData.Data)))
+					}
 				}
 			}
 		}
@@ -387,6 +402,9 @@ func processImageResponse(ctx context.Context, resp *genai.GenerateContentRespon
 	}
 	if len(responseImages) > 0 {
 		finalMessage += "\n\nImage(s) are included in this MCP response as base64 data."
+	}
+	if svgNote := common.FormatOmittedInlineSVGNote(omittedInlineSVGSizes, true); svgNote != "" {
+		finalMessage += "\n\n" + svgNote
 	}
 
 	// Append one resource_link per GCS artifact.

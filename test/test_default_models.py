@@ -35,6 +35,7 @@ for _mod in ("parselmouth", "parselmouth.praat"):
 
 from config import default as config_default  # noqa: E402
 from config.gemini_image_models import GEMINI_IMAGE_MODELS  # noqa: E402
+from models.model_setup import helper_thinking_config  # noqa: E402
 from pages import gemini_writers_workshop as ww  # noqa: E402
 
 DEFAULTS = config_default.Default()
@@ -51,12 +52,34 @@ def test_csv_env_parses_trims_and_falls_back(monkeypatch):
     assert config_default._csv_env("X_MODELS", ("z",)) == ("z",)
 
 
-def test_writers_workshop_defaults_to_neon_with_two_models():
+def test_core_flash_defaults_use_gemini_helium():
+    assert DEFAULTS.MODEL_ID == "gemini-helium"
+    assert DEFAULTS.GEMINI_AUDIO_ANALYSIS_MODEL_ID == "gemini-helium"
+    assert DEFAULTS.GEMINI_CRITIQUE_MODEL_ID == "gemini-helium"
+    assert DEFAULTS.CHARACTER_CONSISTENCY_GEMINI_MODEL == "gemini-helium"
+
+
+def test_writers_workshop_defaults_to_neon_and_helium():
     assert DEFAULTS.GEMINI_WRITERS_WORKSHOP_MODELS == (
         "gemini-4-neon",
-        "gemini-3.8-flash",
+        "gemini-helium",
     )
     assert DEFAULTS.GEMINI_WRITERS_WORKSHOP_MODEL_ID == "gemini-4-neon"
+
+
+def test_helper_thinking_config_guards_legacy_models():
+    cfg_helium = helper_thinking_config("gemini-helium")
+    assert cfg_helium is not None
+    assert str(cfg_helium.thinking_level).upper().endswith("LOW")
+
+    cfg_hydrogen = helper_thinking_config("gemini-4-hydrogen", level="minimal")
+    assert cfg_hydrogen is not None
+    assert str(cfg_hydrogen.thinking_level).upper().endswith("MINIMAL")
+
+    assert helper_thinking_config("gemini-2.5-flash") is None
+    assert helper_thinking_config("gemini-1.5-pro") is None
+    assert helper_thinking_config("") is None
+    assert helper_thinking_config("gemini-helium", level="") is None
 
 
 def test_image_models_default_to_nano_banana_3():

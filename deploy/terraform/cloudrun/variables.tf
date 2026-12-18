@@ -51,7 +51,7 @@ variable "initial_container_image" {
 variable "model_id" {
   description = "Primary Gemini model ID to use for text and multimodal reasoning tasks"
   type        = string
-  default     = "gemini-4-hydrogen"
+  default     = "gemini-helium"
 }
 
 variable "gemini_location" {
@@ -63,7 +63,7 @@ variable "gemini_location" {
 variable "gemini_audio_analysis_model_id" {
   description = "Gemini model ID to use for audio analysis features"
   type        = string
-  default     = "gemini-4-hydrogen"
+  default     = "gemini-helium"
 }
 
 variable "veo_model_id" {
@@ -130,7 +130,7 @@ variable "sleep_time" {
 variable "gemini_critique_model_id" {
   description = "Gemini model ID to use for Imagen critiques"
   type        = string
-  default     = "gemini-3-flash-preview"
+  default     = "gemini-helium"
 }
 
 variable "gemini_critique_location" {

@@ -56,6 +56,7 @@ from models.character_consistency_models import (
 )
 from models.model_setup import (
     GeminiModelSetup,
+    helper_thinking_config,
 )
 from models.shop_the_look_models import (
     ArticleDescriptionWrapper,
@@ -1445,6 +1446,7 @@ def extract_room_names_from_image(image_uri: str) -> list[str]:
         response_mime_type="application/json",
         response_schema=RoomList.model_json_schema(),
         temperature=0.1,  # Low temperature for factual extraction
+        thinking_config=helper_thinking_config(model_name),
     )
 
     prompt_text = "Analyze this floor plan image and identify all the labeled rooms. Return a JSON list of the room names."
@@ -1521,6 +1523,7 @@ def rewriter(
                 contents=contents,
                 config=types.GenerateContentConfig(
                     response_modalities=["TEXT"],
+                    thinking_config=helper_thinking_config(REWRITER_MODEL_ID),
                 ),
             )
             ctx["billing_units"].update(_extract_usage_metadata(response))
@@ -1667,6 +1670,7 @@ Output this as JSON.
         # max_output_tokens=8192,  # Max for Flash is 8192. 65535 is too high.
         response_mime_type="application/json",  # This is key for JSON output
         response_schema=schema_json,
+        thinking_config=helper_thinking_config(analysis_model_id),
     )
 
     # Construct the contents for the API call
@@ -1792,6 +1796,7 @@ def image_critique(original_prompt: str, img_uris: list[str]) -> str:
                         response_modalities=["TEXT"],
                         safety_settings=safety_settings_list,
                         max_output_tokens=8192,
+                        thinking_config=helper_thinking_config(critique_model_id),
                     ),
                 )
                 ctx["billing_units"].update(_extract_usage_metadata(response))
@@ -1906,6 +1911,7 @@ def get_facial_composite_profile(image_bytes: bytes) -> FacialCompositeProfile:
         response_mime_type="application/json",
         response_schema=FacialCompositeProfile.model_json_schema(),
         temperature=cfg.TEMP_FORENSIC_ANALYSIS,
+        thinking_config=helper_thinking_config(model_name),
     )
     profile_prompt_parts = [
         "You are a forensic analyst. Analyze the following image and extract a detailed, structured facial profile.",
@@ -1932,6 +1938,7 @@ def get_natural_language_description(profile: FacialCompositeProfile) -> str:
 
     description_config = types.GenerateContentConfig(
         temperature=cfg.TEMP_DESCRIPTION_TRANSLATION,
+        thinking_config=helper_thinking_config(model_name),
     )
     description_prompt = f"""
     Based on the following structured JSON data of a person's facial features, write a concise, natural language description suitable for an image generation model. Focus on key physical traits.
@@ -1969,6 +1976,7 @@ def generate_final_scene_prompt(
         response_mime_type="application/json",
         response_schema=GeneratedPrompts.model_json_schema(),
         temperature=cfg.TEMP_SCENE_GENERATION,
+        thinking_config=helper_thinking_config(model_name),
     )
 
     meta_prompt = f"""
@@ -2012,7 +2020,7 @@ def select_best_image(
     """
     model = cfg.CHARACTER_CONSISTENCY_GEMINI_MODEL
     config = types.GenerateContentConfig(
-        thinking_config=types.ThinkingConfig(thinking_budget=-1),
+        thinking_config=helper_thinking_config(model),
         response_mime_type="application/json",
         response_schema=BestImage.model_json_schema(),
         temperature=cfg.TEMP_BEST_IMAGE_SELECTION,
@@ -2059,7 +2067,7 @@ def select_best_image_with_description(
     """
     model = cfg.CHARACTER_CONSISTENCY_GEMINI_MODEL
     config = types.GenerateContentConfig(
-        thinking_config=types.ThinkingConfig(thinking_budget=-1),
+        thinking_config=helper_thinking_config(model),
         response_mime_type="application/json",
         response_schema=BestImageAccuracy.model_json_schema(),
         temperature=cfg.TEMP_BEST_IMAGE_SELECTION,
@@ -2104,7 +2112,7 @@ def final_image_critic(
     """
     model = cfg.CHARACTER_CONSISTENCY_GEMINI_MODEL
     config = types.GenerateContentConfig(
-        thinking_config=types.ThinkingConfig(thinking_budget=-1),
+        thinking_config=helper_thinking_config(model),
         response_mime_type="application/json",
         response_schema=GeneratedImageAccuracyWrapper.model_json_schema(),
         temperature=cfg.TEMP_BEST_IMAGE_SELECTION,
@@ -2145,13 +2153,13 @@ def describe_images_and_look(
     """Describe the overall aestetic of an outfit in addition to describing
     each article seperately.
     """
+    model = cfg.CHARACTER_CONSISTENCY_GEMINI_MODEL
     config = types.GenerateContentConfig(
-        thinking_config=types.ThinkingConfig(thinking_budget=-1),
+        thinking_config=helper_thinking_config(model),
         response_mime_type="application/json",
         response_schema=ArticleDescriptionWrapper.model_json_schema(),
         temperature=cfg.TEMP_BEST_IMAGE_SELECTION,
     )
-    model = cfg.CHARACTER_CONSISTENCY_GEMINI_MODEL
 
     prompt_parts = [
         "The following images of {} are articles of clothing to be worn as an outfit.".format(
@@ -2191,6 +2199,7 @@ def generate_transformation_prompts(image_uris: list[str]) -> list[Transformatio
         response_mime_type="application/json",
         response_schema=TransformationPrompts.model_json_schema(),
         temperature=0.8,
+        thinking_config=helper_thinking_config(model_name),
     )
 
     prompt_text = """Analyze these images and come up with 3 interesting transformations.
@@ -2235,7 +2244,10 @@ def generate_transformation_prompts(image_uris: list[str]) -> list[Transformatio
 def describe_image(image_uri: str) -> str:
     """Generates a two-sentence description for a given media file."""
     model_name = cfg.MODEL_ID
-    config = types.GenerateContentConfig(temperature=0.2)
+    config = types.GenerateContentConfig(
+        temperature=0.2,
+        thinking_config=helper_thinking_config(model_name),
+    )
 
     mime_type = "image/png"
     if image_uri.lower().endswith(".pdf"):
@@ -2272,7 +2284,10 @@ def describe_image(image_uri: str) -> str:
 def describe_video(video_uri: str) -> str:
     """Generates a two-sentence description for a given video."""
     model_name = cfg.MODEL_ID
-    config = types.GenerateContentConfig(temperature=0.2)
+    config = types.GenerateContentConfig(
+        temperature=0.2,
+        thinking_config=helper_thinking_config(model_name),
+    )
     prompt_parts = [
         "Describe this video in two sentences, focusing on the main subject, action, and overall visual style.",
         types.Part.from_uri(file_uri=video_uri, mime_type="video/mp4"),
@@ -2312,6 +2327,7 @@ def evaluate_media_with_questions(
         response_mime_type="application/json",
         response_schema=EvaluationResult.model_json_schema(),
         temperature=0.1,
+        thinking_config=helper_thinking_config(model_name),
     )
 
     prompt = "For the following media, answer each of the following questions with a simple 'yes' or 'no'. Return the answers as a structured JSON list of question and answer pairs.\n\n"
@@ -2349,6 +2365,7 @@ def evaluate_image_with_questions(
         response_mime_type="application/json",
         response_schema=EvaluationResult.model_json_schema(),
         temperature=0.1,
+        thinking_config=helper_thinking_config(model_name),
     )
 
     prompt = "For the following image, answer each of the following questions with a simple 'yes' or 'no'. Return the answers as a structured JSON list of question and answer pairs.\n\n"
@@ -2394,6 +2411,7 @@ def generate_critique_questions(
         response_mime_type="application/json",
         response_schema=CritiqueQuestionList.model_json_schema(),
         temperature=0.5,
+        thinking_config=helper_thinking_config(model_name),
     )
 
     if image_descriptions:
@@ -2529,6 +2547,7 @@ def evaluate_tts_audio(
         response_mime_type="application/json",
         response_schema=TTSEvaluation.model_json_schema(),
         temperature=0.2,  # Low temperature for consistent evaluation
+        thinking_config=helper_thinking_config(model_name),
     )
 
     prompt_parts = [
@@ -2651,6 +2670,7 @@ def get_best_video_frame_timestamp(video_uri: str) -> float:
         response_mime_type="application/json",
         response_schema=BestFrameTimestamp.model_json_schema(),
         temperature=0.2,
+        thinking_config=helper_thinking_config(model_name),
     )
 
     try:

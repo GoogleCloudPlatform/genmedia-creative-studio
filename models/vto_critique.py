@@ -27,7 +27,7 @@ from common.analytics import analytics_logger, track_model_call
 from common.error_handling import GenerationError
 from config.default import Default
 from config.rewriters import VTO_PLACEMENT_CRITIQUE_PROMPT
-from models.model_setup import GeminiModelSetup
+from models.model_setup import GeminiModelSetup, helper_thinking_config
 
 cfg = Default()
 
@@ -89,6 +89,7 @@ def evaluate_vto_placement(
         response_mime_type="application/json",
         response_schema=VTOPlacementCritique.model_json_schema(),
         temperature=cfg.TEMP_BEST_IMAGE_SELECTION,
+        thinking_config=helper_thinking_config(model_name),
     )
 
     with track_model_call(model_name=model_name, task="vto_placement_critique"):

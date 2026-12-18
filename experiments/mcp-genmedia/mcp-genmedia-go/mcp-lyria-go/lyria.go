@@ -159,10 +159,10 @@ func main() {
 			mcp.Description("Optional. (deprecated; use output_filename) Desired file name (e.g., 'my_song.mp3'). Used for GCS object and local file. If omitted, a unique name is generated."),
 		),
 		mcp.WithString("output_directory",
-			mcp.Description("Optional. Local directory to save the generated audio to, relative to the output root (MCP_OUTPUT_ROOT, or the server's working directory if unset). Absolute paths and '..' segments are rejected. Takes precedence over the deprecated 'local_path' parameter. If provided, audio is saved locally and direct audio data is NOT returned."),
+			mcp.Description("Optional. Local directory to save the generated audio to, confined to the output root (MCP_OUTPUT_ROOT, or the server's working directory if unset): relative paths or canonical absolute paths within it are accepted; paths outside the root and '..' segments are rejected. Takes precedence over the deprecated 'local_path' parameter. If provided, audio is saved locally and direct audio data is NOT returned."),
 		),
 		mcp.WithString("local_path",
-			mcp.Description("Optional (deprecated; use output_directory). Local directory path, relative to the output root (MCP_OUTPUT_ROOT, or the server's working directory if unset). Absolute paths and '..' segments are rejected. If provided, audio is saved locally and direct audio data is NOT returned (unless GCS is also not specified)."),
+			mcp.Description("Optional (deprecated; use output_directory). Local directory path, confined to the output root (MCP_OUTPUT_ROOT, or the server's working directory if unset): relative paths or canonical absolute paths within it are accepted; paths outside the root and '..' segments are rejected. If provided, audio is saved locally and direct audio data is NOT returned (unless GCS is also not specified)."),
 		),
 		mcp.WithString("model",
 			mcp.DefaultString(defaultLyriaModelID),
@@ -314,6 +314,12 @@ func lyriaGenerateMusicHandler(ctx context.Context, request mcp.CallToolRequest)
 		log.Printf("Generated Base Filename: %s", baseFilename)
 	}
 	baseFilename = strings.TrimPrefix(baseFilename, "/")
+
+	if localDirectoryPathParameter != "" {
+		if _, confErr := common.ResolveConfinedOutputDir(localDirectoryPathParameter); confErr != nil {
+			return mcp.NewToolResultError(fmt.Sprintf("invalid output_directory: %v", confErr)), nil
+		}
+	}
 
 	gcsUploadedObjectName, audioMIME, base64AudioData, sherlogLink, err := invokeLyriaAndUpload(predictionClient, ctx, prompt, negativePrompt, seed, sampleCount, modelInfo, gcsBucketParam, baseFilename)
 

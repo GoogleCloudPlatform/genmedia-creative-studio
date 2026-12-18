@@ -96,31 +96,71 @@ func TestSaveLyriaLocalFileRejectsDirTraversal(t *testing.T) {
 	})
 }
 
-// TestLyriaHandlerLocalSaveFailureIsError pins that a failed write to a
-// caller-requested local directory is reported as a tool error (issue #2272)
-// rather than as a success carrying a prose failure message.
+// TestLyriaHandlerLocalSaveFailureIsError pins that an out-of-root directory is
+// rejected before invoking Lyria, and that a post-generation local write failure
+// is reported as a tool error (issue #2272) rather than as a success carrying a
+// prose failure message.
 func TestLyriaHandlerLocalSaveFailureIsError(t *testing.T) {
-	ts, _ := newInteractionsTestServer(t, flatAudioResponse("audio/wav", []byte("audio")), "")
-	ctx := fakeADCContext(t, ts, &common.Config{ProjectID: testProjectID})
-	t.Setenv("MCP_OUTPUT_ROOT", t.TempDir())
+	t.Run("out-of-root directory rejected before invoking Lyria", func(t *testing.T) {
+		ts, captured := newInteractionsTestServer(t, flatAudioResponse("audio/wav", []byte("audio")), "")
+		ctx := fakeADCContext(t, ts, &common.Config{ProjectID: testProjectID})
+		t.Setenv("MCP_OUTPUT_ROOT", t.TempDir())
 
-	res, err := lyriaGenerateMusicHandler(ctx, mcp.CallToolRequest{
-		Params: mcp.CallToolParams{
-			Arguments: map[string]interface{}{
-				"prompt":           "a bright melody",
-				"model_id":         "lyria-3-clip-preview",
-				"output_directory": t.TempDir(), // absolute: rejected by the confinement guard
+		res, err := lyriaGenerateMusicHandler(ctx, mcp.CallToolRequest{
+			Params: mcp.CallToolParams{
+				Arguments: map[string]interface{}{
+					"prompt":           "a bright melody",
+					"model_id":         "lyria-3-clip-preview",
+					"output_directory": t.TempDir(), // outside MCP_OUTPUT_ROOT
+				},
 			},
-		},
+		})
+		if err != nil {
+			t.Fatalf("handler returned error: %v", err)
+		}
+		if !res.IsError {
+			t.Fatalf("IsError = false for out-of-root output_directory: %+v", res.Content)
+		}
+		if captured.method != "" {
+			t.Fatalf("Lyria backend was invoked (%s %s) despite invalid output_directory", captured.method, captured.path)
+		}
+		text, ok := res.Content[0].(mcp.TextContent)
+		if !ok || !strings.Contains(text.Text, "invalid output_directory") {
+			t.Fatalf("content[0] = %+v, want invalid output_directory message", res.Content[0])
+		}
 	})
-	if err != nil {
-		t.Fatalf("handler returned error: %v", err)
-	}
-	if !res.IsError {
-		t.Fatalf("IsError = false after a failed local save: %+v", res.Content)
-	}
-	text, ok := res.Content[0].(mcp.TextContent)
-	if !ok || !strings.Contains(text.Text, "Failed to save audio locally") {
-		t.Fatalf("content[0] = %+v, want the local save failure message", res.Content[0])
-	}
+
+	t.Run("post-generation local write failure returns IsError", func(t *testing.T) {
+		ts, _ := newInteractionsTestServer(t, flatAudioResponse("audio/wav", []byte("audio")), "")
+		ctx := fakeADCContext(t, ts, &common.Config{ProjectID: testProjectID})
+		root := t.TempDir()
+		t.Setenv("MCP_OUTPUT_ROOT", root)
+
+		// Place a regular file at the target directory path so pre-flight
+		// confinement passes but MkdirAll/write fails after generation.
+		blockingFile := filepath.Join(root, "not-a-dir")
+		if err := os.WriteFile(blockingFile, []byte("x"), 0o644); err != nil {
+			t.Fatalf("setup blocking file: %v", err)
+		}
+
+		res, err := lyriaGenerateMusicHandler(ctx, mcp.CallToolRequest{
+			Params: mcp.CallToolParams{
+				Arguments: map[string]interface{}{
+					"prompt":           "a bright melody",
+					"model_id":         "lyria-3-clip-preview",
+					"output_directory": "not-a-dir",
+				},
+			},
+		})
+		if err != nil {
+			t.Fatalf("handler returned error: %v", err)
+		}
+		if !res.IsError {
+			t.Fatalf("IsError = false after a failed local save: %+v", res.Content)
+		}
+		text, ok := res.Content[0].(mcp.TextContent)
+		if !ok || !strings.Contains(text.Text, "Failed to save audio locally") {
+			t.Fatalf("content[0] = %+v, want the local save failure message", res.Content[0])
+		}
+	})
 }

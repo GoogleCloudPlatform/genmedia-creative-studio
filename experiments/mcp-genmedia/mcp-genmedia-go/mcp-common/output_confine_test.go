@@ -24,8 +24,9 @@ import (
 
 // TestResolveConfinedOutputDir is the prove-it test for the directory half of the
 // CWE-22 path-traversal fix. Before the fix there was no confinement helper at all;
-// after it, absolute caller directories and ".." traversal are rejected and valid
-// relative directories resolve under the configured output root.
+// after it, out-of-root absolute paths, ".." traversal, escaping symlinks, and
+// broken symlinks are rejected while confined relative paths and canonical
+// absolute paths strictly contained inside MCP_OUTPUT_ROOT resolve under the root.
 func TestResolveConfinedOutputDir(t *testing.T) {
 	base := t.TempDir()
 	t.Setenv(OutputRootEnvVar, base)
@@ -35,10 +36,72 @@ func TestResolveConfinedOutputDir(t *testing.T) {
 		resolvedBase = base
 	}
 
-	t.Run("rejects absolute path", func(t *testing.T) {
+	t.Run("rejects absolute path outside output root", func(t *testing.T) {
 		abs := filepath.Join(t.TempDir(), "escape") // absolute, outside base
 		if _, err := ResolveConfinedOutputDir(abs); err == nil {
 			t.Fatalf("expected error for absolute output dir %q, got nil", abs)
+		}
+	})
+
+	t.Run("rejects sibling prefix-collision absolute path", func(t *testing.T) {
+		sibling := base + "-evil"
+		if _, err := ResolveConfinedOutputDir(sibling); err == nil {
+			t.Fatalf("expected error for sibling prefix collision %q, got nil", sibling)
+		}
+	})
+
+	t.Run("accepts canonical absolute path equal to output root", func(t *testing.T) {
+		// Pass raw base (which on macOS may start with /var while OutputRoot resolves /private/var).
+		got, err := ResolveConfinedOutputDir(base)
+		if err != nil {
+			t.Fatalf("unexpected error for output root path %q: %v", base, err)
+		}
+		if got != resolvedBase {
+			t.Fatalf("got %q, want %q", got, resolvedBase)
+		}
+	})
+
+	t.Run("accepts canonical absolute path strictly inside output root", func(t *testing.T) {
+		inRoot := filepath.Join(base, "Tracks", "Session1") // non-existent nested dir under base
+		got, err := ResolveConfinedOutputDir(inRoot)
+		if err != nil {
+			t.Fatalf("unexpected error for confined absolute dir %q: %v", inRoot, err)
+		}
+		want := filepath.Join(resolvedBase, "Tracks", "Session1")
+		if got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	})
+
+	t.Run("rejects absolute path containing dot-dot segment", func(t *testing.T) {
+		for _, in := range []string{
+			filepath.Join(base, "..", "escape"),
+			base + "/sub/../other",
+			base + "/sub/../../escape",
+		} {
+			if _, err := ResolveConfinedOutputDir(in); err == nil {
+				t.Fatalf("expected error for non-canonical absolute dir %q, got nil", in)
+			}
+		}
+	})
+
+	t.Run("rejects absolute path through escaping symlink inside root", func(t *testing.T) {
+		outside := t.TempDir()
+		escapeLink := filepath.Join(base, "abs_escape_link")
+		if err := os.Symlink(outside, escapeLink); err != nil {
+			t.Fatalf("Symlink: %v", err)
+		}
+		if _, err := ResolveConfinedOutputDir(escapeLink); err == nil {
+			t.Fatal("expected absolute path via escaping symlink to be rejected")
+		}
+		if _, err := ResolveConfinedOutputDir(filepath.Join(escapeLink, "child")); err == nil {
+			t.Fatal("expected non-existent child via absolute escaping symlink to be rejected")
+		}
+	})
+
+	t.Run("rejects NUL byte in output directory", func(t *testing.T) {
+		if _, err := ResolveConfinedOutputDir("sub\x00evil"); err == nil {
+			t.Fatal("expected NUL byte in output dir to be rejected")
 		}
 	})
 

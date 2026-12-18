@@ -72,22 +72,20 @@ func OutputRoot() (string, error) {
 // SanitizeBaseFilename / BuildOutputFilenames, which are intentionally left as-is.
 //
 // It enforces, in order:
-//   - the caller path must NOT be absolute (an absolute path would otherwise win
-//     the filepath.Join and escape the root entirely);
-//   - the caller path must NOT contain any ".." path segment;
-//   - after filepath.Clean and joining under the root, the result must remain a
-//     descendant of the root (prefix containment verified via filepath.Rel).
+//   - the caller path must NOT contain NUL bytes or any ".." path segment
+//     (checked before cleaning on both relative and absolute paths);
+//   - relative paths are joined under OutputRoot(); canonical absolute paths are
+//     canonicalized via symlink resolution and accepted ONLY when they resolve
+//     strictly within OutputRoot() (including matching OutputRoot() itself, or
+//     non-existent subdirectories inside it);
+//   - existing ancestor symlinks are resolved via os.Lstat + filepath.EvalSymlinks
+//     so escaping symlinks and broken symlinks fail closed, while platform root
+//     aliases (e.g. macOS /var -> /private/var) canonicalize consistently;
+//   - final prefix containment is verified via filepath.Rel against OutputRoot().
 //
 // An empty (or whitespace-only) userDir resolves to the root itself; callers that
 // treat "no directory" as "do not write locally" should guard on that before
 // calling this helper (all current callers do).
-//
-// BACKWARD-COMPATIBILITY NOTE (for reviewers): this TIGHTENS behavior. Callers that
-// previously passed an ABSOLUTE output directory, or one containing "..", now
-// receive an error instead of writing there. Relative directories continue to
-// resolve under the process working directory by default (MCP_OUTPUT_ROOT unset),
-// so the common relative-path case is unchanged; deployments needing a different
-// root can set MCP_OUTPUT_ROOT.
 func ResolveConfinedOutputDir(userDir string) (string, error) {
 	base, err := OutputRoot()
 	if err != nil {
@@ -98,27 +96,35 @@ func ResolveConfinedOutputDir(userDir string) (string, error) {
 	if trimmed == "" {
 		return base, nil
 	}
-
-	// Reject absolute caller paths outright: filepath.Join(base, "/abs") == "/abs",
-	// which would escape the root entirely.
-	if filepath.IsAbs(trimmed) {
-		return "", fmt.Errorf("output directory %q must be relative to the output root %q", userDir, base)
+	if strings.ContainsRune(trimmed, 0) {
+		return "", fmt.Errorf("output directory %q contains invalid NUL byte", userDir)
 	}
 
 	// Normalize Windows separators so the ".." segment check is reliable on all
-	// hosts, then reject any parent-directory traversal up front.
+	// hosts, then reject any parent-directory traversal up front (including in
+	// absolute paths such as "/root/a/../b").
 	normalized := strings.ReplaceAll(trimmed, "\\", "/")
-	cleaned := filepath.Clean(normalized)
-	if hasDotDotSegment(cleaned) {
+	if hasDotDotSegment(normalized) {
 		return "", fmt.Errorf("output directory %q must not contain a %q path segment", userDir, "..")
 	}
 
-	joined := filepath.Join(base, cleaned)
+	var candidate string
+	if filepath.IsAbs(trimmed) {
+		candidate = filepath.Clean(normalized)
+	} else {
+		cleaned := filepath.Clean(normalized)
+		if hasDotDotSegment(cleaned) {
+			return "", fmt.Errorf("output directory %q must not contain a %q path segment", userDir, "..")
+		}
+		candidate = filepath.Join(base, cleaned)
+	}
 
 	// Walk up to the deepest existing path component (using Lstat so broken
 	// symlinks are caught rather than skipped) and resolve symlinks so an
-	// existing symlink inside base cannot redirect writes outside base.
-	resolvedTarget, err := resolveExistingAncestorSymlinks(joined)
+	// existing symlink inside base cannot redirect writes outside base. This also
+	// canonicalizes platform aliases (such as macOS /var -> /private/var) so an
+	// absolute path inside the root matches OutputRoot().
+	resolvedTarget, err := resolveExistingAncestorSymlinks(candidate)
 	if err != nil {
 		return "", fmt.Errorf("output directory %q failed symlink validation under %q: %w", userDir, base, err)
 	}

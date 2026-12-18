@@ -17,6 +17,8 @@ This document lists environment variables used by the MCP servers in this reposi
 | `OMNI_SIGNED_URL_EXPIRY_HOURS` | No | Validity (hours) of the V4 signed HTTPS URL returned for each uploaded video. Clamped to `168` (V4 max); `0` disables signed-URL generation (the `gs://` URI is still returned). Signing under ADC without a private key needs `roles/iam.serviceAccountTokenCreator` on the runtime SA (non-fatal if absent). | `24` | Omni |
 | `VERTEX_API_ENDPOINT` | No | Overrides the Base URL of the Vertex AI client for testing against staging, preview, or sandbox environments. | None | Veo, Imagen, Gemini, NanoBanana, Lyria |
 | `GCS_DOWNLOAD_TIMEOUT` | No | Timeout for GCS download/streaming operations. Accepts Go duration strings (e.g. `"30s"`, `"5m"`). | `5m` | All |
+| `MCP_OUTPUT_ROOT` | No | Confinement root for local output writes (`output_directory` / `local_path`). Accepts relative paths and canonical absolute paths strictly contained inside this directory; rejects out-of-root paths, `..` segments, and escaping symlinks. | Working directory (`cwd`) | All |
+| `MCP_INPUT_ROOT` | No | Optional confinement root for caller-supplied local input files. Required to enable local file inputs on network transports (`http`, `sse`); also enforced on `stdio` when set. | None | All |
 | `MCP_CUSTOM_PATH` | No | Overrides the system `PATH` for `ffmpeg` and `ffprobe` tool executions. | None | AVTool |
 | `PORT` | No | Specifies the port for the `http` transport. | `8080` | All |
 | `OTEL_ENABLED` | No | Enables OpenTelemetry tracing when set to `true`. | `false` | All |

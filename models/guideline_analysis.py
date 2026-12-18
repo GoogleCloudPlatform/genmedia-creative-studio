@@ -13,9 +13,10 @@
 # limitations under the License.
 """Model logic for guideline analysis."""
 
-from models.gemini import generate_critique_questions, client, types
-from pydantic import BaseModel, Field
 from config.default import Default
+from models.gemini import client, generate_critique_questions, types
+from models.model_setup import helper_thinking_config
+from pydantic import BaseModel, Field
 
 # Prompts from test/brandguard/samples.py
 BAS_RUBRIC_GENERATION_PROMPT = '''
@@ -168,6 +169,7 @@ def _generate_questions_from_prompt(prompt_template: str, image_uri: str | None 
         response_mime_type="application/json",
         response_schema=QAList.model_json_schema(),
         temperature=0.2,
+        thinking_config=helper_thinking_config(model_name),
     )
     prompt = prompt_template.format(**kwargs)
     

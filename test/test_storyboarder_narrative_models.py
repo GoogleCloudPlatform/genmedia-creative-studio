@@ -40,11 +40,11 @@ DEFAULTS = config_default.Default()
 
 def test_config_defaults():
     assert DEFAULTS.GEMINI_STORYBOARDER_NARRATIVE_MODELS == (
+        "gemini-helium",
         "gemini-4-hydrogen",
         "gemini-4-neon",
-        "gemini-3.5-flash-lite",
     )
-    assert DEFAULTS.GEMINI_STORYBOARDER_NARRATIVE_MODEL_ID == "gemini-4-hydrogen"
+    assert DEFAULTS.GEMINI_STORYBOARDER_NARRATIVE_MODEL_ID == "gemini-helium"
 
 
 def test_state_default_matches_config():
@@ -56,9 +56,9 @@ def test_state_default_matches_config():
 
 def test_picker_offers_configured_models_with_default_label():
     assert storyboarder.narrative_model_options() == [
-        ("Gemini 4 Hydrogen (Default)", "gemini-4-hydrogen"),
+        ("Gemini Helium (Default)", "gemini-helium"),
+        ("Gemini 4 Hydrogen", "gemini-4-hydrogen"),
         ("Gemini 4 Neon", "gemini-4-neon"),
-        ("Gemini 3.5 Flash Lite", "gemini-3.5-flash-lite"),
     ]
 
 

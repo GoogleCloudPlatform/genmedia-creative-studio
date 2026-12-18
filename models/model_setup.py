@@ -16,6 +16,7 @@ from typing import ClassVar, Optional
 from dotenv import load_dotenv
 from google import genai
 from google.cloud import aiplatform
+from google.genai import types
 
 from config.default import Default
 
@@ -144,3 +145,22 @@ class GeminiModelSetup:
         )
         GeminiModelSetup._clients[cache_key] = client
         return client
+
+
+def helper_thinking_config(
+    model_name: str | None,
+    level: str = "LOW",
+) -> types.ThinkingConfig | None:
+    """Return a ThinkingConfig for latency-sensitive interactive helper calls.
+
+    Gemini 1.x/2.x models do not support ``thinking_level`` (Gemini 2.5 uses
+    ``thinking_budget``), so return ``None`` when an operator overrides a model
+    ID to a legacy Gemini 1.x/2.x model or passes an empty level.
+    """
+    normalized_model = (model_name or "").strip().lower()
+    normalized_level = (level or "").strip().upper()
+    if not normalized_model or not normalized_level:
+        return None
+    if normalized_model.startswith(("gemini-1.", "gemini-2.")):
+        return None
+    return types.ThinkingConfig(thinking_level=normalized_level)

@@ -44,7 +44,11 @@ from components.page_scaffold import (
 from components.selfie_camera.selfie_camera import selfie_camera
 from config.default import ABOUT_PAGE_CONTENT, Default
 from config.veo_models import VEO_MODELS, get_veo_model_config, DEFAULT_VEO_VERSION_ID
-from models.model_setup import GeminiModelSetup, VeoModelSetup
+from models.model_setup import (
+    GeminiModelSetup,
+    VeoModelSetup,
+    helper_thinking_config,
+)
 from models.veo import VideoGenerationRequest, generate_video
 from models.video_processing import convert_mp4_to_gif
 from pages.styles import (
@@ -938,7 +942,9 @@ def generate_scene_direction(
         response = client.models.generate_content(
             model=config.MODEL_ID,
             contents=contents,
-            config=GenerateContentConfig(),
+            config=GenerateContentConfig(
+                thinking_config=helper_thinking_config(config.MODEL_ID),
+            ),
         )
 
         if hasattr(response, "text") and response.text:

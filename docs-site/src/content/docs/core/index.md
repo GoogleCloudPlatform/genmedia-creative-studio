@@ -71,7 +71,7 @@ See [Local Setup & Development](/genmedia-creative-studio/core/installation/loca
 
 ### Smoke-Test Before You Merge
 
-`scripts/smoke_test.sh` is an automated boot check for the core app: it runs `uv sync`, verifies page/model imports, boots the app under Gunicorn/Uvicorn in `APP_ENV=local` mode on port `8080`, and confirms `GET /` → `/home` (`200`) and `GET /__login` (`200`). Passing `-l` also runs one live Vertex AI `gemini-3.5-flash` `generateContent` check on the `global` endpoint when `PROJECT_ID` and ADC are present.
+`scripts/smoke_test.sh` is an automated boot check for the core app: it runs `uv sync`, verifies page/model imports, boots the app under Gunicorn/Uvicorn in `APP_ENV=local` mode on port `8080`, and confirms `GET /` → `/home` (`200`) and `GET /__login` (`200`). Passing `-l` also runs one live Vertex AI `gemini-helium` `generateContent` check on the `global` endpoint when `PROJECT_ID` and ADC are present.
 
 ```bash
 ./scripts/smoke_test.sh        # boot + import + UI check

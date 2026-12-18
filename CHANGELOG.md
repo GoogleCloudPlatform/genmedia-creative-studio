@@ -12,6 +12,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.31.1] - 2026-12-18
+
+### Added
+- **Interactive SVG Layer Viewer (`components/svg_layer_viewer/`):** Add a reusable Lit `<svg-layer-viewer>` web component mounted in both `/nano-banana` (`components/gemini_image/gallery.py`) and Library v1/v2 (`components/library/image_details.py`, `components/media_detail_viewer/media_detail_viewer.js`) with **2D Composite** and **3D Exploded Stack** views (spread and tilt controls), **Eye / Solo / Opacity** per-layer toggles, **Checker / Light / Dark** backdrops, dark-mode-safe `--sys-*` theme tokens, and per-layer **SVG** plus embedded **PNG/JPG** extraction downloads (`gmcs-etk`, [#2268]).
+
+### Security
+- **Sandboxed `/api/svg-layers` Sanitizer & Iframe Rendering:** Add `common/svg_sanitizer.py` and the authenticated, fail-closed bucket-allowlist-checked `GET /api/svg-layers` endpoint in `main.py` rejecting XML `DOCTYPE`/`ENTITY` (XXE), stripping scripts/event handlers/external URIs via a strict static-SVG allowlist, enforcing size bounds, and rendering sanitized layers inside scriptless `sandbox=""` `iframe[srcdoc]` plates; document the control in `compliance/oscal/component-definition.json` (`sc-8`) (`gmcs-etk`, [#2268]).
+
 ## [1.31.0] - 2026-12-18
 
 ### Changed
@@ -291,6 +299,7 @@ git rebase --onto origin/main <old-base-commit> <your-feature-branch>
 ### Added
 - **Veo 3.1 GA Discovery Matrix & C2PA Provenance:** Integrate Veo 3.1 GA capabilities, video extension actions, and server-side C2PA Content Credentials inspection ([#960]).
 
+[1.31.0]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/6287cfb6
 [1.30.0]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/b97d3513
 [1.29.0]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/d40508e5
 [1.28.0]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/19634cad
@@ -327,6 +336,7 @@ git rebase --onto origin/main <old-base-commit> <your-feature-branch>
 [1.6.0]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/45f3d87e
 [1.4.0]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/c58dd1e0
 [#2279]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/pull/2279
+[#2268]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/pull/2268
 [#2267]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/pull/2267
 [#2266]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/pull/2266
 [#2264]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/pull/2264

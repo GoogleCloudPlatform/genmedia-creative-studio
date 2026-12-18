@@ -27,6 +27,7 @@ from components.download_button.download_button import download_button
 from components.edit_button.edit_button import edit_button
 from components.pill import pill
 from components.styles import get_checkerboard_background
+from components.svg_layer_viewer.svg_layer_viewer import svg_layer_viewer
 
 
 @me.stateclass
@@ -35,6 +36,15 @@ class CarouselState:
 
     current_index: int = 0
     current_index_gcsuri: str
+    inspect_svg_uri: str = ""
+    inspect_svg_layers: bool = False
+
+
+def on_svg_inspect_toggle(e: me.ButtonToggleChangeEvent) -> None:
+    """Toggle between raster preview and interactive SVG Layer Viewer in Library v1."""
+    state = me.state(CarouselState)
+    state.inspect_svg_uri = e.key
+    state.inspect_svg_layers = e.value == "layers"
 
 
 def on_next(e: me.ClickEvent) -> None:
@@ -102,15 +112,28 @@ def image_details(item: MediaItem, on_click_permalink: Callable) -> None:
     image_url = (
         create_display_url(raster_uris[state.current_index]) if raster_uris else ""
     )
+    is_inspecting_svg = bool(
+        svg_uri
+        and svg_uri.startswith("gs://")
+        and state.inspect_svg_layers
+        and state.inspect_svg_uri == svg_uri,
+    )
     with me.box(
         style=me.Style(
             display="flex",
             flex_direction="column",
             align_items="center",
             gap=16,
+            width="100%",
         ),
     ):
-        if image_url:
+        if is_inspecting_svg and svg_uri:
+            svg_layer_viewer(
+                svg_uri=svg_uri,
+                compact=True,
+                key=f"lib_v1_svg_viewer_{svg_uri}",
+            )
+        elif image_url:
             is_transparent = bool(item.has_alpha or item.background == "transparent")
             me.image(
                 src=image_url,
@@ -122,6 +145,12 @@ def image_details(item: MediaItem, on_click_permalink: Callable) -> None:
                     if is_transparent
                     else None,
                 ),
+            )
+        elif svg_uri and svg_uri.startswith("gs://"):
+            svg_layer_viewer(
+                svg_uri=svg_uri,
+                compact=True,
+                key=f"lib_v1_svg_only_{svg_uri}",
             )
         elif svg_uri:
             with me.box(
@@ -142,7 +171,31 @@ def image_details(item: MediaItem, on_click_permalink: Callable) -> None:
                 if item.svg_layer_count
                 else "Layered SVG"
             )
-            pill(label=svg_label, pill_type="svg")
+            with me.box(
+                style=me.Style(
+                    display="flex",
+                    flex_direction="row",
+                    align_items="center",
+                    gap=12,
+                    flex_wrap="wrap",
+                    justify_content="center",
+                ),
+            ):
+                pill(label=svg_label, pill_type="svg")
+                if image_url and svg_uri.startswith("gs://"):
+                    me.button_toggle(
+                        key=svg_uri,
+                        value="layers" if is_inspecting_svg else "preview",
+                        buttons=[
+                            me.ButtonToggleButton(label="Preview", value="preview"),
+                            me.ButtonToggleButton(
+                                label="Inspect Layers",
+                                value="layers",
+                            ),
+                        ],
+                        on_change=on_svg_inspect_toggle,
+                        hide_selection_indicator=True,
+                    )
 
         # Carousel controls - only show if there is more than one raster image.
         if num_images > 1:

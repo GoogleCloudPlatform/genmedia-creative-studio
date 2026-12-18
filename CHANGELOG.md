@@ -12,6 +12,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.31.0] - 2026-12-18
+
+### Changed
+- **Gemini Helium Flash-Tier Default & Interactive Helper Thinking:** Adopt `gemini-helium` as the default Flash-tier model across Core App reasoning (`MODEL_ID` and `CHARACTER_CONSISTENCY_GEMINI_MODEL`), audio analysis (`GEMINI_AUDIO_ANALYSIS_MODEL_ID`), image and VTO critique (`GEMINI_CRITIQUE_MODEL_ID`, retiring `gemini-3-flash-preview`), Storyboarder Narrative Writer (`GEMINI_STORYBOARDER_NARRATIVE_MODEL_ID`, retiring `gemini-3.5-flash-lite`), Writers Workshop's Flash option (`GEMINI_WRITERS_WORKSHOP_MODELS`, replacing `gemini-3.8-flash`), Cloud Run/GKE Terraform defaults, and `scripts/smoke_test.sh`; add `helper_thinking_config()` (`models/model_setup.py`) to apply guarded `thinking_level="LOW"` on latency-sensitive background helpers while leaving Writers Workshop and Storyboarder at default thinking (`gmcs-1y4`, [#2279]).
+- **Modular Nano Banana Page Architecture:** Decompose `pages/gemini_image_generation.py` (from 2,090 to 286 lines) into `state/gemini_image_generation_state.py` and focused UI/handler modules under `components/gemini_image/` (`state_helpers`, `input_panel`, `actions_panel`, `output_panel`, `generation`, `page_handlers`) (`gmcs-38v.2`, [#2266]).
+
+### Fixed
+- **NB3 Mode-Switch Image Continuity & Layered SVG Action:** Preserve the active raster image symmetrically when switching between `Generate / Edit`, `Upscale`, `Layered SVG`, and `Mask Edit` modes on `/nano-banana`, and add a 1-click **Layered SVG** shortcut in the output Actions row (`gmcs-6t6`, [#2267]).
+
 ## [1.30.0] - 2026-12-11
 
 ### Added
@@ -282,6 +291,7 @@ git rebase --onto origin/main <old-base-commit> <your-feature-branch>
 ### Added
 - **Veo 3.1 GA Discovery Matrix & C2PA Provenance:** Integrate Veo 3.1 GA capabilities, video extension actions, and server-side C2PA Content Credentials inspection ([#960]).
 
+[1.30.0]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/b97d3513
 [1.29.0]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/d40508e5
 [1.28.0]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/19634cad
 [1.27.0]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/1bb6257c
@@ -316,6 +326,9 @@ git rebase --onto origin/main <old-base-commit> <your-feature-branch>
 [1.7.6]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/e8f687ca
 [1.6.0]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/45f3d87e
 [1.4.0]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/c58dd1e0
+[#2279]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/pull/2279
+[#2267]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/pull/2267
+[#2266]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/pull/2266
 [#2264]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/pull/2264
 [#2262]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/pull/2262
 [#2260]: https://github.com/GoogleCloudPlatform/genmedia-creative-studio/pull/2260

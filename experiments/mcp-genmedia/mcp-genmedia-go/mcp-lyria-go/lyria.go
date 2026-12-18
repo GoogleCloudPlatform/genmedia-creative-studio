@@ -159,10 +159,10 @@ func main() {
 			mcp.Description("Optional. (deprecated; use output_filename) Desired file name (e.g., 'my_song.mp3'). Used for GCS object and local file. If omitted, a unique name is generated."),
 		),
 		mcp.WithString("output_directory",
-			mcp.Description("Optional. Local directory path to save the generated audio to. Takes precedence over the deprecated 'local_path' parameter. If provided, audio is saved locally and direct audio data is NOT returned."),
+			mcp.Description("Optional. Local directory to save the generated audio to, relative to the output root (MCP_OUTPUT_ROOT, or the server's working directory if unset). Absolute paths and '..' segments are rejected. Takes precedence over the deprecated 'local_path' parameter. If provided, audio is saved locally and direct audio data is NOT returned."),
 		),
 		mcp.WithString("local_path",
-			mcp.Description("Optional (deprecated; use output_directory). Local directory path. If provided, audio is saved locally and direct audio data is NOT returned (unless GCS is also not specified)."),
+			mcp.Description("Optional (deprecated; use output_directory). Local directory path, relative to the output root (MCP_OUTPUT_ROOT, or the server's working directory if unset). Absolute paths and '..' segments are rejected. If provided, audio is saved locally and direct audio data is NOT returned (unless GCS is also not specified)."),
 		),
 		mcp.WithString("model",
 			mcp.DefaultString(defaultLyriaModelID),
@@ -336,9 +336,11 @@ func lyriaGenerateMusicHandler(ctx context.Context, request mcp.CallToolRequest)
 	}
 
 	var localSaveMessage string
+	var localSaveFailed bool
 	if localDirectoryPathParameter != "" {
 		audioBytes, decodeErr := base64.StdEncoding.DecodeString(base64AudioData)
 		if decodeErr != nil {
+			localSaveFailed = true
 			localSaveMessage = fmt.Sprintf("Failed to decode audio for local save: %v.", decodeErr)
 			log.Printf("Error decoding audio for local save (dir: %s): %v", localDirectoryPathParameter, decodeErr)
 		} else {
@@ -352,6 +354,7 @@ func lyriaGenerateMusicHandler(ctx context.Context, request mcp.CallToolRequest)
 			localFilename := finalizeLyriaFilename(baseFilename, audioBytes)
 			fullLocalPath, errWrite := saveLyriaLocalFile(localDirectoryPathParameter, localFilename, audioBytes)
 			if errWrite != nil {
+				localSaveFailed = true
 				localSaveMessage = fmt.Sprintf("Failed to save audio locally to %s: %v.", localDirectoryPathParameter, errWrite)
 				log.Printf("Error saving audio locally to %s: %v", localDirectoryPathParameter, errWrite)
 			} else {
@@ -407,7 +410,9 @@ func lyriaGenerateMusicHandler(ctx context.Context, request mcp.CallToolRequest)
 
 	return &mcp.CallToolResult{
 		Content: resultContents,
-		IsError: false,
+		// A requested local copy that was not written is a failure, even when
+		// the GCS upload succeeded; the text and resource_link still report it.
+		IsError: localSaveFailed,
 	}, nil
 }
 

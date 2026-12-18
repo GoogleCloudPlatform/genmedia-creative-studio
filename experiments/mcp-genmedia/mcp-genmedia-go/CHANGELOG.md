@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+*   **Fix:** `lyria_generate_music` (`mcp-lyria-go`) now states in its tool schema that `output_directory` / `local_path` are relative to `MCP_OUTPUT_ROOT`, and returns a tool error (`isError: true`) when a requested local save fails, including when the GCS upload succeeded.
 *   **Feature:** `gemini_audio_tts` (`mcp-gemini-go`) supports **Gemini 3.8 TTS** (`gemini-3.8-flash-lite-tts`, now the default, and `gemini-3.8-flash-tts`).
     *   3.8 requests go to Vertex AI `generateContent` in the `global` location. The Cloud Text-to-Speech API does not serve 3.8. `prompt` is sent as `speechMetadata.style`, and `voice_name` also accepts Extended Voice Library and designed/replicated voice IDs.
     *   New optional `turns` / `speakers` parameters synthesize two-speaker dialogue.

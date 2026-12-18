@@ -19,6 +19,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/GoogleCloudPlatform/genmedia-creative-studio/experiments/mcp-genmedia/mcp-genmedia-go/mcp-common"
+	"github.com/mark3labs/mcp-go/mcp"
 )
 
 // TestSaveLyriaLocalFileRejectsDirTraversal is the per-server directory-traversal
@@ -91,4 +94,33 @@ func TestSaveLyriaLocalFileRejectsDirTraversal(t *testing.T) {
 			t.Fatalf("expected confined file at %q: %v", full, statErr)
 		}
 	})
+}
+
+// TestLyriaHandlerLocalSaveFailureIsError pins that a failed write to a
+// caller-requested local directory is reported as a tool error (issue #2272)
+// rather than as a success carrying a prose failure message.
+func TestLyriaHandlerLocalSaveFailureIsError(t *testing.T) {
+	ts, _ := newInteractionsTestServer(t, flatAudioResponse("audio/wav", []byte("audio")), "")
+	ctx := fakeADCContext(t, ts, &common.Config{ProjectID: testProjectID})
+	t.Setenv("MCP_OUTPUT_ROOT", t.TempDir())
+
+	res, err := lyriaGenerateMusicHandler(ctx, mcp.CallToolRequest{
+		Params: mcp.CallToolParams{
+			Arguments: map[string]interface{}{
+				"prompt":           "a bright melody",
+				"model_id":         "lyria-3-clip-preview",
+				"output_directory": t.TempDir(), // absolute: rejected by the confinement guard
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("handler returned error: %v", err)
+	}
+	if !res.IsError {
+		t.Fatalf("IsError = false after a failed local save: %+v", res.Content)
+	}
+	text, ok := res.Content[0].(mcp.TextContent)
+	if !ok || !strings.Contains(text.Text, "Failed to save audio locally") {
+		t.Fatalf("content[0] = %+v, want the local save failure message", res.Content[0])
+	}
 }

@@ -63,10 +63,11 @@ jobs:
   dispatch:
     # For PRs: only if not from a fork
     # For comments: only if user types @gemini-cli and is OWNER/MEMBER/COLLABORATOR
-    # For issues: only on open/reopen, from ANY author. This is only safe because
-    # the `Extract command` step routes untrusted issue authors to triage only
-    # (no GitHub write token, no cloud credentials). Do not route issue text to
-    # review/invoke without an author_association check.
+    # For issues: only on open/reopen from OWNER/MEMBER/COLLABORATOR. Outside
+    # issues are triaged in hourly batches by gemini-scheduled-triage.yml so
+    # spam/prompt-injection bursts cannot trigger per-issue WIF/Vertex runs or
+    # public bot ack comments. Defense in depth: `Extract command` still routes
+    # any untrusted issue text to triage only (never review/invoke).
     if: |-
       (
         github.event_name == 'pull_request' &&
@@ -77,7 +78,8 @@ jobs:
         contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association || github.event.review.author_association || github.event.issue.author_association)
       ) || (
         github.event_name == 'issues' &&
-        contains(fromJSON('["opened", "reopened"]'), github.event.action)
+        contains(fromJSON('["opened", "reopened"]'), github.event.action) &&
+        contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.issue.author_association)
       ) || (
         github.event_name == 'workflow_dispatch'
       )
@@ -168,6 +170,8 @@ jobs:
             }
 
       - name: 'Acknowledge request'
+        if: |-
+          ${{ steps.extract_command.outputs.trusted == 'true' || github.event_name == 'pull_request' }}
         env:
           GITHUB_TOKEN: '${{ steps.mint_identity_token.outputs.token || secrets.GITHUB_TOKEN || github.token }}'
           ISSUE_NUMBER: '${{ github.event.pull_request.number || github.event.issue.number || inputs.issue_number }}'
@@ -260,6 +264,8 @@ jobs:
           permission-pull-requests: 'write'
 
       - name: 'Send failure comment'
+        if: |-
+          ${{ needs.dispatch.outputs.trusted == 'true' || github.event_name == 'pull_request' }}
         env:
           GITHUB_TOKEN: '${{ steps.mint_identity_token.outputs.token || secrets.GITHUB_TOKEN || github.token }}'
           ISSUE_NUMBER: '${{ github.event.pull_request.number || github.event.issue.number || inputs.issue_number }}'

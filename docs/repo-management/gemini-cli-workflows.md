@@ -30,9 +30,10 @@ Commands are restricted to project maintainers to prevent abuse and control cost
 
 ### 1. Never Route Untrusted-Author Text to Privileged Workflows
 
-- `gemini-dispatch.yml` accepts `issues: opened/reopened` from any GitHub user so outside issues get triaged.
-- Issue/PR text from authors who are not `OWNER`/`MEMBER`/`COLLABORATOR` **must only ever reach `gemini-triage`** (no GitHub write token, no cloud credentials) and **must never select `review` or `invoke`**, even via an `@gemini-cli` prefix.
-- Keep the `AUTHOR_ASSOCIATION` / `trusted` check in `Extract command` and the `trusted == 'true'` gate on the `invoke` job. *(Historical context: an outside account exploited the old ordering in September 2026 via issues #1876, #1879, and #1880.)*
+- `gemini-dispatch.yml` gates `issues: opened/reopened` to `OWNER`/`MEMBER`/`COLLABORATOR` so outside spam/prompt-injection bursts cannot trigger per-issue WIF/Vertex runs or public bot acknowledgement comments (`Acknowledge request` and `fallthrough` failure comments are also gated on `trusted == 'true' || github.event_name == 'pull_request'`).
+- Outside/community issues are triaged automatically in hourly batches (up to 20 issues per call, zero ack comments) by `.github/workflows/gemini-scheduled-triage.yml`, which validates every returned `issue_number` against `allowed_issue_numbers` and every label against `AVAILABLE_LABELS` before calling `setLabels`.
+- As defense in depth, issue/PR text from authors who are not `OWNER`/`MEMBER`/`COLLABORATOR` **must only ever reach `gemini-triage`** (no GitHub write token, no cloud credentials) and **must never select `review` or `invoke`**, even via an `@gemini-cli` prefix.
+- Keep the `AUTHOR_ASSOCIATION` / `trusted` check in `Extract command` and the `trusted == 'true'` gate on the `invoke` job. *(Historical context: an outside account exploited the old ordering in September 2026 via issues #1876, #1879, and #1880; a December 2026 prompt-injection burst across #2281–#2286 was blocked by these invariants and motivated moving untrusted issue triage to the hourly batch workflow.)*
 - Remember that a maintainer's `@gemini-cli` comment on an outsider's issue still feeds that outsider's text to the agent — keep `invoke` credentials strictly minimal.
 
 ### 2. Nested `tools.core` Schema & Zero Shell Tools

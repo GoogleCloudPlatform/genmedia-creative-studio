@@ -106,3 +106,8 @@ someone once gave the branch a misleading name.
   rare, expensive mistake.
 - **When in doubt, flag for a human with a tracked follow-up** — never delete unique work on an
   assumption.
+- **Preserve valuable unmerged history via an annotated archive tag:** when a long-lived, divergent
+  branch is superseded (so keeping the branch open adds clutter) but still contains reference ideas
+  worth preserving, tag it as `archive/<branch>-YYYY-MM` before deleting the branch (for example,
+  `archive/refactor-2025-05` for PR `#512`). See the exact command sequence in
+  **[experiment-archive-lifecycle.md](./experiment-archive-lifecycle.md)**.

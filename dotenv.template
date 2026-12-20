@@ -2,7 +2,7 @@
 # Copy this file to .env and fill in the required values.
 #
 # Usage:
-#   cp .env.template .env
+#   cp dotenv.template .env
 #   # Edit .env with your specific configuration
 
 # ==============================================================================

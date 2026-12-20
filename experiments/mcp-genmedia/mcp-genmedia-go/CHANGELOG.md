@@ -20,6 +20,15 @@
 *   **Feature:** Add `gemini-nano-banana-2.1` (Nano Banana 2.1) as a supported Gemini image model and make it the default for both `nanobanana_image_generation` (`mcp-nanobanana-go`) and `gemini_image_generation` (`mcp-gemini-go`). The model supports 15 aspect ratios (including `9:21`) and `1K`/`2K`/`4K` sizes. Because Nano Banana 2.1 rejects the `seed` parameter (the API errors if it is set), any caller-supplied `seed` is now dropped for this model instead of being forwarded.
 *   **Fix:** `install-online.sh` and `install.sh` now ad-hoc codesign (and clear the quarantine attribute on) macOS binaries after install. Previously, downloaded and locally-built darwin binaries could be silently killed by Gatekeeper (`SIGKILL`, exit 137) on launch with no error output, causing MCP clients to report failed/unresponsive server starts.
 
+## [3.27.1](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/compare/mcp-v3.27.0...mcp-v3.27.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **mcp-avtool:** honour the object prefix in gcs_bucket_uri for ffmpeg outputs ([#2288](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/issues/2288)) ([bc27b6e](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/bc27b6e2fe51c90444eab0d4f08e3c689a7b3020))
+* **mcp-common:** normalize bucket/prefix in UploadToGCS and fix imagen-editing upload ([#2293](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/issues/2293)) ([d3cb2df](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/d3cb2df7f7dc8439244bb8554a1e6d491ec3fd09))
+* **mcp-lyria:** honor the folder in gcs_bucket_uri when uploading audio ([#2289](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/issues/2289)) ([1418551](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/14185519e4eeee0293fa3e8eda5b9b6bc65f9b69))
+
 ## [3.27.0](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/compare/mcp-v3.26.2...mcp-v3.27.0) (2026-12-19)
 
 

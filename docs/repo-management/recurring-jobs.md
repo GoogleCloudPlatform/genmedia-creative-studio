@@ -186,3 +186,19 @@ which waves to execute. Nothing moves until the owner says go.
 
 For *why* the empirical verify step matters — and the real breakage it has caught — continue to
 **[verification-principle.md](./verification-principle.md)**.
+
+---
+
+## Periodic (Quarterly) Maintainer Sweep: `experiments/` Health & Archival Review
+
+Outside the three automated standing jobs above, maintainers run a human-led **quarterly
+`experiments/` audit** to keep standalone experiments from quietly rotting or accumulating bot
+churn:
+
+- **What it checks:** deprecated or preview Vertex AI model IDs, legacy SDK imports (for example,
+  `vertexai.preview`), high bot-to-human commit ratios on unmaintained lockfiles, and missing
+  individual POC entries in `.github/CODEOWNERS`.
+- **Authority:** Approval-only — opens Phase 1 check-in issues assigned to individual owners with
+  concrete cutoff dates, executes Phase 2 soft-archives into `archive/<name>/` (neutralizing
+  manifests to `*.archived`), and runs 90-day Phase 3 removal reviews tracked in `#2244`.
+- **Runbook:** **[experiment-archive-lifecycle.md](./experiment-archive-lifecycle.md)**.

@@ -18,14 +18,14 @@ The `models.go` file provides a centralized, configuration-driven system for man
 
 ### Overview
 
-This system allows for easy maintenance and ensures consistency across all MCP servers. When a tool supports different models (e.g., `Imagen 3` vs. `Imagen 4`), the specific constraints for each model (like max image count, supported aspect ratios, etc.) are defined in this package.
+This system allows for easy maintenance and ensures consistency across all MCP servers. When a tool supports different models (e.g., `Nano Banana 3` vs. `Gemini 3.1 Flash Image`, or `Veo 3.1` vs. `Veo 3.1 Fast`), the specific constraints for each model (like supported image sizes, durations, and aspect ratios) are defined in this package.
 
 ### Key Components
 
-*   **`...ModelInfo` Structs**: Data structures (`ImagenModelInfo`, `VeoModelInfo`) that define the unique constraints for each model family.
-*   **`Supported...Models` Maps**: A map for each model family (`SupportedImagenModels`, `SupportedVeoModels`) that holds the specific constraint values for every supported model and its aliases.
+*   **`...ModelInfo` Structs**: Data structures (`GeminiImageModelInfo`, `VeoModelInfo`) that define the unique constraints for each model family.
+*   **`Supported...Models` Maps**: A map for each model family (`SupportedGeminiImageModels`, `SupportedVeoModels`) that holds the specific constraint values for every supported model and its aliases.
 *   **Helper Functions**:
-    *   `Resolve...Model`: Finds the canonical model name from a user-provided name or alias (e.g., `ResolveImagenModel`).
+    *   `Resolve...Model`: Finds the canonical model name from a user-provided name or alias (e.g., `ResolveGeminiImageModel`).
     *   `Build...ModelDescription`: Generates a formatted string of all supported models and their constraints, suitable for use in an MCP tool's parameter description.
 
 ### Usage

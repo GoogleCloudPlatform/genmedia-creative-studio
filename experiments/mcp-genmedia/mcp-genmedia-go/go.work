@@ -6,7 +6,6 @@ use (
 	./mcp-common
 	./mcp-gemini-go
 	./mcp-gemini-transcribe-go
-	./mcp-imagen-go
 	./mcp-lyria-go
 	./mcp-nanobanana-go
 	./mcp-omni-go

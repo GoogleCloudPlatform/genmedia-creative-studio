@@ -34,11 +34,6 @@
         },
         {
           "type": "json",
-          "path": "mcp-imagen-go/server.json",
-          "jsonpath": "$..version"
-        },
-        {
-          "type": "json",
           "path": "mcp-lyria-go/server.json",
           "jsonpath": "$..version"
         },

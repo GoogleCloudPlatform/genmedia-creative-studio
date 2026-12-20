@@ -20,7 +20,7 @@ For MCP tools that support different "models" (e.g., `Nano Banana 2` vs. `Nano B
 **The Single Source of Truth: `mcp-common/models.go`**
 
 All model definitions reside in `mcp-genmedia-go/mcp-common/models.go`. This file contains:
-1.  **`...ModelInfo` Structs**: Data structures that define the unique constraints for each model family (e.g., `ImagenModelInfo`, `VeoModelInfo`).
+1.  **`...ModelInfo` Structs**: Data structures that define the unique constraints for each model family (e.g., `GeminiImageModelInfo`, `VeoModelInfo`).
 2.  **`Supported...Models` Maps**: A map for each model family that holds the specific constraint values for every supported model and its aliases.
 
 *Note: Model aliases are **case-insensitive**. The initialization logic automatically converts all aliases to lowercase for lookup.*
@@ -37,7 +37,7 @@ When you need to add a new model or change the parameters of an existing one, fo
     *   The handler logic **must** use the helper functions from `mcp-common` (e.g., `ResolveVeoModel`) to get the model's specific constraints.
     *   It should then validate and, if necessary, adjust the user's input parameters against these constraints (e.g., clamping `num_videos` to the model's `MaxVideos`). Always log a warning when an adjustment is made.
 
-3.  **Update the Server's Tool Definition (`veo.go`, `imagen.go`)**: 
+3.  **Update the Server's Tool Definition (`veo.go`, `nanobanana.go`)**: 
     *   The `model` parameter's description **must** be generated dynamically by calling the appropriate function from `mcp-common` (e.g., `BuildVeoModelDescription`). This ensures the tool's help text is always in sync with the supported models.
     *   Other model-dependent parameter descriptions should be generic (e.g., "Note: the maximum is model-dependent.").
 
@@ -254,7 +254,7 @@ When containerizing or deploying MCP servers to Cloud Run, adhere to the followi
 ## CI and Workflow Management
 
 ### **Isolated Module Gates (`MCP GenMedia Go CI`)**
-CI (`.github/workflows/mcp-genmedia-go.yml`) deletes `go.work` and `go.work.sum` and iterates through all 10 modules (`mcp-avtool-go`, `mcp-chirp3-go`, `mcp-common`, `mcp-gemini-go`, `mcp-gemini-transcribe-go`, `mcp-imagen-go`, `mcp-lyria-go`, `mcp-veo-go`, `mcp-nanobanana-go`, `mcp-omni-go`), running:
+CI (`.github/workflows/mcp-genmedia-go.yml`) deletes `go.work` and `go.work.sum` and iterates through all 9 modules (`mcp-avtool-go`, `mcp-chirp3-go`, `mcp-common`, `mcp-gemini-go`, `mcp-gemini-transcribe-go`, `mcp-lyria-go`, `mcp-veo-go`, `mcp-nanobanana-go`, `mcp-omni-go`), running:
 1. `GOWORK=off go mod tidy` + `git diff --exit-code -- go.mod go.sum` + `go mod verify`
 2. `GOWORK=off go test -v -timeout 30s ./...`
 3. `GOWORK=off go build ./...`

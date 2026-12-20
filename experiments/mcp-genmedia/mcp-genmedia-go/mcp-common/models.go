@@ -25,119 +25,6 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 )
 
-// --- Imagen Model Configuration ---
-
-// ImagenModelInfo holds the details for a specific Imagen model.
-type ImagenModelInfo struct {
-	CanonicalName         string
-	MaxImages             int32
-	Aliases               []string
-	SupportedAspectRatios []string
-	SupportedImageSizes   []string
-}
-
-// SupportedImagenModels is the single source of truth for all supported Imagen models.
-var SupportedImagenModels = map[string]ImagenModelInfo{
-	"imagen-3.0-generate-001": {
-		CanonicalName:         "imagen-3.0-generate-001",
-		MaxImages:             4,
-		Aliases:               []string{},
-		SupportedAspectRatios: []string{"1:1", "3:4", "4:3", "9:16", "16:9"},
-		SupportedImageSizes:   []string{},
-	},
-	"imagen-3.0-fast-generate-001": {
-		CanonicalName:         "imagen-3.0-fast-generate-001",
-		MaxImages:             4,
-		Aliases:               []string{"Imagen 3 Fast"},
-		SupportedAspectRatios: []string{"1:1", "3:4", "4:3", "9:16", "16:9"},
-		SupportedImageSizes:   []string{},
-	},
-	"imagen-3.0-generate-002": {
-		CanonicalName:         "imagen-3.0-generate-002",
-		MaxImages:             4,
-		Aliases:               []string{"Imagen 3"},
-		SupportedAspectRatios: []string{"1:1", "3:4", "4:3", "9:16", "16:9"},
-		SupportedImageSizes:   []string{},
-	},
-	"imagen-4.0-generate-001": {
-		CanonicalName:         "imagen-4.0-generate-001",
-		MaxImages:             4,
-		Aliases:               []string{"Imagen 4", "Imagen4"},
-		SupportedAspectRatios: []string{"1:1", "3:4", "4:3", "9:16", "16:9"},
-		SupportedImageSizes:   []string{"1K", "2K"},
-	},
-	"imagen-4.0-fast-generate-001": {
-		CanonicalName:         "imagen-4.0-fast-generate-001",
-		MaxImages:             4,
-		Aliases:               []string{"Imagen 4 Fast", "Imagen4 Fast"},
-		SupportedAspectRatios: []string{"1:1", "3:4", "4:3", "9:16", "16:9"},
-		SupportedImageSizes:   []string{"1K", "2K"},
-	},
-	"imagen-4.0-ultra-generate-001": {
-		CanonicalName:         "imagen-4.0-ultra-generate-001",
-		MaxImages:             1,
-		Aliases:               []string{"Imagen 4 Ultra", "Imagen4 Ultra"},
-		SupportedAspectRatios: []string{"1:1", "3:4", "4:3", "9:16", "16:9"},
-		SupportedImageSizes:   []string{"1K", "2K"},
-	},
-}
-
-var imagenAliasMap = make(map[string]string)
-
-func init() {
-	for canonicalName, info := range SupportedImagenModels {
-		imagenAliasMap[strings.ToLower(canonicalName)] = canonicalName
-		for _, alias := range info.Aliases {
-			imagenAliasMap[strings.ToLower(alias)] = canonicalName
-		}
-	}
-}
-
-// ResolveImagenModel finds the canonical model info from a user-provided name or alias.
-func ResolveImagenModel(modelInput string, allowUnsafe bool) (ImagenModelInfo, bool) {
-	canonicalName, found := imagenAliasMap[strings.ToLower(modelInput)]
-	if found {
-		return SupportedImagenModels[canonicalName], true
-	}
-
-	if allowUnsafe && modelInput != "" {
-		// Return a permissive fallback struct for experimental models
-		return ImagenModelInfo{
-			CanonicalName:         modelInput,
-			MaxImages:             99, // Delegate max limits to the API
-			SupportedAspectRatios: []string{"1:1", "3:4", "4:3", "9:16", "16:9", "21:9"},
-			SupportedImageSizes:   []string{"1K", "2K"},
-		}, true
-	}
-
-	return ImagenModelInfo{}, false
-}
-
-// BuildImagenModelDescription generates a formatted string for the tool description.
-func BuildImagenModelDescription() string {
-	var sb strings.Builder
-	sb.WriteString("Model for image generation. Can be a full model ID or a common name. Supported models:\n")
-	var sortedNames []string
-	for name := range SupportedImagenModels {
-		sortedNames = append(sortedNames, name)
-	}
-	sort.Strings(sortedNames)
-
-	for _, name := range sortedNames {
-		info := SupportedImagenModels[name]
-		baseInfo := fmt.Sprintf("- *%s* (Max Images: %d, Ratios: %s)", info.CanonicalName, info.MaxImages, strings.Join(info.SupportedAspectRatios, ", "))
-		sb.WriteString(baseInfo)
-		if len(info.SupportedImageSizes) > 0 {
-			fmt.Fprintf(&sb, " (Sizes: %s)", strings.Join(info.SupportedImageSizes, ", "))
-		}
-		if len(info.Aliases) > 0 {
-			fmt.Fprintf(&sb, " Aliases: *%s*", strings.Join(info.Aliases, "*, *"))
-		}
-		sb.WriteString("\n")
-	}
-	return sb.String()
-}
-
 // --- Gemini Image Model Configuration ---
 
 // DefaultGeminiImageModel is the canonical default Gemini Image (Nano Banana) model ID.
@@ -148,7 +35,7 @@ type GeminiImageModelInfo struct {
 	CanonicalName                string
 	Aliases                      []string
 	SupportedAspectRatios        []string
-	SupportedImageSizes          []string // mirrors ImagenModelInfo; empty means image_size is unsupported/ignored
+	SupportedImageSizes          []string // empty means image_size is unsupported/ignored
 	SupportsCustomDimensions     bool     // true when WIDTHxHEIGHT custom pixel dimensions are supported (mutually exclusive with aspect_ratio)
 	SupportsInteractionsFeatures bool     // true when Interactions API features (background, task, binary masks, previous_interaction_id) are supported
 	SupportedTasks               []string // optional explicit image_config.task values (e.g. "upscale", "svg_layering")
@@ -652,9 +539,9 @@ func BuildLyriaModelDescription() string {
 }
 
 // MarshalModelsResource marshals a model capability registry map (such as
-// SupportedImagenModels, SupportedGeminiImageModels, SupportedVeoModels,
-// SupportedLyriaModels, or SupportedOmniModels) as indented JSON wrapped in an
-// MCP TextResourceContents slice at the given resource URI.
+// SupportedGeminiImageModels, SupportedVeoModels, SupportedLyriaModels, or
+// SupportedOmniModels) as indented JSON wrapped in an MCP TextResourceContents
+// slice at the given resource URI.
 func MarshalModelsResource(uri string, models any) ([]mcp.ResourceContents, error) {
 	jsonData, err := json.MarshalIndent(models, "", "  ")
 	if err != nil {

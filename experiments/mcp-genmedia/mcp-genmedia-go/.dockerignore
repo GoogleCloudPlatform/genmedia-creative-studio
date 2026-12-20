@@ -13,12 +13,11 @@
 go.work
 go.work.sum
 
-# Compiled local server binaries (all 9 servers + test binaries).
+# Compiled local server binaries (all 8 servers + test binaries).
 mcp-avtool-go/mcp-avtool-go
 mcp-chirp3-go/mcp-chirp3-go
 mcp-gemini-go/mcp-gemini-go
 mcp-gemini-transcribe-go/mcp-gemini-transcribe-go
-mcp-imagen-go/mcp-imagen-go
 mcp-lyria-go/mcp-lyria-go
 mcp-nanobanana-go/mcp-nanobanana-go
 mcp-omni-go/mcp-omni-go

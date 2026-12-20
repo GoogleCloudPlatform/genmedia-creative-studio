@@ -696,11 +696,17 @@ func invokeLyriaAndUpload(client *aiplatform.PredictionClient, ctx context.Conte
 		// (base, bytes) so it matches the local file name.
 		finalObjectName := finalizeLyriaFilename(gcsObjectNameForUpload, audioBytes)
 
-		uploadErr := common.UploadToGCS(ctx, gcsBucket, finalObjectName, audioMIME, audioBytes)
+		// gcsBucket may carry a folder ("bucket/folder"), which belongs to the
+		// object name. The returned name stays unprefixed because callers join it
+		// to gcsBucket to build the gs:// URI.
+		bucketName, objectPrefix := common.ParseGCSBucketAndPrefix(gcsBucket)
+		objectName := objectPrefix + finalObjectName
+
+		uploadErr := common.UploadToGCS(ctx, bucketName, objectName, audioMIME, audioBytes)
 		if uploadErr != nil {
-			return "", audioMIME, extractedB64Audio, sherlogLink, fmt.Errorf("failed to upload audio to GCS (bucket: %s, object: %s): %w", gcsBucket, finalObjectName, uploadErr)
+			return "", audioMIME, extractedB64Audio, sherlogLink, fmt.Errorf("failed to upload audio to GCS (bucket: %s, object: %s): %w", bucketName, objectName, uploadErr)
 		}
-		log.Printf("Successfully uploaded audio sample to gs://%s/%s", gcsBucket, finalObjectName)
+		log.Printf("Successfully uploaded audio sample to gs://%s/%s", bucketName, objectName)
 		return finalObjectName, audioMIME, extractedB64Audio, sherlogLink, nil
 	}
 

@@ -194,7 +194,11 @@ func ProcessOutputAfterFFmpeg(ctx context.Context, ffmpegOutputActualPath, final
 			return finalLocalPath, "", fmt.Errorf("ffmpeg output file %s not found for GCS upload", currentLocalPath)
 		}
 
-		log.Printf("Uploading %s to GCS bucket %s as object %s", currentLocalPath, outputGCSBucket, finalOutputFilename)
+		// The destination may carry an object prefix ("bucket/some/folder").
+		bucketName, objectPrefix := ParseGCSBucketAndPrefix(outputGCSBucket)
+		objectName := objectPrefix + finalOutputFilename
+
+		log.Printf("Uploading %s to GCS bucket %s as object %s", currentLocalPath, bucketName, objectName)
 
 		fileData, readErr := os.ReadFile(currentLocalPath)
 		if readErr != nil {
@@ -203,11 +207,11 @@ func ProcessOutputAfterFFmpeg(ctx context.Context, ffmpegOutputActualPath, final
 
 		contentType := "" // uploadToGCS will infer it
 
-		errUpload := UploadToGCS(ctx, outputGCSBucket, finalOutputFilename, contentType, fileData)
+		errUpload := UploadToGCS(ctx, bucketName, objectName, contentType, fileData)
 		if errUpload != nil {
-			return finalLocalPath, "", fmt.Errorf("failed to upload to GCS (gs://%s/%s): %w", outputGCSBucket, finalOutputFilename, errUpload)
+			return finalLocalPath, "", fmt.Errorf("failed to upload to GCS (gs://%s/%s): %w", bucketName, objectName, errUpload)
 		}
-		finalGCSPath = fmt.Sprintf("gs://%s/%s", outputGCSBucket, finalOutputFilename)
+		finalGCSPath = fmt.Sprintf("gs://%s/%s", bucketName, objectName)
 		log.Printf("Output uploaded to GCS: %s", finalGCSPath)
 	}
 	return finalLocalPath, finalGCSPath, nil

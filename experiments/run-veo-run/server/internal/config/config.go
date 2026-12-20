@@ -46,7 +46,7 @@ func Load() *Config {
 
 	geminiModel := strings.TrimSpace(os.Getenv("GEMINI_MODEL"))
 	if geminiModel == "" {
-		geminiModel = "gemini-3-flash-preview"
+		geminiModel = "gemini-3.8-flash"
 	}
 
 	veoModel := strings.TrimSpace(os.Getenv("VEO_MODEL"))

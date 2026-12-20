@@ -30,8 +30,8 @@ To preventing stylistic drift during extensions, the app employs a closed-loop f
 *   **Frontend:** Lit WebComponents + Tailwind CSS (Techno-Brutalist Theme).
 *   **Backend:** Go (1.25+) acting as a secure proxy for Vertex AI and GCS.
 *   **AI Models:**
-    *   **Generation:** Veo 3.1 (`veo-3.1-fast-generate-preview`)
-    *   **Analysis:** Gemini 3 (`gemini-3-flash-preview`)
+    *   **Generation:** Veo 3.1 (`veo-3.1-fast-generate-001`)
+    *   **Analysis:** Gemini 3 (`gemini-3.8-flash`)
 *   **Infrastructure:** Cloud Run + Cloud Storage.
 
 ## 🚀 Setup & Configuration

@@ -38,7 +38,6 @@ import google.auth.transport.requests
 import requests
 from google import genai
 
-CONTROL = "gemini-omni-1.1-flash-preview"
 CANDIDATE = "gemini-omni-1.2-flash"
 HOST = "https://aiplatform.googleapis.com"
 
@@ -135,30 +134,30 @@ def main() -> int:
     ap.add_argument("--project", required=True)
     ap.add_argument("--location", default="global")
     ap.add_argument("--candidate", default=CANDIDATE)
-    ap.add_argument("--control", default=CONTROL)
+    ap.add_argument("--control", default=None, help="optional comparison control model")
     ap.add_argument("--generate", action="store_true", help="make ONE billable call")
     ap.add_argument(
         "--generate-control",
         action="store_true",
-        help="also make one call against the control model",
+        help="also make one call against the control model (requires --control)",
     )
     ap.add_argument("--out", default=None, help="directory for any saved video")
     args = ap.parse_args()
 
     token = _token()
+    probe_a = [probe_metadata(args.candidate, args.project, token)]
+    if args.control:
+        probe_a.insert(0, probe_metadata(args.control, args.project, token))
     report = {
         "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "project": args.project,
-        "probe_a": [
-            probe_metadata(args.control, args.project, token),
-            probe_metadata(args.candidate, args.project, token),
-        ],
+        "probe_a": probe_a,
     }
     if args.generate:
         report["probe_b_candidate"] = probe_generate(
             args.candidate, args.project, args.location, args.out
         )
-    if args.generate_control:
+    if args.generate_control and args.control:
         report["probe_b_control"] = probe_generate(
             args.control, args.project, args.location, args.out
         )

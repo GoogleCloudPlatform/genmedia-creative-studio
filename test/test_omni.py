@@ -45,7 +45,7 @@ def test_build_input_parts_t2v() -> None:
         aspect_ratio="16:9",
         resolution="720p",
         omni_mode="t2v",
-        model_version_id="gemini-omni-1.1-flash-preview",
+        model_version_id="gemini-omni-1.2-flash",
     )
     parts = _build_input_parts(req)
     assert parts == [{"type": "text", "text": "A cute cat playing with yarn"}]
@@ -59,7 +59,7 @@ def test_build_input_parts_i2v() -> None:
         aspect_ratio="16:9",
         resolution="720p",
         omni_mode="i2v",
-        model_version_id="gemini-omni-1.1-flash-preview",
+        model_version_id="gemini-omni-1.2-flash",
         reference_image_gcs="gs://bucket/image.png",
         reference_image_mime_type="image/png",
     )
@@ -81,7 +81,7 @@ def test_build_input_parts_ref2v() -> None:
         aspect_ratio="16:9",
         resolution="720p",
         omni_mode="ref2v",
-        model_version_id="gemini-omni-1.1-flash-preview",
+        model_version_id="gemini-omni-1.2-flash",
         r2v_references=[
             APIReferenceImage(gcs_uri="gs://bucket/ref1.jpg", mime_type="image/jpeg"),
             APIReferenceImage(gcs_uri="gs://bucket/ref2.jpg", mime_type="image/jpeg"),
@@ -110,7 +110,7 @@ def test_build_input_parts_edit() -> None:
         aspect_ratio="16:9",
         resolution="720p",
         omni_mode="edit",
-        model_version_id="gemini-omni-1.1-flash-preview",
+        model_version_id="gemini-omni-1.2-flash",
         reference_image_gcs="gs://bucket/ref.png",
         reference_image_mime_type="image/png",
         reference_video_gcs="gs://bucket/base.mp4",
@@ -155,7 +155,7 @@ def test_build_input_parts_chat(mock_download: MagicMock) -> None:
         aspect_ratio="16:9",
         resolution="720p",
         omni_mode="edit",
-        model_version_id="gemini-omni-1.1-flash-preview",
+        model_version_id="gemini-omni-1.2-flash",
         previous_interaction_id="int-123",
         chat_history_json=json.dumps(history),
     )
@@ -283,7 +283,7 @@ def test_generate_omni_video_success(
         aspect_ratio="16:9",
         resolution="1080p",
         omni_mode="t2v",
-        model_version_id="gemini-omni-1.1-flash-preview",
+        model_version_id="gemini-omni-1.2-flash",
     )
 
     mock_client = MagicMock()
@@ -651,16 +651,9 @@ def test_omni_registry_default_and_legacy_model() -> None:
     assert (latest.min_duration, latest.max_duration) == (3, 15)
     assert latest.default_duration == 10
 
-    # The 1.1 model stays selectable with its original limits.
-    new_model = get_omni_model_config("gemini-omni-1.1-flash-preview")
-    assert new_model is not None
-    assert new_model.resolutions == ["360p", "720p", "1080p", "4k"]
-    assert (new_model.min_duration, new_model.max_duration) == (3, 10)
-
-    # Legacy model kept selectable (Q1) and constrained to 720p.
-    legacy_model = get_omni_model_config("gemini-omni-flash-preview")
-    assert legacy_model is not None
-    assert legacy_model.resolutions == ["720p"]
+    # Retired preview models must not remain selectable (#2250).
+    assert get_omni_model_config("gemini-omni-1.1-flash-preview") is None
+    assert get_omni_model_config("gemini-omni-flash-preview") is None
 
 
 def test_omni_registry_default_config_matches_registry() -> None:
@@ -718,16 +711,7 @@ def test_modes_for_model_gates_extend_and_upscale() -> None:
         "extend",
         "upscale",
     ]
-    assert modes_for_model("gemini-omni-1.1-flash-preview") == [
-        "t2v",
-        "i2v",
-        "first_last",
-        "ref2v",
-        "edit",
-    ]
-    # The legacy model has not been verified for first/last frame.
-    assert "first_last" not in modes_for_model("gemini-omni-flash-preview")
-    # Unknown models fall back to the four common modes.
+    # Unknown/retired models fall back to the four common modes.
     assert modes_for_model("no-such-model") == ["t2v", "i2v", "ref2v", "edit"]
 
 
@@ -738,7 +722,6 @@ def test_clamp_duration_uses_model_range() -> None:
     assert clamp_duration("gemini-omni-1.2-flash", 15) == 15
     assert clamp_duration("gemini-omni-1.2-flash", 30) == 15
     assert clamp_duration("gemini-omni-1.2-flash", 1) == 3
-    assert clamp_duration("gemini-omni-1.1-flash-preview", 15) == 10
     assert clamp_duration("no-such-model", 42) == 42
 
 
@@ -759,9 +742,31 @@ def test_on_resolution_change(mock_state: MagicMock) -> None:
 
 
 @patch("pages.omni.me.state")
-def test_on_model_change_resets_unsupported_resolution(mock_state: MagicMock) -> None:
-    """Switching to the legacy model resets a resolution it doesn't support."""
+def test_on_model_change_resets_unsupported_resolution(
+    mock_state: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Switching to a model with narrower resolutions resets an unsupported resolution."""
+    from config import omni_models
+    from config.omni_models import OmniModelConfig
     from pages.omni import on_model_change
+
+    restricted = OmniModelConfig(
+        version_id="mock-restricted-omni",
+        model_name="mock-restricted-omni",
+        display_name="Mock Restricted Omni",
+        supported_modes=["t2v", "i2v", "ref2v", "edit"],
+        supported_aspect_ratios=["16:9", "9:16"],
+        resolutions=["720p"],
+        min_duration=3,
+        max_duration=10,
+        default_duration=10,
+        max_samples=1,
+        default_samples=1,
+    )
+    monkeypatch.setattr(
+        omni_models, "OMNI_MODELS", [*omni_models.OMNI_MODELS, restricted]
+    )
 
     mock_page_state = MagicMock()
     mock_page_state.resolution = "4k"
@@ -770,12 +775,12 @@ def test_on_model_change_resets_unsupported_resolution(mock_state: MagicMock) ->
     mock_state.return_value = mock_page_state
 
     event = MagicMock()
-    event.value = "gemini-omni-flash-preview"
+    event.value = "mock-restricted-omni"
 
     list(on_model_change(event))
 
-    assert mock_page_state.omni_model == "gemini-omni-flash-preview"
-    # 4k is not supported by the legacy model; it falls back to its first option.
+    assert mock_page_state.omni_model == "mock-restricted-omni"
+    # 4k is not supported by the restricted model; it falls back to its first option.
     assert mock_page_state.resolution == "720p"
 
 
@@ -791,20 +796,40 @@ def test_on_model_change_keeps_supported_resolution(mock_state: MagicMock) -> No
     mock_state.return_value = mock_page_state
 
     event = MagicMock()
-    event.value = "gemini-omni-1.1-flash-preview"
+    event.value = "gemini-omni-1.2-flash"
 
     list(on_model_change(event))
 
-    assert mock_page_state.omni_model == "gemini-omni-1.1-flash-preview"
+    assert mock_page_state.omni_model == "gemini-omni-1.2-flash"
     assert mock_page_state.resolution == "1080p"
 
 
 @patch("pages.omni.me.state")
 def test_on_model_change_resets_unsupported_mode_and_clamps_duration(
     mock_state: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Switching 1.2 -> 1.1 drops extend/upscale and clamps 15s to 10s."""
+    """Switching to a model without extend/upscale drops extend and clamps 15s to 10s."""
+    from config import omni_models
+    from config.omni_models import OmniModelConfig
     from pages.omni import on_model_change
+
+    restricted = OmniModelConfig(
+        version_id="mock-restricted-omni",
+        model_name="mock-restricted-omni",
+        display_name="Mock Restricted Omni",
+        supported_modes=["t2v", "i2v", "first_last", "ref2v", "edit"],
+        supported_aspect_ratios=["16:9", "9:16"],
+        resolutions=["360p", "720p", "1080p", "4k"],
+        min_duration=3,
+        max_duration=10,
+        default_duration=10,
+        max_samples=1,
+        default_samples=1,
+    )
+    monkeypatch.setattr(
+        omni_models, "OMNI_MODELS", [*omni_models.OMNI_MODELS, restricted]
+    )
 
     mock_page_state = MagicMock()
     mock_page_state.resolution = "720p"
@@ -813,7 +838,7 @@ def test_on_model_change_resets_unsupported_mode_and_clamps_duration(
     mock_state.return_value = mock_page_state
 
     event = MagicMock()
-    event.value = "gemini-omni-1.1-flash-preview"
+    event.value = "mock-restricted-omni"
 
     list(on_model_change(event))
 
@@ -856,7 +881,7 @@ def _omni_request(mode: str, **overrides: object) -> OmniVideoGenerationRequest:
         "aspect_ratio": "16:9",
         "resolution": "720p",
         "omni_mode": mode,
-        "model_version_id": "gemini-omni-1.1-flash-preview",
+        "model_version_id": "gemini-omni-1.2-flash",
     }
     kwargs.update(overrides)
     return OmniVideoGenerationRequest(**kwargs)
@@ -1275,7 +1300,7 @@ def test_generate_omni_video_first_last_sends_image_to_video_task(
     assert uris == ["gs://bucket/first.png", "gs://bucket/last.png"]
 
 
-@pytest.mark.parametrize("model", [OMNI_12, "gemini-omni-1.1-flash-preview"])
+@pytest.mark.parametrize("model", [OMNI_12])
 @pytest.mark.parametrize("ref_count", [1, 2, 3])
 @patch("models.omni._save_video_to_gcs")
 @patch("models.omni.get_omni_client")
@@ -1367,14 +1392,35 @@ def test_generate_omni_video_first_last_missing_last_frame_not_billed(
 
 @patch("models.omni.get_omni_client")
 @patch("models.omni.track_model_call")
-def test_generate_omni_video_first_last_rejected_on_legacy_model(
+def test_generate_omni_video_first_last_rejected_on_restricted_model(
     mock_track: MagicMock,
     mock_get_client: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A model without first/last frame is rejected before any billable call."""
+    from config import omni_models
+    from config.omni_models import OmniModelConfig
+
+    restricted = OmniModelConfig(
+        version_id="mock-no-first-last",
+        model_name="mock-no-first-last",
+        display_name="Mock Restricted Omni",
+        supported_modes=["t2v", "i2v", "ref2v", "edit"],
+        supported_aspect_ratios=["16:9", "9:16"],
+        resolutions=["720p"],
+        min_duration=3,
+        max_duration=10,
+        default_duration=10,
+        max_samples=1,
+        default_samples=1,
+    )
+    monkeypatch.setattr(
+        omni_models, "OMNI_MODELS", [*omni_models.OMNI_MODELS, restricted]
+    )
+
     req = _omni_request(
         "first_last",
-        model_version_id="gemini-omni-flash-preview",
+        model_version_id="mock-no-first-last",
         reference_image_gcs="gs://bucket/first.png",
         last_reference_image_gcs="gs://bucket/last.png",
     )
@@ -1407,15 +1453,38 @@ def test_generate_omni_video_other_modes_omit_task(
 @pytest.mark.parametrize("mode", ["extend", "upscale"])
 @patch("models.omni.get_omni_client")
 @patch("models.omni.track_model_call")
-def test_generate_omni_video_extend_upscale_rejected_on_1_1(
+def test_generate_omni_video_extend_upscale_rejected_on_restricted_model(
     mock_track: MagicMock,
     mock_get_client: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
     mode: str,
 ) -> None:
     """A model without the mode is rejected before any billable call."""
-    from common.error_handling import GenerationError
+    from config import omni_models
+    from config.omni_models import OmniModelConfig
 
-    req = _omni_request(mode, reference_video_gcs="gs://bucket/base.mp4")
+    restricted = OmniModelConfig(
+        version_id="mock-no-extend-upscale",
+        model_name="mock-no-extend-upscale",
+        display_name="Mock Restricted Omni",
+        supported_modes=["t2v", "i2v", "first_last", "ref2v", "edit"],
+        supported_aspect_ratios=["16:9", "9:16"],
+        resolutions=["360p", "720p", "1080p", "4k"],
+        min_duration=3,
+        max_duration=10,
+        default_duration=10,
+        max_samples=1,
+        default_samples=1,
+    )
+    monkeypatch.setattr(
+        omni_models, "OMNI_MODELS", [*omni_models.OMNI_MODELS, restricted]
+    )
+
+    req = _omni_request(
+        mode,
+        model_version_id="mock-no-extend-upscale",
+        reference_video_gcs="gs://bucket/base.mp4",
+    )
 
     with pytest.raises(GenerationError, match=mode):
         generate_omni_video(req)

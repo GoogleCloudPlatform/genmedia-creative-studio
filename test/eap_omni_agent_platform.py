@@ -114,7 +114,7 @@ def show_video(video_bytes):
 
 """### Load the video generation model"""
 
-omni_model = "gemini-omni-1.1-flash-preview"
+omni_model = "gemini-omni-1.2-flash"
 
 """## Video generation
 
@@ -122,7 +122,7 @@ omni_model = "gemini-omni-1.1-flash-preview"
 
 With Gemini Omni Flash, you can generate videos directly from text prompts via the [Interactions API](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/models/interactions-api). To generate a video in the sample below, specify the following information:
 - **Prompt:** A detailed description of the video you would like to see. For best results, consider attributes such as shot framing, motion, style, lighting, location, and action.
-  - **Duration:** If you'd like to prompt for video duration, specify a value between 3 - 10 seconds in the prompt.
+  - **Duration:** If you'd like to prompt for video duration, specify a value between 3 - 15 seconds in the prompt.
   - **Aspect ratio:** Specify your desired aspect ratio in the text prompt of either 16:9 or 9:16.
 
 Notes on output videos:

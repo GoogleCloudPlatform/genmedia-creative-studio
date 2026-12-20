@@ -3,7 +3,7 @@ title: "Gemini Omni"
 description: "Video generation and editing workspace powered by Gemini Omni and the Vertex AI Interactions API: text, image, first/last frame and reference to video, edit, extend, upscale, and multi-turn refinement."
 ---
 
-The **Gemini Omni** workspace (`/gemini-omni`) is a video generation and editing studio built on the Vertex AI **Interactions API**. It defaults to `gemini-omni-1.2-flash`; Gemini Omni 1.1 (`gemini-omni-1.1-flash-preview`) stays selectable from the model dropdown. One page covers seven modes, and every result can be refined in a multi-turn chat thread.
+The **Gemini Omni** workspace (`/gemini-omni`) is a video generation and editing studio built on the Vertex AI **Interactions API**, powered by **`gemini-omni-1.2-flash`**. One page covers seven modes, and every result can be refined in a multi-turn chat thread.
 
 ![Gemini Omni Interaction Architecture](../assets/diagrams/foundation-gemini-omni-light.webp)
 
@@ -15,11 +15,11 @@ The mode list is model-aware (`modes_for_model()` in `config/omni_models.py`):
 | :--- | :--- | :--- |
 | Text to video (`t2v`) | Prompt | |
 | Image to video (`i2v`) | Prompt + one image | The image is required. |
-| First/Last frame (`first_last`) | Prompt + first image + last image | Both images are required (1.2 and 1.1 only). They are sent in order: the first image is the first frame and the second is the last frame. Sends `video_config.task="image_to_video"`. |
+| First/Last frame (`first_last`) | Prompt + first image + last image | Both images are required. They are sent in order: the first image is the first frame and the second is the last frame. Sends `video_config.task="image_to_video"`. |
 | Reference to video (`ref2v`) | Prompt + reference images | At least one image is required. The page accepts up to 3 (`MAX_R2V_REFERENCES`). |
 | Edit video (`edit`) | Prompt + video | A base video is required. Output length matches the input video. |
-| Extend video (`extend`) | Prompt + video | 1.2 only. Sends `generation_config.video_config.task="extend"`. Output is the input plus a fixed extra span. |
-| Upscale video (`upscale`) | Video only | 1.2 only. Sends `video_config.task="upscale"` and **no text part** (the API rejects text for this task). Output is `1080p` or `4k`. Terminal: no chat follow-up. |
+| Extend video (`extend`) | Prompt + video | Sends `generation_config.video_config.task="extend"`. Output is the input plus a fixed extra span. |
+| Upscale video (`upscale`) | Video only | Sends `video_config.task="upscale"` and **no text part** (the API rejects text for this task). Output is `1080p` or `4k`. Terminal: no chat follow-up. |
 
 Only `first_last`, `ref2v`, `extend` and `upscale` send an explicit task (`OMNI_TASK_BY_MODE` / `EXPLICIT_TASK_MODES`: `image_to_video`, `reference_to_video`, `extend` and `upscale`). For every other mode the model infers the task from the inputs. Chat follow-ups never send a task: the API rejects `previous_interaction_id` together with a video task (`400 previous_interaction_id is not allowed when video task is set`), so refinement turns send only the prompt and the interaction history.
 
@@ -31,10 +31,10 @@ Reference to video sends its task explicitly because the inferred task depends o
 
 | Control | Values | Notes |
 | :--- | :--- | :--- |
-| Model | 1.2 Flash (default), 1.1 Flash (Preview) | Switching model keeps the current mode and duration if the new model supports them; otherwise it falls back to `t2v` and clamps the duration (`clamp_duration()`). |
+| Model | Gemini Omni 1.2 Flash (`gemini-omni-1.2-flash`) | Switching model keeps the current mode and duration if the new model supports them; otherwise it falls back to `t2v` and clamps the duration (`clamp_duration()`). |
 | Resolution | `360p`, `720p` (default), `1080p`, `4k` | Always sent. For upscale it is the target resolution. |
 | Aspect ratio | `16:9`, `9:16` | Disabled for `extend` and `upscale` (the framing follows the input video). |
-| Duration | 3–15 s on 1.2, 3–10 s on 1.1 | Disabled for `extend`, hidden for `upscale` (the length follows the input video). |
+| Duration | 3–15 s | Disabled for `extend`, hidden for `upscale` (the length follows the input video). |
 
 Once a conversation has started, all generation settings are locked so the thread stays consistent. Use **Reset Chat** to change them.
 

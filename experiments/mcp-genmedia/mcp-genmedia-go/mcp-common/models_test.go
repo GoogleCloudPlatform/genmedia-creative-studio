@@ -125,7 +125,6 @@ func TestMarshalModelsResource(t *testing.T) {
 		registry any
 		wantKey  string
 	}{
-		{"imagen", "imagen://models", SupportedImagenModels, "imagen-4.0-fast-generate-001"},
 		{"nanobanana", "nanobanana://models", SupportedGeminiImageModels, DefaultGeminiImageModel},
 		{"veo", "veo://models", SupportedVeoModels, "veo-3.1-fast-generate-001"},
 		{"lyria", "lyria://models", SupportedLyriaModels, "lyria-3-clip-preview"},

@@ -2,7 +2,7 @@
 title: "MCP Servers for Google Cloud Genmedia APIs"
 ---
 
-This repository provides Model Context Protocol (MCP) servers that enable AI agents and applications to easily integrate and leverage the full breadth and depth of Google Cloud's powerful generative media APIs (Gemini Image, Gemini TTS, Veo, Chirp, Imagen, Lyria) and advanced audio/video compositing capabilities (AVTool).
+This repository provides Model Context Protocol (MCP) servers that enable AI agents and applications to easily integrate and leverage the full breadth and depth of Google Cloud's powerful generative media APIs (Gemini Image, Gemini TTS, Gemini Transcribe, Gemini Omni, Veo, Chirp, Lyria) and advanced audio/video compositing capabilities (AVTool).
 
 Each server can be enabled and run separately, allowing flexibility for environments that don't require all capabilities.
 
@@ -13,8 +13,6 @@ Each server can be enabled and run separately, allowing flexibility for environm
 *   **[Gemini TTS](https://docs.cloud.google.com/text-to-speech/docs/gemini-tts)** & **[Chirp 3 HD](https://cloud.google.com/text-to-speech/docs/chirp3-hd)** - for speech synthesis
 *   **[Gemini 3.5 Transcribe](https://cloud.google.com/vertex-ai/generative-ai/docs/models/gemini/3-5-transcribe)** - for speech-to-text transcription
 *   **[Lyria](https://cloud.google.com/vertex-ai/generative-ai/docs/music/generate-music)** - for music generation
-*   **[Imagen 3 & 4](https://cloud.google.com/vertex-ai/generative-ai/docs/image/overview)** - for image generation and editing
-
 *   **AVTool** - for audio/video compositing and manipulation
 
 ## 🛠️ Agent Skills
@@ -76,7 +74,6 @@ The servers are configured primarily through environment variables. Key variable
 *   **Gemini Omni:** Generate video (with optional embedded audio) from a text prompt, optionally conditioned on input images and/or videos, via the Vertex Interactions API.
 *   **Lyria:** Generate music from text prompts.
 *   **Chirp 3 HD:** Synthesize high-quality audio from text.
-*   **Imagen:** Generate and edit images from text prompts.
 *   **AVTool:** Perform audio/video compositing and manipulation (e.g., combining, concatenating, format conversion).
 
 For a detailed list of tools provided by each server, refer to the [Go Implementations README](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/tree/main/experiments/mcp-genmedia/mcp-genmedia-go).
@@ -101,7 +98,7 @@ consistently to the inline response, the local `output_directory`, and GCS.
     generation order).
 *   **Collisions overwrite with a warning** (re-running the same name is
     idempotent), and **path traversal is sanitized** to a single safe name.
-*   **Imagen & Veo** let the Vertex API name objects (`sample_*`) and then rename
+*   **Veo** lets the Vertex API name objects (`sample_*`) and then renames
     them to `output_filename`; on success no `sample_*` originals remain.
 
 **Deprecated legacy aliases** (still accepted; prefer `output_filename`, no
@@ -131,8 +128,7 @@ first-class resource rather than parsing it out of the text summary.
     *appended*; the existing text content is byte-for-byte identical to before this
     feature.
 
-**In scope:** Gemini Image, Imagen (text-to-image and edit), Veo, Lyria,
-Nanobanana. **Out of scope:** Gemini TTS, Chirp 3, and AVTool do not emit
+**In scope:** Gemini Image, Veo, Lyria, Nanobanana, and Gemini Omni. **Out of scope:** Gemini TTS, Chirp 3, and AVTool do not emit
 `resource_link` items.
 
 ## Authentication

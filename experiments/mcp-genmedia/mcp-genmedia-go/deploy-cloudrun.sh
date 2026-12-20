@@ -27,8 +27,8 @@ BLUE='\033[0;34m'
 NC='\033[0m' # No Color
 
 find_mcp_servers() {
-  # Exclude deprecated mcp-imagen-go and library-only mcp-common.
-  find . -mindepth 1 -maxdepth 1 -type d -name 'mcp-*-go' ! -name 'mcp-imagen-go' | sed 's|^\./||' | sort
+  # Matches server directories (mcp-*-go) and naturally excludes library-only mcp-common.
+  find . -mindepth 1 -maxdepth 1 -type d -name 'mcp-*-go' | sed 's|^\./||' | sort
 }
 
 check_gcloud() {

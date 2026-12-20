@@ -193,7 +193,6 @@ export default defineConfig({
 									label: 'Servers',
 									items: [
 										{ label: 'mcp-veo-go', slug: 'experiments/mcp-genmedia/mcp-veo-go' },
-										{ label: 'mcp-imagen-go', slug: 'experiments/mcp-genmedia/mcp-imagen-go' },
 										{ label: 'mcp-lyria-go', slug: 'experiments/mcp-genmedia/mcp-lyria-go' },
 										{ label: 'mcp-chirp3-go', slug: 'experiments/mcp-genmedia/mcp-chirp3-go' },
 										{ label: 'mcp-nanobanana-go', slug: 'experiments/mcp-genmedia/mcp-nanobanana-go' },

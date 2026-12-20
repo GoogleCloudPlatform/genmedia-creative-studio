@@ -20,7 +20,6 @@ SERVERS := \
 	mcp-gemini-transcribe-go \
 	mcp-lyria-go \
 	mcp-avtool-go \
-	mcp-imagen-go \
 	mcp-omni-go
 
 .PHONY: all build clean version vet $(SERVERS)

@@ -59,7 +59,6 @@ This project uses a Go workspace (`go.work`) to manage the multiple modules. The
     ```bash
     go install ./mcp-avtool-go ./mcp-chirp3-go ./mcp-gemini-go ./mcp-gemini-transcribe-go ./mcp-nanobanana-go ./mcp-lyria-go ./mcp-veo-go ./mcp-omni-go
     ```
-    `mcp-imagen-go` is deprecated (see the server list below) and is not included above; append `./mcp-imagen-go` if you still need it.
 
 4.  **Verify the Installation**
     Check that the binaries are available in your path.
@@ -172,12 +171,6 @@ This repository provides AI application samples for:
     *   Tool: `gemini_transcribe` for transcribing pre-recorded audio files to text.
     *   The single-purpose sibling of the `gemini_transcribe` tool bundled into `mcp-gemini-go`; served only in the `global` location.
 
-*   **`mcp-imagen-go`** (Deprecated — use `mcp-nanobanana-go` or `mcp-gemini-go` for new work; Imagen models are deprecated as of June 30, 2026):
-    *   Enables image generation using Google's Imagen models via Vertex AI.
-    *   Tool: `imagen_t2i` for text-to-image generation.
-    *   Supports various parameters like aspect ratio and number of images. Output can be directed to GCS, saved locally (including download from GCS if API saves there), or returned as base64 data.
-
-
 *   **`mcp-nanobanana-go`**:
     *   Provides a dedicated multimodal interface to Google's Nano Banana (Gemini Image) models.
     *   Tool: `nanobanana_image_generation` for generating text and images.
@@ -231,9 +224,9 @@ across all sinks — the inline response, the local `output_directory`, and GCS.
 - **Path traversal is sanitized.** Any directory components or `..` in
   `output_filename` are stripped to a single safe name; use `output_directory` /
   `gcs_bucket_uri` to choose the destination.
-- **Path-C servers (imagen, veo).** These let the Vertex API name the objects
-  (`sample_*`) in the output prefix, then copy each object to the requested name
-  and delete the original. On success no `sample_*` originals remain; the copy adds
+- **Path-C servers (veo).** This lets the Vertex API name the objects
+  (`sample_*`) in the output prefix, then copies each object to the requested name
+  and deletes the original. On success no `sample_*` originals remain; the copy adds
   a small amount of tool latency (a fast metadata operation for same-region
   buckets, proportional to size for large/cross-region objects).
 
@@ -272,9 +265,9 @@ first-class resource rather than parsing it out of the text summary.
   summary) is byte-for-byte identical to before this feature.
 
 **In scope:** `mcp-nanobanana-go`, `mcp-gemini-go` (image generation/editing),
-`mcp-imagen-go` (text-to-image and edit), `mcp-veo-go`, `mcp-lyria-go`, and the
-shared omni renderer. **Out of scope:** `mcp-chirp3-go`, `mcp-gemini-go` **TTS**,
-and `mcp-avtool-go` do not emit `resource_link` items.
+`mcp-veo-go`, `mcp-lyria-go`, and the shared omni renderer. **Out of scope:**
+`mcp-chirp3-go`, `mcp-gemini-go` **TTS**, and `mcp-avtool-go` do not emit
+`resource_link` items.
 
 ## Configuration (Environment Variables)
 

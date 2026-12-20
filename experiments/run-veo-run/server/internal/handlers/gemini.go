@@ -113,15 +113,21 @@ Return the result in this JSON format: { "context": "description string" }`
 	// We just stream the raw JSON back to the client or parse/validate it.
 	// Let's forward the raw text for simplicity if it validates as JSON.
 	
-	var partText string
-	for _, part := range resp.Candidates[0].Content.Parts {
-		if part.Text != "" {
-			partText += part.Text
-		}
-	}
+	partText := extractResponseText(resp.Candidates[0].Content.Parts)
 
 	slog.Info("Analysis complete", "result", partText)
 
 	w.Header().Set("Content-Type", "application/json")
 	w.Write([]byte(partText))
+}
+
+func extractResponseText(parts []*genai.Part) string {
+	var partText string
+	for _, part := range parts {
+		if part == nil || part.Thought || part.Text == "" {
+			continue
+		}
+		partText += part.Text
+	}
+	return partText
 }

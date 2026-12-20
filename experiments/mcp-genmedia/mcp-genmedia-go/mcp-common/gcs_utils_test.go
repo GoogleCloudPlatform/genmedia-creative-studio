@@ -3,8 +3,12 @@ package common
 import (
 	"context"
 	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -142,5 +146,66 @@ func TestDownloadFromGCS(t *testing.T) {
 
 	if string(downloadedContent) != string(content) {
 		t.Errorf("expected downloaded content to be '%s', but got '%s'", string(content), string(downloadedContent))
+	}
+}
+
+func TestUploadToGCSPrefixSafety(t *testing.T) {
+	var requests []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		requests = append(requests, r.URL.EscapedPath()+" name="+r.URL.Query().Get("name"))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+	t.Setenv("STORAGE_EMULATOR_HOST", strings.TrimPrefix(srv.URL, "http://"))
+
+	validCases := []struct {
+		name       string
+		bucket     string
+		object     string
+		wantBucket string
+		wantObject string
+	}{
+		{"bare bucket", "my-bucket", "out.mp3", "my-bucket", "out.mp3"},
+		{"bare bucket with prefixed object", "my-bucket", "renders/out.mp3", "my-bucket", "renders/out.mp3"},
+		{"bucket with prefix", "my-bucket/renders", "out.mp3", "my-bucket", "renders/out.mp3"},
+		{"gs URI with nested prefix", "gs://my-bucket/renders/audio/", "out.mp3", "my-bucket", "renders/audio/out.mp3"},
+		{"leading slash on object trimmed", "my-bucket/renders", "/out.mp3", "my-bucket", "renders/out.mp3"},
+	}
+	for _, tc := range validCases {
+		t.Run(tc.name, func(t *testing.T) {
+			requests = nil
+			if err := UploadToGCS(context.Background(), tc.bucket, tc.object, "", []byte("data")); err != nil {
+				t.Fatalf("UploadToGCS(%q, %q) unexpected error: %v", tc.bucket, tc.object, err)
+			}
+			want := []string{"/upload/storage/v1/b/" + tc.wantBucket + "/o name=" + tc.wantObject}
+			if strings.Join(requests, ",") != strings.Join(want, ",") {
+				t.Errorf("upload requests = %q, want %q", requests, want)
+			}
+		})
+	}
+
+	invalidCases := []struct {
+		name   string
+		bucket string
+		object string
+	}{
+		{"empty bucket", "", "out.mp3"},
+		{"scheme-only bucket", "gs://", "out.mp3"},
+		{"empty object with bare bucket", "my-bucket", ""},
+		{"empty object with prefixed bucket", "my-bucket/renders", ""},
+		{"slash-only object", "my-bucket/renders", "/"},
+	}
+	for _, tc := range invalidCases {
+		t.Run(tc.name, func(t *testing.T) {
+			requests = nil
+			if err := UploadToGCS(context.Background(), tc.bucket, tc.object, "", []byte("data")); err == nil {
+				t.Fatalf("UploadToGCS(%q, %q) = nil, want error", tc.bucket, tc.object)
+			}
+			if len(requests) != 0 {
+				t.Errorf("unexpected GCS requests on invalid input: %q", requests)
+			}
+		})
 	}
 }

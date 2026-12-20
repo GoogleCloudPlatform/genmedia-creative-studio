@@ -39,7 +39,7 @@ uv run main.py
 
 ### Developing
 
-Please see the [Developer's Guide](./developers_guide.md) for more information on how this application was built, including specific information about [Mesop](https://mesop-dev.github.io/mesop/) and the [scaffold for Studio style apps](https://github.com/ghchinoy/studio-scaffold).
+Please see the [Developer's Guide](/genmedia-creative-studio/core/developers_guide/) for more information on how this application was built, including specific information about [Mesop](https://mesop-dev.github.io/mesop/) and the [scaffold for Studio style apps](https://github.com/ghchinoy/studio-scaffold).
 
 When developing this app, since it's a FastAPI application that serves Mesop, please use the following
 

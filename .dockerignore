@@ -63,18 +63,11 @@ AGENTS.md
 GEMINI.md
 CHANGELOG.md
 CONTRIBUTING.md
-FAQ.md
-developers_guide.md
-environment_variables.md
 dotenv.template
 build.sh
-devserver.sh
-idx-template.json
-idx-template.nix
 renovate.json
 release-please-config.json
 .release-please-manifest.json
-terraform.tfvars.example
 
 ### Terraform ###
 **/.terraform/

@@ -61,7 +61,7 @@ resource "google_iap_web_iam_member" "group_iap_access" {
 }
 ```
 
-For more details on available configuration options and environment variables, please refer to [Environment Variables](environment_variables.md).
+For more details on available configuration options and environment variables, please refer to [Environment Variables](/genmedia-creative-studio/core/installation/environment_variables/).
 
 ### Q: The application works, but I'm not able to see images?
 

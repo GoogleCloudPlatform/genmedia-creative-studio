@@ -64,7 +64,7 @@ func TestInteractionsClientCreate(t *testing.T) {
 	baseURL := ts.URL + "/v1beta1/projects/test-project/locations/global/interactions"
 	c := newTestClient(baseURL, ts.Client())
 
-	req, err := buildOmniRequest("gemini-omni-flash-preview", OmniParams{Prompt: "a red balloon"})
+	req, err := buildOmniRequest(DefaultOmniModel, OmniParams{Prompt: "a red balloon"})
 	if err != nil {
 		t.Fatalf("buildOmniRequest returned error: %v", err)
 	}

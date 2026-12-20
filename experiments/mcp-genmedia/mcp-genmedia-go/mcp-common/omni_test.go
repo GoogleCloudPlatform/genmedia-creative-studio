@@ -43,7 +43,7 @@ func omniResponseJSON(b64video string) string {
 	return `{
 		"id": "abc123",
 		"object": "interaction",
-		"model": "gemini-omni-flash-preview",
+		"model": "gemini-omni-1.2-flash",
 		"status": "completed",
 		"role": "model",
 		"created": "2026-08-10T14:41:24Z",
@@ -110,11 +110,11 @@ func TestMapOmniResponseNoVideo(t *testing.T) {
 }
 
 func TestBuildOmniRequest(t *testing.T) {
-	req, err := buildOmniRequest("gemini-omni-flash-preview", OmniParams{Prompt: "a red balloon"})
+	req, err := buildOmniRequest("gemini-omni-1.2-flash", OmniParams{Prompt: "a red balloon"})
 	if err != nil {
 		t.Fatalf("buildOmniRequest returned error: %v", err)
 	}
-	if req.Model != "gemini-omni-flash-preview" {
+	if req.Model != "gemini-omni-1.2-flash" {
 		t.Errorf("Model = %q", req.Model)
 	}
 	if len(req.ResponseModalities) != 2 || req.ResponseModalities[0] != "text" || req.ResponseModalities[1] != "video" {
@@ -134,7 +134,7 @@ func TestBuildOmniRequest(t *testing.T) {
 func TestBuildOmniRequestWithInputsAndSampling(t *testing.T) {
 	temp := float32(0.7)
 	topP := float32(0.9)
-	req, err := buildOmniRequest("gemini-omni-1.1-flash-preview", OmniParams{
+	req, err := buildOmniRequest("gemini-omni-1.2-flash", OmniParams{
 		Prompt:          "animate this",
 		Images:          []OmniMediaRef{{Data: []byte("PNGDATA"), MimeType: "image/png"}},
 		Videos:          []OmniMediaRef{{URI: "gs://bucket/clip.mp4", MimeType: "video/mp4"}},
@@ -276,12 +276,11 @@ func TestResolveOmniModel(t *testing.T) {
 		{"gemini-omni-1.2-flash", "gemini-omni-1.2-flash", true},
 		{"Omni", "gemini-omni-1.2-flash", true},
 		{"Omni 1.2", "gemini-omni-1.2-flash", true},
-		// Previous preview model kept selectable via explicit ID / alias.
-		{"gemini-omni-1.1-flash-preview", "gemini-omni-1.1-flash-preview", true},
-		{"Omni 1.1", "gemini-omni-1.1-flash-preview", true},
-		// Legacy model kept selectable via explicit ID / alias (Q1).
-		{"gemini-omni-flash-preview", "gemini-omni-flash-preview", true},
-		{"Gemini Omni Flash", "gemini-omni-flash-preview", true},
+		// Retired preview models must not resolve (#2250).
+		{"gemini-omni-1.1-flash-preview", "", false},
+		{"Omni 1.1", "", false},
+		{"gemini-omni-flash-preview", "", false},
+		{"Gemini Omni Flash", "", false},
 		{"nonexistent-model", "", false},
 	}
 	for _, c := range cases {

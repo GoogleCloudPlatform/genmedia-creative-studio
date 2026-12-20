@@ -421,27 +421,6 @@ var SupportedOmniModels = map[string]OmniModelInfo{
 		SupportedTasks:        []string{OmniTaskExtend, OmniTaskUpscale, OmniTaskReferenceToVideo},
 		Description:           "Gemini Omni 1.2 Flash (GA): text/image/video in, text+video out, via the Vertex Interactions API (global only). Supports 360p/720p/1080p/4k video output, 16:9/9:16 aspect ratios, 3-15s duration, up to 10 input images, up to 3 input videos, and the extend, upscale and reference_to_video tasks.",
 	},
-	"gemini-omni-1.1-flash-preview": {
-		CanonicalName:         "gemini-omni-1.1-flash-preview",
-		Aliases:               []string{"Gemini Omni 1.1 Flash", "Omni 1.1"},
-		SupportedResolutions:  []string{"360p", "720p", "1080p", "4k"},
-		SupportedAspectRatios: []string{"16:9", "9:16"},
-		MinDurationSeconds:    3,
-		MaxDurationSeconds:    10,
-		MaxVideos:             3,
-		SupportedTasks:        []string{OmniTaskReferenceToVideo},
-		Description:           "Gemini Omni 1.1 Flash (Preview): text/image/video in, text+video out, via the Vertex Interactions API (global only). Supports 360p/720p/1080p/4k video output, 16:9/9:16 aspect ratios, up to 10s duration, up to 10 input images, and up to 3 input videos.",
-	},
-	"gemini-omni-flash-preview": {
-		CanonicalName:         "gemini-omni-flash-preview",
-		Aliases:               []string{"Gemini Omni Flash"},
-		SupportedResolutions:  []string{"720p"},
-		SupportedAspectRatios: []string{"16:9", "9:16"},
-		MinDurationSeconds:    3,
-		MaxDurationSeconds:    10,
-		MaxVideos:             3,
-		Description:           "Gemini Omni Flash (Preview): text/image/video in, text+video out, via the Vertex Interactions API (global only).",
-	},
 }
 
 // ResolveOmniModel finds the canonical model info from a user-provided name or

@@ -390,9 +390,9 @@ func TestParseOmniToolArgsValidationErrors(t *testing.T) {
 			args:    map[string]interface{}{"prompt": "hi", "resolution": "8k"},
 			wantSub: "unsupported resolution",
 		},
-		"unsupported resolution on legacy model": {
-			args:    map[string]interface{}{"prompt": "hi", "model": "gemini-omni-flash-preview", "resolution": "4k"},
-			wantSub: "unsupported resolution",
+		"retired model rejected": {
+			args:    map[string]interface{}{"prompt": "hi", "model": "gemini-omni-1.1-flash-preview"},
+			wantSub: "unsupported model",
 		},
 		"unsupported aspect_ratio": {
 			args:    map[string]interface{}{"prompt": "hi", "aspect_ratio": "1:1"},
@@ -662,29 +662,43 @@ func names(entries []os.DirEntry) []string {
 	return out
 }
 
-// TestParseOmniToolArgsDurationByModel verifies the per-model duration bounds:
-// 1.2 allows up to 15s, while the 1.1 preview stays capped at 10s.
+// TestParseOmniToolArgsDurationByModel verifies the per-model duration and
+// resolution bounds enforced against SupportedOmniModels.
 func TestParseOmniToolArgsDurationByModel(t *testing.T) {
+	const restrictedModel = "mock-restricted-omni"
+	SupportedOmniModels[restrictedModel] = OmniModelInfo{
+		CanonicalName:         restrictedModel,
+		SupportedResolutions:  []string{"720p"},
+		SupportedAspectRatios: []string{"16:9", "9:16"},
+		MinDurationSeconds:    3,
+		MaxDurationSeconds:    10,
+		MaxVideos:             3,
+	}
+	t.Cleanup(func() { delete(SupportedOmniModels, restrictedModel) })
+
 	cfg := &Config{GenmediaBucket: "my-bucket"}
 	cases := []struct {
-		model   string
-		seconds float64
-		wantErr bool
+		model      string
+		seconds    float64
+		resolution string
+		wantErr    bool
 	}{
-		{"gemini-omni-1.2-flash", 15, false},
-		{"gemini-omni-1.2-flash", 3, false},
-		{"gemini-omni-1.2-flash", 16, true},
-		{"gemini-omni-1.1-flash-preview", 10, false},
-		{"gemini-omni-1.1-flash-preview", 15, true},
+		{"gemini-omni-1.2-flash", 15, "4k", false},
+		{"gemini-omni-1.2-flash", 3, "720p", false},
+		{"gemini-omni-1.2-flash", 16, "720p", true},
+		{restrictedModel, 10, "720p", false},
+		{restrictedModel, 15, "720p", true},
+		{restrictedModel, 10, "4k", true},
 	}
 	for _, c := range cases {
 		_, err := ParseOmniToolArgs(map[string]interface{}{
 			"prompt":           "hi",
 			"model":            c.model,
 			"duration_seconds": c.seconds,
+			"resolution":       c.resolution,
 		}, cfg)
 		if (err != nil) != c.wantErr {
-			t.Errorf("model %q duration %v: err = %v, wantErr %v", c.model, c.seconds, err, c.wantErr)
+			t.Errorf("model %q duration %v resolution %q: err = %v, wantErr %v", c.model, c.seconds, c.resolution, err, c.wantErr)
 		}
 	}
 }

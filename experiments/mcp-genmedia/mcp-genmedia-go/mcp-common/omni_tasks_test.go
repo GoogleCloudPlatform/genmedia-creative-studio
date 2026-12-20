@@ -30,12 +30,22 @@ import (
 
 const (
 	omni12 = "gemini-omni-1.2-flash"
-	omni11 = "gemini-omni-1.1-flash-preview"
 )
 
 // TestParseOmniToolArgsTasks covers the extend/upscale input contract verified
 // live against gemini-omni-1.2-flash.
 func TestParseOmniToolArgsTasks(t *testing.T) {
+	const restrictedModel = "mock-no-tasks-omni"
+	SupportedOmniModels[restrictedModel] = OmniModelInfo{
+		CanonicalName:         restrictedModel,
+		SupportedResolutions:  []string{"720p"},
+		SupportedAspectRatios: []string{"16:9", "9:16"},
+		MinDurationSeconds:    3,
+		MaxDurationSeconds:    10,
+		MaxVideos:             3,
+	}
+	t.Cleanup(func() { delete(SupportedOmniModels, restrictedModel) })
+
 	cfg := &Config{GenmediaBucket: "my-bucket"}
 	vid := []interface{}{"gs://bucket/clip.mp4"}
 	imgs2 := []interface{}{"gs://bucket/first.png", "gs://bucket/last.png"}
@@ -109,8 +119,8 @@ func TestParseOmniToolArgsTasks(t *testing.T) {
 			args:    map[string]interface{}{"task": "extend", "model": omni12, "prompt": "more", "videos": []interface{}{"gs://bucket/a.mp4", "gs://bucket/b.mp4"}},
 			wantErr: "exactly one input video, got 2",
 		},
-		"1.1 does not support tasks": {
-			args:    map[string]interface{}{"task": "extend", "model": omni11, "prompt": "more", "videos": vid},
+		"model without tasks rejects extend": {
+			args:    map[string]interface{}{"task": "extend", "model": restrictedModel, "prompt": "more", "videos": vid},
 			wantErr: "not supported by model",
 		},
 		"unknown task": {
@@ -145,11 +155,11 @@ func TestParseOmniToolArgsTasks(t *testing.T) {
 				}
 			},
 		},
-		"reference_to_video is supported on 1.1": {
-			args: map[string]interface{}{"task": "Reference_To_Video", "model": omni11, "prompt": "the ball rolls", "images": imgs2[:1]},
+		"reference_to_video is case-insensitive": {
+			args: map[string]interface{}{"task": "Reference_To_Video", "model": omni12, "prompt": "the ball rolls", "images": imgs2[:1]},
 			check: func(t *testing.T, p OmniParams) {
-				if p.Task != OmniTaskReferenceToVideo || p.Model != omni11 {
-					t.Errorf("params = %+v, want reference_to_video on %s", p, omni11)
+				if p.Task != OmniTaskReferenceToVideo || p.Model != omni12 {
+					t.Errorf("params = %+v, want reference_to_video on %s", p, omni12)
 				}
 			},
 		},
@@ -165,8 +175,8 @@ func TestParseOmniToolArgsTasks(t *testing.T) {
 			args:    map[string]interface{}{"task": "reference_to_video", "model": omni12, "prompt": "x", "images": imgs2, "videos": vid},
 			wantErr: "does not accept input videos",
 		},
-		"reference_to_video is not supported on the legacy model": {
-			args:    map[string]interface{}{"task": "reference_to_video", "model": "gemini-omni-flash-preview", "prompt": "x", "images": imgs2},
+		"reference_to_video is not supported on a model without tasks": {
+			args:    map[string]interface{}{"task": "reference_to_video", "model": restrictedModel, "prompt": "x", "images": imgs2},
 			wantErr: "not supported by model",
 		},
 	}
@@ -423,9 +433,14 @@ func TestInteractionsClientCreateVideoTaskAPIError(t *testing.T) {
 
 func TestOmniModelDescriptionMentionsTasksAndDuration(t *testing.T) {
 	desc := BuildOmniModelDescription()
-	for _, want := range []string{"Supported tasks (task argument): extend, upscale, reference_to_video", "Supported tasks (task argument): reference_to_video.", "Duration: 3-15s"} {
+	for _, want := range []string{"Supported tasks (task argument): extend, upscale, reference_to_video", "Duration: 3-15s"} {
 		if !strings.Contains(desc, want) {
 			t.Errorf("model description missing %q:\n%s", want, desc)
+		}
+	}
+	for _, retired := range []string{"gemini-omni-1.1-flash-preview", "gemini-omni-flash-preview"} {
+		if strings.Contains(desc, retired) {
+			t.Errorf("model description must not list retired model %q:\n%s", retired, desc)
 		}
 	}
 }

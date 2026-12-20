@@ -12,8 +12,8 @@ servers.
 
 ## `smoke_generate_and_verify.sh`
 
-A consolidated **generate-and-verify** smoke test across seven of the eight
-`mcp-genmedia-go` servers (Imagen is intentionally excluded — see below). For
+A consolidated **generate-and-verify** smoke test across all seven active
+`mcp-genmedia-go` servers (`mcp-imagen-go` was removed in `#2295` — see below). For
 each covered server it fires one realistic
 media-generation `tools/call` (via the external
 [`mcptools`](https://github.com/f/mcptools) CLI) and then **verifies that a
@@ -37,9 +37,8 @@ only does a `go build` + `tools/list` liveness check and never produces media.
 
 `mcp-common` is a shared library, not a server, and is skipped.
 
-`mcp-imagen-go` is **intentionally not covered**: Imagen models were shut down
-across Google (including Vertex AI) on 2026-08-17 and return HTTP 404, so there
-is no value in smoke-testing them going forward.
+`mcp-imagen-go` was removed from the distribution in `#2295` after Imagen models
+were shut down across Google (including Vertex AI) on 2026-08-17.
 
 ### Requirements
 

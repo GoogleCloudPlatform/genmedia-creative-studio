@@ -240,11 +240,14 @@ func imagenEditHandler(ctx context.Context, request mcp.CallToolRequest, client 
 			// The image data is in ImageBytes, so we need to upload it to GCS.
 			// First, create a unique filename for the image.
 			filename := fmt.Sprintf("edited-image-%d.png", time.Now().UnixNano())
+			// Split bucket/prefix so GENMEDIA_BUCKET with a folder prefix uploads cleanly.
+			bucketName, objectPrefix := common.ParseGCSBucketAndPrefix(appConfig.GenmediaBucket)
+			objectName := common.JoinGCSObjectName(objectPrefix, filename)
 			// Now, upload the image to GCS.
-			if err := common.UploadToGCS(ctx, appConfig.GenmediaBucket, filename, "image/png", genImg.Image.ImageBytes); err != nil {
+			if err := common.UploadToGCS(ctx, bucketName, objectName, "image/png", genImg.Image.ImageBytes); err != nil {
 				return mcp.NewToolResultError(fmt.Sprintf("error uploading edited image to GCS: %v", err)), nil
 			}
-			gcsURI := fmt.Sprintf("gs://%s/%s", appConfig.GenmediaBucket, filename)
+			gcsURI := common.BuildGCSURI(bucketName, objectName)
 			statusText = fmt.Sprintf("Image edited successfully. Edited image URI: %s", gcsURI)
 			editedGCSURI = gcsURI
 			editedMime = "image/png"

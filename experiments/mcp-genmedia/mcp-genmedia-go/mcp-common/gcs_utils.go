@@ -109,19 +109,33 @@ func DownloadFromGCSAsBytes(ctx context.Context, gcsURI string) ([]byte, error) 
 // It takes the data as a byte slice and infers the content type from the object name's extension
 // if it's not explicitly provided. This is useful for ensuring that GCS objects have the correct
 // metadata, which is important for serving them correctly.
+//
+// As defense in depth, bucketName is normalized through ParseGCSBucketAndPrefix so a
+// "bucket/prefix" or "gs://bucket/prefix/" destination is safely split into the bucket
+// name and an object-name prefix rather than being passed verbatim as an invalid bucket.
 func UploadToGCS(ctx context.Context, bucketName, objectName, contentType string, data []byte) error {
+	parsedBucket, objectPrefix := ParseGCSBucketAndPrefix(strings.TrimSpace(bucketName))
+	if parsedBucket == "" {
+		return fmt.Errorf("invalid GCS bucket name %q: bucket name cannot be empty", bucketName)
+	}
+	trimmedObject := strings.TrimLeft(strings.TrimSpace(objectName), "/")
+	if trimmedObject == "" {
+		return fmt.Errorf("invalid GCS object name %q: object name cannot be empty", objectName)
+	}
+	fullObjectName := JoinGCSObjectName(objectPrefix, trimmedObject)
+
 	client, err := storage.NewClient(ctx)
 	if err != nil {
 		return fmt.Errorf("storage.NewClient: %w", err)
 	}
 	defer func() { _ = client.Close() }()
 
-	obj := client.Bucket(bucketName).Object(objectName)
+	obj := client.Bucket(parsedBucket).Object(fullObjectName)
 	wc := obj.NewWriter(ctx)
 
 	finalContentType := contentType
 	if finalContentType == "" {
-		ext := strings.ToLower(filepath.Ext(objectName))
+		ext := strings.ToLower(filepath.Ext(fullObjectName))
 		switch ext {
 		case ".mp3":
 			finalContentType = "audio/mpeg"
@@ -142,13 +156,13 @@ func UploadToGCS(ctx context.Context, bucketName, objectName, contentType string
 		case ".gif":
 			finalContentType = "image/gif"
 		default:
-			log.Printf("uploadToGCS: Could not infer ContentType for extension '%s' of object '%s'. Uploading without explicit ContentType.", ext, objectName)
+			log.Printf("uploadToGCS: Could not infer ContentType for extension '%s' of object '%s'. Uploading without explicit ContentType.", ext, fullObjectName)
 		}
 	}
 
 	if finalContentType != "" {
 		wc.ContentType = finalContentType
-		log.Printf("uploadToGCS: Setting ContentType to '%s' for object '%s'", finalContentType, objectName)
+		log.Printf("uploadToGCS: Setting ContentType to '%s' for object '%s'", finalContentType, fullObjectName)
 	}
 
 	if _, err := wc.Write(data); err != nil {

@@ -63,9 +63,6 @@ AGENTS.md
 GEMINI.md
 CHANGELOG.md
 CONTRIBUTING.md
-FAQ.md
-developers_guide.md
-environment_variables.md
 dotenv.template
 build.sh
 renovate.json

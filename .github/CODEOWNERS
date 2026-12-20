@@ -30,8 +30,15 @@
 ## Countdown workflow
 /experiments/countdown-workflow/ @GoogleCloudPlatform/google-cloud-aaie @cnemri
 
-## Brand consistency
+## Brand consistency & Podcast Assistant
 /experiments/brand_consistency @GoogleCloudPlatform/google-cloud-aaie @Yansun3
+/experiments/creative_podcast_assistant/ @GoogleCloudPlatform/google-cloud-aaie @Yansun3
 
 ## Run, Veo, Run
 /experiments/run-veo-run/ @ghchinoy
+
+## Veo Variations, Collection Manager, Agent Tools & Mesop-to-Lit Skill
+/experiments/veo-variations/ @ghchinoy
+/experiments/genmedia-collection-manager/ @ghchinoy
+/experiments/agent_tools/ @ghchinoy
+/experiments/mesop-to-lit-skill/ @ghchinoy

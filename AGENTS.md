@@ -5,6 +5,7 @@ Guidelines for AI agents working on `GoogleCloudPlatform/genmedia-creative-studi
 ## Scope & Naming
 
 - **Core vs. Experiments:** When refactoring the Core Mesop app, do not modify unrelated code in `experiments/`; leave an inline `# TODO:` or `// TODO:` if a global change (e.g., model deprecation) affects an unmaintained experiment. Modify and test `experiments/mcp-genmedia` or standalone Go modules (`experiments/genmedia-collection-manager`, `experiments/run-veo-run/server`, `experiments/mcp-genmedia/sample-agents/genkit-go`) directly when targeted by a task, Renovate PR, or CI gate.
+- **Experiment Soft-Archive Lifecycle:** Retire unmaintained or deprecated `experiments/` via the 3-phase lifecycle in [`docs/repo-management/experiment-archive-lifecycle.md`](docs/repo-management/experiment-archive-lifecycle.md) (Phase 1 owner check-in issue → Phase 2 `git mv` to `archive/<name>/`, delete lockfiles, rename manifests to `*.archived`, clean `CODEOWNERS`/CI, log in `#2244` → Phase 3 90-day removal review). Use annotated `archive/<branch>-YYYY-MM` tags for divergent unmerged branches.
 - **Canonical Module Path:** Always use `github.com/GoogleCloudPlatform/genmedia-creative-studio/...` for Go modules and imports (never `vertex-ai-creative-studio`).
 
 ## Core App Conventions

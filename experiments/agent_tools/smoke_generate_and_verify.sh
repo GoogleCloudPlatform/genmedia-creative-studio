@@ -330,9 +330,8 @@ smoke_nanobanana() {
   run_case "$server" "nanobanana_image_generation" "$params" "$dir" "$prefix"
 }
 
-# NOTE: mcp-imagen-go is intentionally NOT covered. Imagen models were shut down
-# across Google (incl. Vertex AI) on 2026-08-17 and return HTTP 404, so there is
-# no value in smoke-testing them going forward.
+# NOTE: mcp-imagen-go was removed from the distribution in #2295 after Imagen
+# models were shut down across Google (incl. Vertex AI) on 2026-08-17.
 
 smoke_veo() {
   # An explicit model is required: with no model the server falls back to

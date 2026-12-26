@@ -20,6 +20,7 @@ const MASK_TINT_R = 255;
 const MASK_TINT_G = 46;
 const MASK_TINT_B = 122;
 const MAX_UNDO_STEPS = 25;
+const MAX_UNDO_BYTES = 512 * 1024 * 1024;
 
 class MaskEditor extends LitElement {
   static styles = css`
@@ -27,7 +28,7 @@ class MaskEditor extends LitElement {
       display: block;
       width: 100%;
       box-sizing: border-box;
-      color: var(--mesop-on-surface-color, #1f1f1f);
+      color: var(--sys-on-surface, inherit);
       font-family: inherit;
     }
 
@@ -46,8 +47,8 @@ class MaskEditor extends LitElement {
       gap: 10px;
       padding: 10px 14px;
       border-radius: 12px;
-      background: var(--mesop-surface-container-low-color, rgba(128, 128, 128, 0.08));
-      border: 1px solid var(--mesop-outline-variant-color, rgba(128, 128, 128, 0.3));
+      background: var(--sys-surface-container-low, rgba(128, 128, 128, 0.08));
+      border: 1px solid var(--sys-outline-variant, rgba(128, 128, 128, 0.3));
     }
 
     .toolbar-group {
@@ -63,9 +64,9 @@ class MaskEditor extends LitElement {
       gap: 6px;
       padding: 6px 12px;
       border-radius: 8px;
-      border: 1px solid var(--mesop-outline-variant-color, rgba(128, 128, 128, 0.35));
+      border: 1px solid var(--sys-outline-variant, rgba(128, 128, 128, 0.35));
       background: transparent;
-      color: var(--mesop-on-surface-color, inherit);
+      color: var(--sys-on-surface, inherit);
       font-size: 13px;
       font-weight: 500;
       cursor: pointer;
@@ -73,13 +74,13 @@ class MaskEditor extends LitElement {
     }
 
     .tool-btn:hover:not(:disabled) {
-      background: var(--mesop-surface-container-high-color, rgba(128, 128, 128, 0.16));
+      background: var(--sys-surface-container-high, rgba(128, 128, 128, 0.16));
     }
 
     .tool-btn[active] {
-      background: var(--mesop-primary-color, #1976d2);
-      color: var(--mesop-on-primary-color, #ffffff);
-      border-color: var(--mesop-primary-color, #1976d2);
+      background: var(--sys-primary, #1976d2);
+      color: var(--sys-on-primary, #ffffff);
+      border-color: var(--sys-primary, #1976d2);
     }
 
     .tool-btn:disabled {
@@ -99,13 +100,13 @@ class MaskEditor extends LitElement {
       align-items: center;
       gap: 6px;
       font-size: 12px;
-      color: var(--mesop-on-surface-variant-color, inherit);
+      color: var(--sys-on-surface-variant, inherit);
       padding: 2px 6px;
     }
 
     .slider-control input[type="range"] {
       width: 96px;
-      accent-color: var(--mesop-primary-color, #1976d2);
+      accent-color: var(--sys-primary, #1976d2);
       cursor: pointer;
     }
 
@@ -114,7 +115,7 @@ class MaskEditor extends LitElement {
       text-align: right;
       font-variant-numeric: tabular-nums;
       font-weight: 600;
-      color: var(--mesop-on-surface-color, inherit);
+      color: var(--sys-on-surface, inherit);
     }
 
     .stage-wrapper {
@@ -131,7 +132,7 @@ class MaskEditor extends LitElement {
           rgba(128, 128, 128, 0.04) 0% 50%
         )
         50% / 20px 20px;
-      border: 1px solid var(--mesop-outline-variant-color, rgba(128, 128, 128, 0.3));
+      border: 1px solid var(--sys-outline-variant, rgba(128, 128, 128, 0.3));
       overflow: hidden;
     }
 
@@ -165,6 +166,10 @@ class MaskEditor extends LitElement {
       cursor: none;
     }
 
+    .overlay-canvas:focus:not(:focus-visible) {
+      outline: none;
+    }
+
     .brush-cursor {
       position: absolute;
       pointer-events: none;
@@ -192,7 +197,7 @@ class MaskEditor extends LitElement {
       justify-content: space-between;
       gap: 8px;
       font-size: 12px;
-      color: var(--mesop-on-surface-variant-color, #666);
+      color: var(--sys-on-surface-variant, #666);
       padding: 0 4px;
     }
 
@@ -207,7 +212,7 @@ class MaskEditor extends LitElement {
     }
 
     .upload-error {
-      color: var(--mesop-error-color, #b00020);
+      color: var(--sys-error, #b00020);
       font-size: 12px;
       padding: 0 4px;
     }
@@ -427,7 +432,14 @@ class MaskEditor extends LitElement {
     const mctx = this._maskCanvas.getContext("2d", { willReadFrequently: true });
     const snap = mctx.getImageData(0, 0, this._naturalWidth, this._naturalHeight);
     this._history.push(snap);
-    if (this._history.length > MAX_UNDO_STEPS) {
+    const snapBytes =
+      snap.data?.byteLength || this._naturalWidth * this._naturalHeight * 4;
+    const maxStepsForBudget = Math.max(
+      1,
+      Math.floor(MAX_UNDO_BYTES / snapBytes)
+    );
+    const maxSteps = Math.min(MAX_UNDO_STEPS, maxStepsForBudget);
+    while (this._history.length > maxSteps) {
       this._history.shift();
     }
     this._undoCount = this._history.length;
@@ -499,6 +511,7 @@ class MaskEditor extends LitElement {
     if (e.button !== 0 && e.pointerType === "mouse") return;
     e.preventDefault();
     this._errorMsg = "";
+    e.currentTarget.focus?.({ preventScroll: true });
     e.currentTarget.setPointerCapture(e.pointerId);
     this._pushUndoSnapshot();
     this._isDrawing = true;
@@ -795,6 +808,7 @@ class MaskEditor extends LitElement {
             />
             <canvas
               class="overlay-canvas"
+              tabindex="0"
               @pointerdown=${this._onPointerDown}
               @pointermove=${this._onPointerMove}
               @pointerup=${this._onPointerUp}

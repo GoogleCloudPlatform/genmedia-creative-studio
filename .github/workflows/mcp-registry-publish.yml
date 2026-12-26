@@ -1,25 +1,32 @@
-name: Publish MCP Server to Official MCP Registry (Canary)
+name: Publish MCP Servers to Official MCP Registry
 
 on:
   workflow_dispatch:
     inputs:
       server_dir:
-        description: "MCP server directory under experiments/mcp-genmedia/mcp-genmedia-go/"
+        description: "MCP server(s) under experiments/mcp-genmedia/mcp-genmedia-go/ to build/publish"
         required: true
         type: choice
-        default: "mcp-nanobanana-go"
+        default: "all-wave2"
         options:
+          - "all-wave2"
+          - "all-published"
           - "mcp-nanobanana-go"
+          - "mcp-omni-go"
+          - "mcp-veo-go"
+          - "mcp-lyria-go"
+          - "mcp-gemini-go"
+          - "mcp-gemini-transcribe-go"
       push_oci:
-        description: "Build and push multi-arch STDIO OCI image to ghcr.io"
+        description: "Build and push multi-arch STDIO OCI image(s) to ghcr.io"
         required: true
         type: boolean
         default: true
       publish_registry:
-        description: "Publish server.json to registry.modelcontextprotocol.io via GitHub OIDC (image must already be Public in GHCR)"
+        description: "Publish server.json to registry.modelcontextprotocol.io via GitHub OIDC"
         required: true
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
@@ -29,16 +36,47 @@ env:
   MCP_PUBLISHER_VERSION: v1.8.43
 
 jobs:
+  resolve-matrix:
+    if: github.repository == 'GoogleCloudPlatform/genmedia-creative-studio'
+    runs-on: ubuntu-latest
+    outputs:
+      servers: ${{ steps.select.outputs.servers }}
+    steps:
+      - name: Select target MCP servers
+        id: select
+        env:
+          SERVER_DIR: ${{ inputs.server_dir }}
+        run: |
+          set -euo pipefail
+          case "$SERVER_DIR" in
+            all-wave2)
+              servers='["mcp-omni-go","mcp-veo-go","mcp-lyria-go","mcp-gemini-go","mcp-gemini-transcribe-go"]'
+              ;;
+            all-published)
+              servers='["mcp-nanobanana-go","mcp-omni-go","mcp-veo-go","mcp-lyria-go","mcp-gemini-go","mcp-gemini-transcribe-go"]'
+              ;;
+            mcp-nanobanana-go|mcp-omni-go|mcp-veo-go|mcp-lyria-go|mcp-gemini-go|mcp-gemini-transcribe-go)
+              servers="[\"${SERVER_DIR}\"]"
+              ;;
+            *)
+              echo "Unsupported server_dir: ${SERVER_DIR}" >&2
+              exit 1
+              ;;
+          esac
+          echo "servers=${servers}" >> "$GITHUB_OUTPUT"
+          echo "Resolved matrix: ${servers}"
+
   build-and-push-oci:
+    needs: resolve-matrix
     if: github.repository == 'GoogleCloudPlatform/genmedia-creative-studio' && inputs.push_oci == true
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
-    outputs:
-      version: ${{ steps.meta.outputs.version }}
-      server_name: ${{ steps.meta.outputs.server_name }}
-      image_repo: ${{ steps.meta.outputs.image_repo }}
+    strategy:
+      fail-fast: false
+      matrix:
+        server_dir: ${{ fromJson(needs.resolve-matrix.outputs.servers) }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -48,7 +86,7 @@ jobs:
       - name: Read server.json metadata
         id: meta
         env:
-          SERVER_DIR: ${{ inputs.server_dir }}
+          SERVER_DIR: ${{ matrix.server_dir }}
         run: |
           set -euo pipefail
           server_json="${MCP_ROOT}/${SERVER_DIR}/server.json"
@@ -86,7 +124,7 @@ jobs:
             ${{ steps.meta.outputs.image_repo }}:${{ steps.meta.outputs.version }}
             ${{ steps.meta.outputs.image_repo }}:latest
           build-args: |
-            SERVER_NAME=${{ inputs.server_dir }}
+            SERVER_NAME=${{ matrix.server_dir }}
             VERSION=${{ steps.meta.outputs.version }}
             MCP_SERVER_NAME=${{ steps.meta.outputs.server_name }}
           labels: |
@@ -96,12 +134,16 @@ jobs:
             io.modelcontextprotocol.server.name=${{ steps.meta.outputs.server_name }}
 
   publish-to-registry:
-    needs: build-and-push-oci
-    if: always() && github.repository == 'GoogleCloudPlatform/genmedia-creative-studio' && (needs.build-and-push-oci.result == 'success' || needs.build-and-push-oci.result == 'skipped') && inputs.publish_registry == true
+    needs: [resolve-matrix, build-and-push-oci]
+    if: always() && github.repository == 'GoogleCloudPlatform/genmedia-creative-studio' && needs.resolve-matrix.result == 'success' && (needs.build-and-push-oci.result == 'success' || needs.build-and-push-oci.result == 'skipped') && inputs.publish_registry == true
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        server_dir: ${{ fromJson(needs.resolve-matrix.outputs.servers) }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -132,7 +174,7 @@ jobs:
 
       - name: Sync version and validate server.json
         env:
-          SERVER_DIR: ${{ inputs.server_dir }}
+          SERVER_DIR: ${{ matrix.server_dir }}
         run: |
           set -euo pipefail
           server_json="${MCP_ROOT}/${SERVER_DIR}/server.json"
@@ -153,5 +195,5 @@ jobs:
 
       - name: Publish server.json to Official MCP Registry
         env:
-          SERVER_DIR: ${{ inputs.server_dir }}
-        run: ./mcp-publisher publish "${MCP_ROOT}/${SERVER_DIR}/server.json"
+          SERVER_DIR: ${{ matrix.server_dir }}
+        run: ./mcp-publisher publish --skip-existing "${MCP_ROOT}/${SERVER_DIR}/server.json"

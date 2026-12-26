@@ -1,13 +1,15 @@
-# Use the official Golang image to create a build artifact.
-# This stage compiles the Go application.
-FROM golang:1.27 AS builder
+# Use the official Golang image on the host build platform so multi-arch builds
+# cross-compile natively via GOOS/GOARCH instead of emulating the Go compiler under QEMU.
+FROM --platform=$BUILDPLATFORM golang:1.27 AS builder
 
 WORKDIR /app
 
-# Accept build arguments for the server name (e.g. mcp-nanobanana-go, mcp-avtool-go)
-# and optional version override (falls back to the repo VERSION file).
+# Accept build arguments for the server name (e.g. mcp-nanobanana-go, mcp-avtool-go),
+# optional version override (falls back to the repo VERSION file), and target platform.
 ARG SERVER_NAME
 ARG VERSION=""
+ARG TARGETOS=linux
+ARG TARGETARCH=amd64
 RUN if [ -z "$SERVER_NAME" ]; then echo "SERVER_NAME build arg is required" && exit 1; fi
 
 # Copy the version file and required modules to compile.
@@ -19,7 +21,7 @@ COPY ${SERVER_NAME}/ ${SERVER_NAME}/
 # injecting the release version so the binary never reports "dev".
 WORKDIR /app/${SERVER_NAME}
 RUN BUILD_VERSION="${VERSION:-$(tr -d '[:space:]' < /app/VERSION)}" \
-    && CGO_ENABLED=0 GOOS=linux GOWORK=off go build -v -trimpath \
+    && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} GOWORK=off go build -v -trimpath \
          -ldflags "-s -w -X main.version=${BUILD_VERSION}" \
          -o /app/server-bin
 

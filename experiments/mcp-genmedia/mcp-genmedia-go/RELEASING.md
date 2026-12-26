@@ -118,12 +118,11 @@ Starting mcp-veo-go MCP Server (Version: 3.10.0, Transport: stdio)
 * **Step (b)** — release-please adoption (this document's automated flow):
   release-please bumps the `VERSION` file and maintains `CHANGELOG.md` from
   Conventional Commit messages, then the `mcp-v*` tag it creates drives
-  goreleaser.
-* **Step (c)** — Official MCP Registry + GHCR OCI automation:
-  the same `mcp-v*` tag automatically builds and pushes multi-arch STDIO OCI
-  images (`ghcr.io/googlecloudplatform/genmedia-*`) and publishes all enrolled
-  `server.json` manifests to `registry.modelcontextprotocol.io` via GitHub OIDC.
   goreleaser exactly as described above. Config lives in
   `release-please-config.json` and `.release-please-manifest.json` at the repo
   root (root is release-please's required location for these two files; they are
   configuration only and do not version the core app).
+* **Step (c)** — Official MCP Registry + GHCR OCI automation:
+  the same `mcp-v*` tag automatically builds and pushes multi-arch STDIO OCI
+  images (`ghcr.io/googlecloudplatform/genmedia-*`) and publishes all enrolled
+  `server.json` manifests to `registry.modelcontextprotocol.io` via GitHub OIDC.

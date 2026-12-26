@@ -1,0 +1,157 @@
+name: Publish MCP Server to Official MCP Registry (Canary)
+
+on:
+  workflow_dispatch:
+    inputs:
+      server_dir:
+        description: "MCP server directory under experiments/mcp-genmedia/mcp-genmedia-go/"
+        required: true
+        type: choice
+        default: "mcp-nanobanana-go"
+        options:
+          - "mcp-nanobanana-go"
+      push_oci:
+        description: "Build and push multi-arch STDIO OCI image to ghcr.io"
+        required: true
+        type: boolean
+        default: true
+      publish_registry:
+        description: "Publish server.json to registry.modelcontextprotocol.io via GitHub OIDC (image must already be Public in GHCR)"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  MCP_ROOT: experiments/mcp-genmedia/mcp-genmedia-go
+  MCP_PUBLISHER_VERSION: v1.8.43
+
+jobs:
+  build-and-push-oci:
+    if: github.repository == 'GoogleCloudPlatform/genmedia-creative-studio' && inputs.push_oci == true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      server_name: ${{ steps.meta.outputs.server_name }}
+      image_repo: ${{ steps.meta.outputs.image_repo }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read server.json metadata
+        id: meta
+        env:
+          SERVER_DIR: ${{ inputs.server_dir }}
+        run: |
+          set -euo pipefail
+          server_json="${MCP_ROOT}/${SERVER_DIR}/server.json"
+          version="$(tr -d '[:space:]' < "${MCP_ROOT}/VERSION")"
+          server_name="$(jq -er '.name' "$server_json")"
+          oci_id="$(jq -er '.packages[] | select(.registryType == "oci") | .identifier' "$server_json" | head -n 1)"
+          image_repo="${oci_id%:*}"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "server_name=${server_name}" >> "$GITHUB_OUTPUT"
+          echo "image_repo=${image_repo}" >> "$GITHUB_OUTPUT"
+          echo "Parsed: server_name=${server_name}, image_repo=${image_repo}, version=${version}"
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push multi-arch STDIO OCI image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ env.MCP_ROOT }}
+          file: ${{ env.MCP_ROOT }}/Dockerfile
+          target: stdio
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image_repo }}:${{ steps.meta.outputs.version }}
+            ${{ steps.meta.outputs.image_repo }}:latest
+          build-args: |
+            SERVER_NAME=${{ inputs.server_dir }}
+            VERSION=${{ steps.meta.outputs.version }}
+            MCP_SERVER_NAME=${{ steps.meta.outputs.server_name }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/GoogleCloudPlatform/genmedia-creative-studio
+            org.opencontainers.image.version=${{ steps.meta.outputs.version }}
+            org.opencontainers.image.licenses=Apache-2.0
+            io.modelcontextprotocol.server.name=${{ steps.meta.outputs.server_name }}
+
+  publish-to-registry:
+    needs: build-and-push-oci
+    if: always() && github.repository == 'GoogleCloudPlatform/genmedia-creative-studio' && (needs.build-and-push-oci.result == 'success' || needs.build-and-push-oci.result == 'skipped') && inputs.publish_registry == true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+          arch="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
+          archive="mcp-publisher_${os}_${arch}.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          rm -f "$archive" "$archive.sigstore.json"
+          ./mcp-publisher --version
+
+      - name: Sync version and validate server.json
+        env:
+          SERVER_DIR: ${{ inputs.server_dir }}
+        run: |
+          set -euo pipefail
+          server_json="${MCP_ROOT}/${SERVER_DIR}/server.json"
+          version="$(tr -d '[:space:]' < "${MCP_ROOT}/VERSION")"
+          jq --arg v "$version" '
+            .version = $v
+            | .packages |= map(
+                if .registryType == "oci" then
+                  .identifier = ((.identifier | split(":")[0]) + ":" + $v)
+                else . end
+              )
+          ' "$server_json" > "${server_json}.tmp"
+          mv "${server_json}.tmp" "$server_json"
+          ./mcp-publisher validate "$server_json"
+
+      - name: Authenticate to Official MCP Registry via GitHub OIDC
+        run: ./mcp-publisher login github-oidc
+
+      - name: Publish server.json to Official MCP Registry
+        env:
+          SERVER_DIR: ${{ inputs.server_dir }}
+        run: ./mcp-publisher publish "${MCP_ROOT}/${SERVER_DIR}/server.json"

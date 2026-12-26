@@ -23,8 +23,8 @@ RUN BUILD_VERSION="${VERSION:-$(tr -d '[:space:]' < /app/VERSION)}" \
          -ldflags "-s -w -X main.version=${BUILD_VERSION}" \
          -o /app/server-bin
 
-# Use a minimal Alpine image for the runtime.
-FROM alpine:3.25
+# Shared minimal Alpine runtime stage.
+FROM alpine:3.25 AS runtime
 
 ARG SERVER_NAME
 RUN apk --no-cache upgrade \
@@ -44,6 +44,20 @@ COPY --from=builder --chown=mcp:mcp /app/server-bin /app/server-bin
 ENV MCP_OUTPUT_ROOT=/app/output
 
 USER mcp:mcp
+
+# Local STDIO OCI target for Official MCP Registry publishing (`docker build --target stdio`).
+FROM runtime AS stdio
+
+ARG MCP_SERVER_NAME=""
+LABEL org.opencontainers.image.source="https://github.com/GoogleCloudPlatform/genmedia-creative-studio"
+LABEL org.opencontainers.image.licenses="Apache-2.0"
+LABEL io.modelcontextprotocol.server.name="${MCP_SERVER_NAME}"
+
+# Run in STDIO transport mode (the server binary default).
+ENTRYPOINT ["/app/server-bin"]
+
+# Default Cloud Run HTTP stage (final stage so `docker build .` without --target is unchanged).
+FROM runtime AS http
 
 # Expose standard container port.
 EXPOSE 8080

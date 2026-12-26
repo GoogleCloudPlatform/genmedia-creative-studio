@@ -30,7 +30,7 @@ google-genai             1.20.0
 Requires the following environment variables:
 ```
 export PROJECT_ID=YOUR_PROJECT_ID
-export LOCATION=YOUR_LOCATION
+export LOCATION=global
 export BUCKET=YOUR_BUCKET
 ```
 Requires the following structure in your Google Cloud Storage bucket, where `inputs` contains images and a brand guidelines document you will use as input to the workflow and `outputs` contains sample output videos:

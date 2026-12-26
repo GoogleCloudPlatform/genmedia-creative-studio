@@ -37,7 +37,7 @@ from google.cloud import storage
 BUCKET = os.environ.get("BUCKET")
 BUCKET_URI = f"gs://{BUCKET}/"
 PROJECT_ID = os.environ.get("PROJECT_ID")
-LOCATION = os.environ.get("LOCATION")
+LOCATION = os.environ.get("LOCATION", "global")
 
 print(f"\nLoading...\nUsing project: {PROJECT_ID}, location: {LOCATION}, bucket: {BUCKET}")
 
@@ -64,11 +64,24 @@ BUTTON_TEXT_COLOUR = "#03045E"
 
 # Initialize Generative Models
 
-model_20_flashlite = "gemini-3.1-flash-lite"
-model_20_flash = "gemini-3.5-flash"
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-helium")
 
 client = genai.Client(vertexai=True, project=PROJECT_ID, location=LOCATION)
-print(f"Using GenAI SDK version: {genai.__version__}")
+print(f"Using GenAI SDK version: {genai.__version__}, model: {GEMINI_MODEL}")
+
+
+def _extract_response_text(response) -> str:
+    """Return non-thought text parts from a GenerateContentResponse."""
+    candidates = getattr(response, "candidates", None) or []
+    if not candidates or not getattr(candidates[0], "content", None):
+        return getattr(response, "text", "") or ""
+    parts = getattr(candidates[0].content, "parts", None) or []
+    text = "".join(
+        part.text
+        for part in parts
+        if not getattr(part, "thought", False) and getattr(part, "text", None)
+    )
+    return text or (getattr(response, "text", "") or "")
 
 # Model calling functions
 
@@ -116,28 +129,36 @@ def gemini_grounding_call():
 
     def gemini_call():
         return client.models.generate_content(
-            model=model_20_flashlite,
+            model=GEMINI_MODEL,
             contents=contents,
             config=generation_config,
         )
     
     response = call_gemini_with_retry(gemini_call)
+    if response is None or not getattr(response, "candidates", None):
+        print("API call failed")
+        return
 
+    response_text = _extract_response_text(response)
     grounding_metadata = response.candidates[0].grounding_metadata
+    if grounding_metadata is None:
+        s.inspo_output_refs = response_text
+        return
+
     markdown_parts = []
 
     # Citation indexes are in bytes
     ENCODING = "utf-8"
-    text_bytes = response.text.encode(ENCODING)
+    text_bytes = response_text.encode(ENCODING)
     last_byte_index = 0
 
-    for support in grounding_metadata.grounding_supports:
+    for support in grounding_metadata.grounding_supports or []:
         markdown_parts.append(
             text_bytes[last_byte_index : support.segment.end_index].decode(ENCODING)
         )
 
         # Generate and append citation footnotes (e.g., "[1][2]")
-        footnotes = "".join([f"[{i + 1}]" for i in support.grounding_chunk_indices])
+        footnotes = "".join([f"[{i + 1}]" for i in (support.grounding_chunk_indices or [])])
         markdown_parts.append(f" {footnotes}")
 
         # Update index for the next segment
@@ -150,7 +171,7 @@ def gemini_grounding_call():
     markdown_parts.append("\n\n----\n## Grounding Sources\n")
 
     # Build Grounding Sources Section
-    for i, chunk in enumerate(grounding_metadata.grounding_chunks, start=1):
+    for i, chunk in enumerate(grounding_metadata.grounding_chunks or [], start=1):
         context = chunk.web or chunk.retrieved_context
         if not context:
             continue
@@ -310,7 +331,7 @@ def gemini_creative_call():
 
     def gemini_call():
         return client.models.generate_content(
-            model=model_20_flash,
+            model=GEMINI_MODEL,
             contents=contents,
             config=generation_config,
         )
@@ -318,7 +339,7 @@ def gemini_creative_call():
     response = call_gemini_with_retry(gemini_call)
 
     if response is not None:
-        s.creative_output = response.text
+        s.creative_output = _extract_response_text(response)
     else:
         print("API call failed")
     return

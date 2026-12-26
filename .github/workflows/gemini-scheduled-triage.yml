@@ -27,6 +27,7 @@ defaults:
 
 jobs:
   triage:
+    if: github.repository == 'GoogleCloudPlatform/genmedia-creative-studio'
     runs-on: 'ubuntu-latest'
     timeout-minutes: 20
     permissions:
@@ -98,9 +99,12 @@ jobs:
           echo '📝 Setting output for GitHub Actions...'
           ALLOWED_ISSUE_NUMBERS="$(echo "${ISSUES}" | jq -r '[.[].number] | map(tostring) | join(",")')"
           echo "allowed_issue_numbers=${ALLOWED_ISSUE_NUMBERS}" >> "${GITHUB_OUTPUT}"
-          echo "issues_to_triage<<EOF" >> "${GITHUB_OUTPUT}"
-          echo "${ISSUES}" >> "${GITHUB_OUTPUT}"
-          echo "EOF" >> "${GITHUB_OUTPUT}"
+          DELIM="EOF_$(openssl rand -hex 16)"
+          {
+            echo "issues_to_triage<<${DELIM}"
+            echo "${ISSUES}"
+            echo "${DELIM}"
+          } >> "${GITHUB_OUTPUT}"
 
           ISSUE_COUNT="$(echo "${ISSUES}" | jq 'length')"
           echo "✅ Found ${ISSUE_COUNT} issue(s) to triage! 🎯"
@@ -145,7 +149,11 @@ jobs:
                 "target": "gcp"
               },
               "tools": {
-                "core": ["read_file"]
+                "core": ["read_file"],
+                "exclude": [
+                  "web_fetch",
+                  "google_web_search"
+                ]
               }
             }
           prompt: |-
@@ -191,10 +199,13 @@ jobs:
             echo "::group::Gemini Output Content"
             cat gemini-artifacts/stdout.log
             echo "::endgroup::"
-            echo "gemini_json<<EOF" >> "$GITHUB_OUTPUT"
-            cat gemini-artifacts/stdout.log >> "$GITHUB_OUTPUT"
-            echo "" >> "$GITHUB_OUTPUT"
-            echo "EOF" >> "$GITHUB_OUTPUT"
+            DELIM="EOF_$(openssl rand -hex 16)"
+            {
+              echo "gemini_json<<${DELIM}"
+              cat gemini-artifacts/stdout.log
+              echo ""
+              echo "${DELIM}"
+            } >> "$GITHUB_OUTPUT"
           else
             echo "::warning::Gemini stdout artifact not found."
             echo "gemini_json=[]" >> "$GITHUB_OUTPUT"

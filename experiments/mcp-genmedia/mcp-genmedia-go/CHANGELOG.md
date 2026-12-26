@@ -20,6 +20,16 @@
 *   **Feature:** Add `gemini-nano-banana-2.1` (Nano Banana 2.1) as a supported Gemini image model and make it the default for both `nanobanana_image_generation` (`mcp-nanobanana-go`) and `gemini_image_generation` (`mcp-gemini-go`). The model supports 15 aspect ratios (including `9:21`) and `1K`/`2K`/`4K` sizes. Because Nano Banana 2.1 rejects the `seed` parameter (the API errors if it is set), any caller-supplied `seed` is now dropped for this model instead of being forwarded.
 *   **Fix:** `install-online.sh` and `install.sh` now ad-hoc codesign (and clear the quarantine attribute on) macOS binaries after install. Previously, downloaded and locally-built darwin binaries could be silently killed by Gatekeeper (`SIGKILL`, exit 137) on launch with no error output, causing MCP clients to report failed/unresponsive server starts.
 
+## [3.28.0](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/compare/mcp-v3.27.1...mcp-v3.28.0) (2026-12-26)
+
+
+### Features
+
+* **mcp:** add GCS upload and GENMEDIA_BUCKET fallback parity across chirp3, gemini, and transcribe ([#2321](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/issues/2321)) ([68eefc6](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/68eefc6e1c0b5944584b94010277c5a4b0488527))
+* **mcp:** add genmedia-chirp3 (Wave 3) to Official MCP Registry rollout ([#2320](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/issues/2320)) ([1a33542](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/1a33542447781097c995981a146283930d2404e0))
+* **mcp:** pilot Official MCP Registry publishing for genmedia-nanobanana via GHCR OCI + GitHub OIDC ([#2315](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/issues/2315)) ([600c345](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/600c345b6f2ddf251b73be5e620b910f0311a8d9))
+* **mcp:** speed up multi-arch Dockerfile and expand MCP Registry rollout to 5 more servers ([#2317](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/issues/2317)) ([2b143fe](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/2b143fe2b9825b507ff519226f740a154da3b370))
+
 ## [3.27.1](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/compare/mcp-v3.27.0...mcp-v3.27.1) (2026-12-20)
 
 

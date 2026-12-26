@@ -9,7 +9,7 @@
     "source": "github",
     "subfolder": "experiments/mcp-genmedia/mcp-genmedia-go/mcp-omni-go"
   },
-  "version": "3.27.1",
+  "version": "3.28.0",
   "packages": [
     {
       "registryType": "oci",

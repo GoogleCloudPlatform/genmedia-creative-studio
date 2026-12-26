@@ -7,13 +7,13 @@
     "url": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio.git",
     "source": "github"
   },
-  "version": "3.27.1",
+  "version": "3.28.0",
   "packages": [
     {
       "registry_type": "go",
       "registry_base_url": "https://pkg.go.dev",
       "identifier": "github.com/GoogleCloudPlatform/genmedia-creative-studio/experiments/mcp-genmedia/mcp-genmedia-go/mcp-avtool-go",
-      "version": "3.27.1",
+      "version": "3.28.0",
       "transport": {
         "type": "stdio"
       },

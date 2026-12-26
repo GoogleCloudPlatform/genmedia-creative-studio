@@ -207,7 +207,7 @@ def transition_nb_state(
             if source_image_uri.startswith("gs://")
             else https_url_to_gcs_uri(source_image_uri.split("?", 1)[0])
         )
-        if src_gcs:
+        if src_gcs and _is_raster_image_uri(src_gcs):
             active_gcs = src_gcs
             active_display = create_display_url(src_gcs)
     elif (
@@ -344,6 +344,8 @@ def get_on_nb_mode_change(state_class):
             return
         state = me.state(state_class)
         prev_mode = getattr(state, "nb_mode", "generate")
+        if e.value == prev_mode:
+            return
         transition_nb_state(state, next_mode=e.value, prev_mode=prev_mode)
 
     return on_nb_mode_change

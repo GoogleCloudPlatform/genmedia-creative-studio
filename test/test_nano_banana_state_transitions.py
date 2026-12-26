@@ -277,3 +277,55 @@ def test_suggested_transformations_hidden_in_upscale_mode() -> None:
     guard_snippet = panel_src[max(0, idx - 700) : idx]
     assert "not is_upscale_mode" in guard_snippet
     assert "and state.suggested_transformations" in guard_snippet
+
+
+def test_same_mode_toggle_is_noop_in_mask_edit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Re-emitting the active mask_edit mode must not clear painted strokes."""
+    state = PageState(
+        selected_model="gemini-nano-banana-3",
+        nb_mode="mask_edit",
+        mask_base_image_gcs_uri="gs://bucket/base.png",
+        mask_base_image_display_url="/media/bucket/base.png",
+        mask_has_strokes=True,
+        mask_data_url="data:image/png;base64,abc",
+        mask_reset_token=3,
+    )
+    monkeypatch.setattr(events_mod.me, "state", lambda _cls: state)
+    monkeypatch.setattr(events_mod, "create_display_url", _fake_display_url)
+
+    get_on_nb_mode_change(PageState)(SimpleNamespace(value="mask_edit"))
+
+    assert state.nb_mode == "mask_edit"
+    assert state.mask_has_strokes is True
+    assert state.mask_data_url == "data:image/png;base64,abc"
+    assert state.mask_reset_token == 3
+
+
+@pytest.mark.parametrize("target_mode", ["generate", "upscale"])
+def test_svg_deep_link_ignored_for_raster_modes(
+    monkeypatch: pytest.MonkeyPatch,
+    target_mode: str,
+) -> None:
+    """Deep links with .svg URIs must not be placed into raster-only mode inputs."""
+    state = PageState(
+        selected_model="gemini-nano-banana-3",
+        nb_mode="generate",
+        uploaded_image_gcs_uris=[],
+        uploaded_image_display_urls=[],
+    )
+    monkeypatch.setattr(handlers_mod.me, "state", lambda _cls: state)
+    monkeypatch.setattr(
+        handlers_mod.me,
+        "query_params",
+        {"mode": target_mode, "image_uri": "gs://bucket/vector.svg"},
+    )
+    monkeypatch.setattr(handlers_mod, "create_display_url", _fake_display_url)
+    monkeypatch.setattr(events_mod, "create_display_url", _fake_display_url)
+
+    list(handlers_mod.on_load(SimpleNamespace()))
+
+    assert state.nb_mode == target_mode
+    assert state.uploaded_image_gcs_uris == []
+    assert state.uploaded_image_display_urls == []

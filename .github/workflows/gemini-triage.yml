@@ -136,7 +136,11 @@ jobs:
                 "target": "gcp"
               },
               "tools": {
-                "core": ["read_file"]
+                "core": ["read_file"],
+                "exclude": [
+                  "web_fetch",
+                  "google_web_search"
+                ]
               }
             }
           prompt: |-

@@ -37,7 +37,7 @@ jobs:
         id: 'mint_identity_token'
         if: |-
           ${{ vars.APP_ID }}
-        uses: 'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc' # v3
+        uses: 'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc' # v3.4.0
         with:
           app-id: '${{ vars.APP_ID }}'
           private-key: '${{ secrets.APP_PRIVATE_KEY }}'
@@ -45,17 +45,15 @@ jobs:
           permission-issues: 'write'
           permission-pull-requests: 'write'
 
-      - name: 'Checkout repository'
-        uses: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' # v7
-
       - name: 'Run Gemini pull request review'
         uses: 'google-github-actions/run-gemini-cli@f77273f4c914e4bf38440cf36a0369cb64a37489' # v0
         id: 'gemini_pr_review'
         env:
-          # Only the token the GitHub MCP server needs. Request context is inlined
-          # into the prompt below instead of being passed through env vars, and
-          # the job has no shell tool (cat/echo/grep could read the API-key env
-          # vars, e.g. /proc/self/environ, into a public review comment).
+          # Only the token the GitHub MCP server needs. This job intentionally
+          # does NOT check out the repository or enable local `read_file` (so
+          # neither `.git/config` credentials nor untrusted PR `.gemini/` config
+          # exist in the workspace). Surrounding repo files are read through
+          # `mcp_github_get_file_contents`, and request context is inlined below.
           GITHUB_TOKEN: '${{ steps.mint_identity_token.outputs.token || secrets.GITHUB_TOKEN || github.token }}'
           GEMINI_CLI_TRUST_WORKSPACE: 'true'
         with:
@@ -86,12 +84,16 @@ jobs:
                     "run",
                     "-i",
                     "--rm",
+                    "--read-only",
+                    "--cap-drop=ALL",
+                    "--security-opt=no-new-privileges",
                     "-e",
                     "GITHUB_PERSONAL_ACCESS_TOKEN",
-                    "ghcr.io/github/github-mcp-server:v2.1.0"
+                    "ghcr.io/github/github-mcp-server:v2.1.0@sha256:f6056fc10bfffcc8c81a6417a2e9ca12808647e8dd6049642a4feaadee0e0f8a"
                   ],
                   "includeTools": [
                     "add_comment_to_pending_review",
+                    "get_file_contents",
                     "pull_request_read",
                     "pull_request_review_write"
                   ],
@@ -102,10 +104,14 @@ jobs:
               },
               "tools": {
                 "core": [
-                  "read_file",
                   "mcp_github_add_comment_to_pending_review",
+                  "mcp_github_get_file_contents",
                   "mcp_github_pull_request_read",
                   "mcp_github_pull_request_review_write"
+                ],
+                "exclude": [
+                  "web_fetch",
+                  "google_web_search"
                 ]
               }
             }
@@ -145,6 +151,7 @@ jobs:
             - Use `mcp_github_pull_request_read` with method `get` to get the title, body, and metadata about the pull request.
             - Use `mcp_github_pull_request_read` with method `get_files` to get the list of files that were added, removed, and changed in the pull request.
             - Use `mcp_github_pull_request_read` with method `get_diff` to get the diff from the pull request. The diff includes code versions with line numbers for the before (LEFT) and after (RIGHT) code snippets for each diff.
+            - Use `mcp_github_get_file_contents` whenever you need surrounding file context from the repository (there is no local repository checkout).
 
             -----
 

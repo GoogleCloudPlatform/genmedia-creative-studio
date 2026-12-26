@@ -15,11 +15,14 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	common "github.com/GoogleCloudPlatform/genmedia-creative-studio/experiments/mcp-genmedia/mcp-genmedia-go/mcp-common"
 )
 
 // TestSaveGeminiTTSAudioWiring is a handler-level wiring test: it drives
@@ -198,4 +201,76 @@ func TestResolveGeminiTTSFilename(t *testing.T) {
 			t.Errorf("default prefix scheme not applied: got %q", got)
 		}
 	})
+}
+
+func TestResolveGeminiGCSDestinations(t *testing.T) {
+	t.Run("gemini_audio_tts falls back to GENMEDIA_BUCKET/gemini_tts_outputs/", func(t *testing.T) {
+		uri, bucket, prefix, err := resolveGeminiTTSGCSDestination(
+			map[string]any{},
+			&common.Config{GenmediaBucket: "my-bucket"},
+		)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if uri != "gs://my-bucket/gemini_tts_outputs/" || bucket != "my-bucket" || prefix != "gemini_tts_outputs" {
+			t.Errorf("got (%q, %q, %q)", uri, bucket, prefix)
+		}
+	})
+
+	t.Run("gemini_audio_tts explicit gcs_bucket_uri overrides GENMEDIA_BUCKET", func(t *testing.T) {
+		uri, bucket, prefix, err := resolveGeminiTTSGCSDestination(
+			map[string]any{"gcs_bucket_uri": "gs://override/tts"},
+			&common.Config{GenmediaBucket: "my-bucket"},
+		)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if uri != "gs://override/tts" || bucket != "override" || prefix != "tts" {
+			t.Errorf("got (%q, %q, %q)", uri, bucket, prefix)
+		}
+	})
+
+	t.Run("gemini_image_generation falls back to GENMEDIA_BUCKET/gemini_outputs/", func(t *testing.T) {
+		uri, bucket, prefix, err := resolveGeminiImageGCSDestination(
+			map[string]any{},
+			&common.Config{GenmediaBucket: "gs://my-bucket/"},
+		)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if uri != "gs://my-bucket/gemini_outputs/" || bucket != "my-bucket" || prefix != "gemini_outputs" {
+			t.Errorf("got (%q, %q, %q)", uri, bucket, prefix)
+		}
+	})
+}
+
+func TestUploadGeminiTTSAudioToGCS(t *testing.T) {
+	orig := uploadToGCSFn
+	t.Cleanup(func() { uploadToGCSFn = orig })
+
+	var gotBucket, gotObject, gotMIME string
+	uploadToGCSFn = func(_ context.Context, bucketName, objectName, contentType string, _ []byte) error {
+		gotBucket, gotObject, gotMIME = bucketName, objectName, contentType
+		return nil
+	}
+
+	uri, nameErr, uploadErr := uploadGeminiTTSAudioToGCS(
+		t.Context(),
+		map[string]any{"output_filename": "narration"},
+		[]byte("fake-audio"),
+		"Callirrhoe",
+		".wav",
+		"audio/wav",
+		"my-bucket",
+		"gemini_tts_outputs/",
+	)
+	if nameErr != nil || uploadErr != nil {
+		t.Fatalf("unexpected errors: nameErr=%v uploadErr=%v", nameErr, uploadErr)
+	}
+	if uri != "gs://my-bucket/gemini_tts_outputs/narration.wav" {
+		t.Errorf("uri = %q, want %q", uri, "gs://my-bucket/gemini_tts_outputs/narration.wav")
+	}
+	if gotBucket != "my-bucket" || gotObject != "gemini_tts_outputs/narration.wav" || gotMIME != "audio/wav" {
+		t.Errorf("upload call = (%q, %q, %q)", gotBucket, gotObject, gotMIME)
+	}
 }

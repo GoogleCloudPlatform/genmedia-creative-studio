@@ -119,11 +119,16 @@ type ParsedTranscribeArgs struct {
 }
 
 // ParseTranscribeToolArgs validates and normalizes the raw MCP tool arguments
-// shared by both transcribe servers. It resolves the audio source (local path vs
-// gs:// URI), infers the MIME type from the extension when not supplied, and
-// enforces the model's documented feature constraints (SMART mode is incompatible
-// with diarization / word timestamps; custom vocabulary is capped at 1000 terms).
+// shared by both transcribe servers without a server Config fallback.
 func ParseTranscribeToolArgs(args map[string]any) (*ParsedTranscribeArgs, error) {
+	return ParseTranscribeToolArgsWithConfig(args, nil)
+}
+
+// ParseTranscribeToolArgsWithConfig validates and normalizes the raw MCP tool
+// arguments shared by both transcribe servers. When gcs_bucket_uri (and its
+// legacy aliases) is omitted and cfg.GenmediaBucket is set, it falls back to
+// "<GENMEDIA_BUCKET>/transcribe_outputs/".
+func ParseTranscribeToolArgsWithConfig(args map[string]any, cfg *Config) (*ParsedTranscribeArgs, error) {
 	source, _ := args["input_audio"].(string)
 	source = strings.TrimSpace(source)
 	if source == "" {
@@ -168,8 +173,12 @@ func ParseTranscribeToolArgs(args map[string]any) (*ParsedTranscribeArgs, error)
 
 	parsed := &ParsedTranscribeArgs{Params: p}
 	parsed.OutputDir = ResolveOutputDirectory(args, "output_local_dir", "local_path")
-	if uri := ResolveGCSBucketURI(args, "bucket", "output_gcs_bucket"); uri != "" {
-		parsed.GCSBucketURI = EnsureGCSPathPrefix(uri)
+	gcsURI := ResolveGCSBucketURI(args, "bucket", "output_gcs_bucket")
+	if gcsURI == "" && cfg != nil && strings.TrimSpace(cfg.GenmediaBucket) != "" {
+		gcsURI = strings.TrimSuffix(strings.TrimSpace(cfg.GenmediaBucket), "/") + "/transcribe_outputs/"
+	}
+	if gcsURI != "" {
+		parsed.GCSBucketURI = EnsureGCSPathPrefix(gcsURI)
 	}
 	parsed.OutputFilename = ResolveOutputFilename(args)
 

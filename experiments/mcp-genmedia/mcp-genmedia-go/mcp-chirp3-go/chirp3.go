@@ -41,6 +41,7 @@ import (
 )
 
 var (
+	appConfig       *common.Config
 	ttsClient       *texttospeech.Client // Global Text-to-Speech client
 	availableVoices []*texttospeechpb.Voice
 	transport       string
@@ -50,10 +51,11 @@ var (
 	// mcp-genmedia-go tree. Defaults to "dev" for un-injected builds.
 	version = "dev"
 
-	// writeFileFn is the local-file-write seam. It is a package-level variable so
-	// the handler's naming/collision wiring is unit-testable without touching the
-	// real filesystem — mirroring the writeFileFn indirection in mcp-gemini-go.
-	writeFileFn = os.WriteFile
+	// writeFileFn and uploadToGCSFn are package-level seams so local-file and
+	// GCS persistence are unit-testable without real disk or network I/O —
+	// mirroring the indirections in mcp-gemini-go.
+	writeFileFn   = os.WriteFile
+	uploadToGCSFn = common.UploadToGCS
 )
 
 const (
@@ -263,7 +265,7 @@ func main() {
 
 	// Initialize OpenTelemetry
 	var cleanup func()
-	_, cleanup = common.Init(serviceName, version)
+	appConfig, cleanup = common.Init(serviceName, version)
 	defer cleanup()
 	log.Printf("Initializing global Text-to-Speech client... (Deferred to runtime)")
 	// In order to allow mcptools to verify the schema without Google Cloud credentials,
@@ -276,7 +278,7 @@ func main() {
 	)
 
 	chirpTool := mcp.NewTool("chirp_tts",
-		mcp.WithDescription("Synthesizes speech from text using Google Cloud TTS with Chirp3-HD voices. Returns audio data and optionally saves it locally."),
+		mcp.WithDescription("Synthesizes speech from text using Google Cloud TTS with Chirp3-HD voices. Saves audio locally and/or to GCS (falling back to GENMEDIA_BUCKET/chirp3_outputs/ if set), or returns inline base64 audio."),
 		mcp.WithString("text",
 			mcp.Required(),
 			mcp.Description("The text to synthesize into speech."),
@@ -289,10 +291,13 @@ func main() {
 		),
 		mcp.WithString("output_filename_prefix",
 			mcp.DefaultString("chirp_audio"),
-			mcp.Description("Optional (deprecated; use output_filename). A prefix for the output WAV filename if saving locally. A voice name, timestamp and .wav extension will be appended."),
+			mcp.Description("Optional (deprecated; use output_filename). A prefix for the output WAV filename if saving locally or to GCS. A voice name, timestamp and .wav extension will be appended."),
 		),
 		mcp.WithString("output_directory",
-			mcp.Description("Optional. If provided, specifies a local directory to save the generated audio file to. Filenames will be generated automatically using the prefix. If not provided, audio data is returned in the response."),
+			mcp.Description("Optional. If provided, specifies a local directory to save the generated audio file to. Filenames will be generated automatically using the prefix. If neither output_directory nor gcs_bucket_uri (or GENMEDIA_BUCKET) is set, audio data is returned in the response."),
+		),
+		mcp.WithString("gcs_bucket_uri",
+			mcp.Description("Optional. GCS URI prefix to store the synthesized audio (e.g., your-bucket/audio/). Falls back to GENMEDIA_BUCKET/chirp3_outputs/ if set."),
 		),
 		mcp.WithArray("pronunciations", // New array parameter for pronunciations
 			mcp.Description("Optional. An array of custom pronunciations. Each item should be a string in the format 'phrase:phonetic_representation' (e.g., 'tomato:təˈmeɪtoʊ'). All items must use the same encoding specified by 'pronunciation_encoding'."),
@@ -518,6 +523,39 @@ func saveChirpAudio(args map[string]any, audioBytes []byte, outputDir, voiceName
 	return savedFilename, nil, nil
 }
 
+// resolveChirpGCSDestination resolves the GCS upload bucket and object prefix
+// from explicit gcs_bucket_uri (or legacy aliases bucket/output_gcs_bucket),
+// falling back to "<GENMEDIA_BUCKET>/chirp3_outputs/" when configured.
+func resolveChirpGCSDestination(args map[string]any, cfg *common.Config) (gcsURI, bucketName, objectPrefix string, err error) {
+	rawURI := common.ResolveGCSBucketURI(args, "bucket", "output_gcs_bucket")
+	if rawURI == "" && cfg != nil && strings.TrimSpace(cfg.GenmediaBucket) != "" {
+		rawURI = strings.TrimSuffix(strings.TrimSpace(cfg.GenmediaBucket), "/") + "/chirp3_outputs/"
+	}
+	if rawURI == "" {
+		return "", "", "", nil
+	}
+	gcsURI = common.EnsureGCSPathPrefix(rawURI)
+	bucketName, objectPrefix, err = common.ParseGCSPrefix(gcsURI)
+	if err != nil {
+		return "", "", "", fmt.Errorf("invalid gcs_bucket_uri: %w", err)
+	}
+	return gcsURI, bucketName, objectPrefix, nil
+}
+
+// uploadChirpAudioToGCS resolves the output filename and uploads synthesized
+// WAV audio to GCS through the injectable uploadToGCSFn seam.
+func uploadChirpAudioToGCS(ctx context.Context, args map[string]any, audioBytes []byte, voiceName, bucketName, objectPrefix string) (gcsURI string, nameErr, uploadErr error) {
+	genFilename, err := resolveChirpOutputFilename(args, voiceName)
+	if err != nil {
+		return "", err, nil
+	}
+	objectName := common.JoinGCSObjectName(objectPrefix, genFilename)
+	if uerr := uploadToGCSFn(ctx, bucketName, objectName, chirpAudioMIMEType, audioBytes); uerr != nil {
+		return "", nil, uerr
+	}
+	return common.BuildGCSURI(bucketName, objectName), nil, nil
+}
+
 func chirpTTSHandler(client *texttospeech.Client, ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	var contentItems []mcp.Content
 
@@ -594,8 +632,13 @@ func chirpTTSHandler(client *texttospeech.Client, ctx context.Context, request m
 	}
 
 	outputDir := common.ResolveOutputDirectory(request.GetArguments(), "output_local_dir", "local_path")
+	gcsOutputURI, gcsBucketName, gcsObjectPrefix, gcsErr := resolveChirpGCSDestination(request.GetArguments(), appConfig)
+	if gcsErr != nil {
+		return mcp.NewToolResultError(gcsErr.Error()), nil
+	}
 	attemptLocalSave := outputDir != ""
-	log.Printf("Output directory: '%s', Attempt local save: %t", outputDir, attemptLocalSave)
+	attemptGCSSave := gcsOutputURI != ""
+	log.Printf("Output directory: '%s', Attempt local save: %t, GCS URI: '%s', Attempt GCS save: %t", outputDir, attemptLocalSave, gcsOutputURI, attemptGCSSave)
 
 	synthesisAPICallCtx, synthesisAPICallCancel := context.WithTimeout(ctx, 30*time.Second)
 	defer synthesisAPICallCancel()
@@ -625,8 +668,9 @@ func chirpTTSHandler(client *texttospeech.Client, ctx context.Context, request m
 		return &mcp.CallToolResult{Content: contentItems}, nil
 	}
 
-	var fileSaveMessage string
+	var statusParts []string
 	var savedFilename string
+	var gcsSavedURI string
 
 	if attemptLocalSave {
 		// Directory confinement + creation now happen inside saveChirpAudio so the
@@ -636,40 +680,65 @@ func chirpTTSHandler(client *texttospeech.Client, ctx context.Context, request m
 			return mcp.NewToolResultError(nameErr.Error()), nil
 		}
 		if writeErr != nil {
-			fileSaveMessage = fmt.Sprintf("Error writing audio file %s: %v. Audio data will be returned in response instead.", savedName, writeErr)
-			log.Print(fileSaveMessage)
-			base64AudioData := base64.StdEncoding.EncodeToString(audioContentBytes)
-			audioItem := mcp.AudioContent{Type: "audio", Data: base64AudioData, MIMEType: "audio/wav"}
-			contentItems = append(contentItems, audioItem)
-			savedFilename = ""
+			msg := fmt.Sprintf("Error writing audio file %s: %v.", savedName, writeErr)
+			log.Print(msg)
+			statusParts = append(statusParts, msg)
 		} else {
 			savedFilename = savedName
-			fileSaveMessage = fmt.Sprintf("Audio saved to: %s (%d bytes).", savedName, len(audioContentBytes))
+			msg := fmt.Sprintf("Audio saved to: %s (%d bytes).", savedName, len(audioContentBytes))
 			log.Printf("Audio content (%d bytes) written to file: %s", len(audioContentBytes), savedName)
+			statusParts = append(statusParts, msg)
 		}
-	} else {
+	}
+
+	if attemptGCSSave {
+		uploadedURI, nameErr, uploadErr := uploadChirpAudioToGCS(ctx, request.GetArguments(), audioContentBytes, selectedVoice.Name, gcsBucketName, gcsObjectPrefix)
+		if nameErr != nil {
+			return mcp.NewToolResultError(nameErr.Error()), nil
+		}
+		if uploadErr != nil {
+			msg := fmt.Sprintf("Error uploading audio to GCS (%s): %v.", gcsOutputURI, uploadErr)
+			log.Print(msg)
+			statusParts = append(statusParts, msg)
+		} else {
+			gcsSavedURI = uploadedURI
+			msg := fmt.Sprintf("Audio uploaded to GCS: %s (%d bytes).", uploadedURI, len(audioContentBytes))
+			log.Print(msg)
+			statusParts = append(statusParts, msg)
+		}
+	}
+
+	savedAnywhere := savedFilename != "" || gcsSavedURI != ""
+	if !savedAnywhere {
 		base64AudioData := base64.StdEncoding.EncodeToString(audioContentBytes)
-		audioItem := mcp.AudioContent{Type: "audio", Data: base64AudioData, MIMEType: "audio/wav"}
+		audioItem := mcp.AudioContent{Type: "audio", Data: base64AudioData, MIMEType: chirpAudioMIMEType}
 		contentItems = append(contentItems, audioItem)
-		fileSaveMessage = "Audio data is included in the response."
+		statusParts = append(statusParts, "Audio data is included in the response.")
 	}
 
 	resultText := fmt.Sprintf("Speech synthesized successfully with voice %s. %s",
 		selectedVoice.Name,
-		fileSaveMessage,
+		strings.Join(statusParts, " "),
 	)
 	textItem := mcp.TextContent{Type: "text", Text: strings.TrimSpace(resultText)}
 
 	finalContentItems := []mcp.Content{textItem}
-	// Only append audio to finalContentItems if it's meant to be returned in the response
-	if !attemptLocalSave || (attemptLocalSave && savedFilename == "") {
-		// Find the audioItem in contentItems (it should be the only one if it exists)
+	if !savedAnywhere {
 		for _, item := range contentItems {
 			if _, ok := item.(mcp.AudioContent); ok {
 				finalContentItems = append(finalContentItems, item)
 				break
 			}
 		}
+	}
+	if gcsSavedURI != "" {
+		finalContentItems = common.AppendMediaContent(finalContentItems, []common.MediaResult{
+			{
+				GCSURI:      gcsSavedURI,
+				MimeType:    chirpAudioMIMEType,
+				Description: fmt.Sprintf("Chirp 3 HD synthesized audio (%s)", selectedVoice.Name),
+			},
+		})
 	}
 
 	return &mcp.CallToolResult{Content: finalContentItems}, nil

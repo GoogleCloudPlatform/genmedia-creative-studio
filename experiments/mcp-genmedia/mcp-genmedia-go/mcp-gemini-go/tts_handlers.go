@@ -90,6 +90,39 @@ func saveGeminiTTSAudio(args map[string]any, audioBytes []byte, outputDir, voice
 	return savedFilename, nil, nil
 }
 
+// resolveGeminiTTSGCSDestination resolves the GCS upload bucket and object
+// prefix for gemini_audio_tts from explicit gcs_bucket_uri (or legacy aliases
+// bucket/output_gcs_bucket), falling back to "<GENMEDIA_BUCKET>/gemini_tts_outputs/".
+func resolveGeminiTTSGCSDestination(args map[string]any, cfg *common.Config) (gcsURI, bucketName, objectPrefix string, err error) {
+	rawURI := common.ResolveGCSBucketURI(args, "bucket", "output_gcs_bucket")
+	if rawURI == "" && cfg != nil && strings.TrimSpace(cfg.GenmediaBucket) != "" {
+		rawURI = strings.TrimSuffix(strings.TrimSpace(cfg.GenmediaBucket), "/") + "/gemini_tts_outputs/"
+	}
+	if rawURI == "" {
+		return "", "", "", nil
+	}
+	gcsURI = common.EnsureGCSPathPrefix(rawURI)
+	bucketName, objectPrefix, err = common.ParseGCSPrefix(gcsURI)
+	if err != nil {
+		return "", "", "", fmt.Errorf("invalid gcs_bucket_uri: %w", err)
+	}
+	return gcsURI, bucketName, objectPrefix, nil
+}
+
+// uploadGeminiTTSAudioToGCS resolves the output filename and uploads synthesized
+// audio bytes to GCS through the injectable uploadToGCSFn seam.
+func uploadGeminiTTSAudioToGCS(ctx context.Context, args map[string]any, audioBytes []byte, voiceName, legacyExt, mimeType, bucketName, objectPrefix string) (gcsURI string, nameErr, uploadErr error) {
+	filename, err := resolveGeminiTTSFilename(args, voiceName, legacyExt, mimeType)
+	if err != nil {
+		return "", err, nil
+	}
+	objectName := common.JoinGCSObjectName(objectPrefix, filename)
+	if uerr := uploadToGCSFn(ctx, bucketName, objectName, mimeType, audioBytes); uerr != nil {
+		return "", nil, uerr
+	}
+	return common.BuildGCSURI(bucketName, objectName), nil, nil
+}
+
 const (
 	// defaultGeminiTTSModel is the documented replacement for
 	// gemini-3.1-flash-tts-preview. <=3.1 models remain selectable and still use
@@ -391,6 +424,10 @@ func geminiAudioTTSHandler(ctx context.Context, request mcp.CallToolRequest) (*m
 	}
 
 	outputDir := common.ResolveOutputDirectory(args, "output_local_dir", "local_path")
+	gcsOutputURI, gcsBucketName, gcsObjectPrefix, err := resolveGeminiTTSGCSDestination(args, appConfig)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 
 	warnings := lintTTSInput(modelName, text, prompt, turns)
 	if len(turns) > 0 {
@@ -421,7 +458,9 @@ func geminiAudioTTSHandler(ctx context.Context, request mcp.CallToolRequest) (*m
 
 	// --- 3. Process the Audio Response ---
 	var contentItems []mcp.Content
-	var fileSaveMessage string
+	var statusParts []string
+	var savedFilename string
+	var gcsSavedURI string
 
 	fileExtension, ok := audioEncodingToFileExtension[audioEncoding]
 	if !ok {
@@ -435,30 +474,59 @@ func geminiAudioTTSHandler(ctx context.Context, request mcp.CallToolRequest) (*m
 	if outputDir != "" {
 		// Directory confinement + creation now happen inside saveGeminiTTSAudio so
 		// the caller-supplied directory is validated before any filesystem write.
-		savedFilename, nameErr, writeErr := saveGeminiTTSAudio(args, audioBytes, outputDir, safeFilenamePart(voiceName), fileExtension, mimeType)
+		savedName, nameErr, writeErr := saveGeminiTTSAudio(args, audioBytes, outputDir, safeFilenamePart(voiceName), fileExtension, mimeType)
 		if nameErr != nil {
 			return mcp.NewToolResultError(nameErr.Error()), nil
 		}
 		if writeErr != nil {
-			fileSaveMessage = fmt.Sprintf("Error writing audio file %s: %v. Audio data will be returned in response instead.", savedFilename, writeErr)
-			log.Print(fileSaveMessage)
-			base64AudioData := base64.StdEncoding.EncodeToString(audioBytes)
-			contentItems = append(contentItems, mcp.AudioContent{Type: "audio", Data: base64AudioData, MIMEType: mimeType})
+			msg := fmt.Sprintf("Error writing audio file %s: %v.", savedName, writeErr)
+			log.Print(msg)
+			statusParts = append(statusParts, msg)
 		} else {
-			fileSaveMessage = fmt.Sprintf("Audio saved to: %s (%d bytes).", savedFilename, len(audioBytes))
-			log.Print(fileSaveMessage)
+			savedFilename = savedName
+			msg := fmt.Sprintf("Audio saved to: %s (%d bytes).", savedName, len(audioBytes))
+			log.Print(msg)
+			statusParts = append(statusParts, msg)
 		}
-	} else {
-		base64AudioData := base64.StdEncoding.EncodeToString(audioBytes)
-		contentItems = append(contentItems, mcp.AudioContent{Type: "audio", Data: base64AudioData, MIMEType: mimeType})
-		fileSaveMessage = "Audio data is included in the response."
 	}
 
-	resultText := fmt.Sprintf("Speech synthesized successfully with voice %s (model %s). %s", voiceName, modelName, fileSaveMessage)
+	if gcsOutputURI != "" {
+		uploadedURI, nameErr, uploadErr := uploadGeminiTTSAudioToGCS(ctx, args, audioBytes, safeFilenamePart(voiceName), fileExtension, mimeType, gcsBucketName, gcsObjectPrefix)
+		if nameErr != nil {
+			return mcp.NewToolResultError(nameErr.Error()), nil
+		}
+		if uploadErr != nil {
+			msg := fmt.Sprintf("Error uploading audio to GCS (%s): %v.", gcsOutputURI, uploadErr)
+			log.Print(msg)
+			statusParts = append(statusParts, msg)
+		} else {
+			gcsSavedURI = uploadedURI
+			msg := fmt.Sprintf("Audio uploaded to GCS: %s (%d bytes).", uploadedURI, len(audioBytes))
+			log.Print(msg)
+			statusParts = append(statusParts, msg)
+		}
+	}
+
+	if savedFilename == "" && gcsSavedURI == "" {
+		base64AudioData := base64.StdEncoding.EncodeToString(audioBytes)
+		contentItems = append(contentItems, mcp.AudioContent{Type: "audio", Data: base64AudioData, MIMEType: mimeType})
+		statusParts = append(statusParts, "Audio data is included in the response.")
+	}
+
+	resultText := fmt.Sprintf("Speech synthesized successfully with voice %s (model %s). %s", voiceName, modelName, strings.Join(statusParts, " "))
 	if len(warnings) > 0 {
 		resultText += "\nPrompt advisories:\n- " + strings.Join(warnings, "\n- ")
 	}
-	contentItems = append([]mcp.Content{mcp.TextContent{Type: "text", Text: resultText}}, contentItems...)
+	contentItems = append([]mcp.Content{mcp.TextContent{Type: "text", Text: strings.TrimSpace(resultText)}}, contentItems...)
+	if gcsSavedURI != "" {
+		contentItems = common.AppendMediaContent(contentItems, []common.MediaResult{
+			{
+				GCSURI:      gcsSavedURI,
+				MimeType:    mimeType,
+				Description: fmt.Sprintf("Gemini TTS synthesized audio (%s)", voiceName),
+			},
+		})
+	}
 
 	return &mcp.CallToolResult{Content: contentItems}, nil
 }

@@ -34,6 +34,13 @@
           "isSecret": false
         },
         {
+          "name": "GENMEDIA_BUCKET",
+          "description": "Optional default GCS bucket URI (e.g., gs://my-bucket/outputs) for saving synthesized audio under chirp3_outputs/.",
+          "isRequired": false,
+          "format": "string",
+          "isSecret": false
+        },
+        {
           "name": "GOOGLE_APPLICATION_CREDENTIALS",
           "description": "Path inside the container to mounted Google Cloud ADC or service account JSON.",
           "isRequired": false,

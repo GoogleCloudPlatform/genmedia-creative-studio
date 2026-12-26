@@ -12,7 +12,7 @@ This document lists environment variables used by the MCP servers in this reposi
 | `<PREFIX>_LOCATION` | No | Server-specific override for location (e.g., `CHIRP3_LOCATION=eu`). | None | All |
 | `ALLOW_UNSAFE_MODELS` | No | Optional (`true`/`false`). Allows users to bypass strict local model constraint validation to test experimental or pre-release model strings. | `false` | Veo, Gemini, NanoBanana, Lyria |
 | `ENABLE_OPTIONAL_HEADER_CAPTURE` | No | Optional (`true`/`false`). Intended for internal debugging. Injects raw Bearer token to capture `x-goog-sherlog-link`. | `false` | Gemini, NanoBanana, Lyria |
-| `GENMEDIA_BUCKET` | No | A default GCS bucket to use for outputs if one isn't specified in a tool request. For NanoBanana, generated images fall back to `<bucket>/nanobanana_outputs/`; for Omni, generated videos fall back to `<bucket>/omni_outputs/`. | None | All |
+| `GENMEDIA_BUCKET` | No | A default GCS bucket to use for outputs if one isn't specified in a tool request. Default subfolders: `<bucket>/nanobanana_outputs/`, `<bucket>/omni_outputs/`, `<bucket>/veo_outputs/`, `<bucket>/gemini_outputs/`, `<bucket>/gemini_tts_outputs/`, `<bucket>/chirp3_outputs/`, `<bucket>/transcribe_outputs/`. | None | All |
 | `NANOBANANA_SIGNED_URL_EXPIRY_HOURS` | No | Validity (hours) of the V4 signed HTTPS URL returned for each uploaded image. Clamped to `168` (V4 max); `0` disables signed-URL generation (the `gs://` URI is still returned). Signing under ADC without a private key needs `roles/iam.serviceAccountTokenCreator` on the runtime SA (non-fatal if absent). | `24` | NanoBanana |
 | `OMNI_SIGNED_URL_EXPIRY_HOURS` | No | Validity (hours) of the V4 signed HTTPS URL returned for each uploaded video. Clamped to `168` (V4 max); `0` disables signed-URL generation (the `gs://` URI is still returned). Signing under ADC without a private key needs `roles/iam.serviceAccountTokenCreator` on the runtime SA (non-fatal if absent). | `24` | Omni |
 | `VERTEX_API_ENDPOINT` | No | Overrides the Base URL of the Vertex AI client for testing against staging, preview, or sandbox environments. | None | Veo, Gemini, NanoBanana, Lyria |
@@ -23,4 +23,4 @@ This document lists environment variables used by the MCP servers in this reposi
 | `PORT` | No | Specifies the port for the `http` transport. | `8080` | All |
 | `OTEL_ENABLED` | No | Enables OpenTelemetry tracing when set to `true`. | `false` | All |
 
-*\*Note: `mcp-chirp3-go` dynamically falls back to `global` if it detects the default `us-central1` region, as Chirp3-HD does not support that region.*
+*\*Note: `mcp-chirp3-go` automatically maps `us-central1` to `us` (`us-texttospeech.googleapis.com:443`), and falls back to `global` for any other unsupported region.*

@@ -150,6 +150,50 @@ func TestParseTranscribeToolArgs(t *testing.T) {
 	}
 }
 
+func TestParseTranscribeToolArgsWithConfigGenmediaBucket(t *testing.T) {
+	t.Run("falls back to GENMEDIA_BUCKET/transcribe_outputs/", func(t *testing.T) {
+		got, err := ParseTranscribeToolArgsWithConfig(
+			map[string]any{"input_audio": "/tmp/sample.wav"},
+			&Config{GenmediaBucket: "gs://my-default-bucket/"},
+		)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if got.GCSBucketURI != "gs://my-default-bucket/transcribe_outputs/" {
+			t.Errorf("GCSBucketURI = %q, want %q", got.GCSBucketURI, "gs://my-default-bucket/transcribe_outputs/")
+		}
+	})
+
+	t.Run("explicit gcs_bucket_uri wins over GENMEDIA_BUCKET", func(t *testing.T) {
+		got, err := ParseTranscribeToolArgsWithConfig(
+			map[string]any{
+				"input_audio":    "/tmp/sample.wav",
+				"gcs_bucket_uri": "explicit-bucket/custom/",
+			},
+			&Config{GenmediaBucket: "my-default-bucket"},
+		)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if got.GCSBucketURI != "gs://explicit-bucket/custom/" {
+			t.Errorf("GCSBucketURI = %q, want %q", got.GCSBucketURI, "gs://explicit-bucket/custom/")
+		}
+	})
+
+	t.Run("empty GENMEDIA_BUCKET leaves GCSBucketURI empty", func(t *testing.T) {
+		got, err := ParseTranscribeToolArgsWithConfig(
+			map[string]any{"input_audio": "/tmp/sample.wav"},
+			&Config{},
+		)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if got.GCSBucketURI != "" {
+			t.Errorf("GCSBucketURI = %q, want empty", got.GCSBucketURI)
+		}
+	})
+}
+
 func TestBuildTranscribeConfig(t *testing.T) {
 	p := TranscribeParams{
 		LanguageCodes:    []string{"en-US"},

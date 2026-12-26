@@ -44,7 +44,7 @@ func geminiTranscribeHandler(client *genai.Client, ctx context.Context, request 
 	ctx, span := tr.Start(ctx, "gemini_transcribe")
 	defer span.End()
 
-	parsed, err := common.ParseTranscribeToolArgs(request.GetArguments())
+	parsed, err := common.ParseTranscribeToolArgsWithConfig(request.GetArguments(), appConfig)
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}

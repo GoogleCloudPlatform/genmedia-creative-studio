@@ -41,6 +41,25 @@ func validateGeminiImageParams(info common.GeminiImageModelInfo, model, aspectRa
 	return common.ValidateGeminiImageParams(info, model, aspectRatio, imageSize)
 }
 
+// resolveGeminiImageGCSDestination resolves the GCS upload destination from
+// explicit gcs_bucket_uri (or legacy aliases bucket/output_gcs_bucket), falling
+// back to "<GENMEDIA_BUCKET>/gemini_outputs/" when configured.
+func resolveGeminiImageGCSDestination(args map[string]any, cfg *common.Config) (gcsOutputURI, gcsBucketName, gcsObjectPrefix string, err error) {
+	gcsURI := common.ResolveGCSBucketURI(args, "bucket", "output_gcs_bucket")
+	if gcsURI == "" && cfg != nil && strings.TrimSpace(cfg.GenmediaBucket) != "" {
+		gcsURI = strings.TrimSuffix(strings.TrimSpace(cfg.GenmediaBucket), "/") + "/gemini_outputs/"
+	}
+	if gcsURI == "" {
+		return "", "", "", nil
+	}
+	gcsOutputURI = common.EnsureGCSPathPrefix(gcsURI)
+	gcsBucketName, gcsObjectPrefix, err = common.ParseGCSPrefix(gcsOutputURI)
+	if err != nil {
+		return "", "", "", fmt.Errorf("invalid gcs_bucket_uri: %w", err)
+	}
+	return gcsOutputURI, gcsBucketName, gcsObjectPrefix, nil
+}
+
 func geminiGenerateContentHandler(client *genai.Client, ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	tr := otel.Tracer(serviceName)
 	ctx, span := tr.Start(ctx, "gemini_generate_content")
@@ -54,15 +73,9 @@ func geminiGenerateContentHandler(client *genai.Client, ctx context.Context, req
 
 	outputDir := common.ResolveOutputDirectory(request.GetArguments(), "output_local_dir", "local_path")
 
-	gcsOutputURI := ""
-	gcsBucketName := ""
-	gcsObjectPrefix := ""
-	if gcsURI := common.ResolveGCSBucketURI(request.GetArguments(), "bucket", "output_gcs_bucket"); gcsURI != "" {
-		gcsOutputURI = common.EnsureGCSPathPrefix(gcsURI)
-		gcsBucketName, gcsObjectPrefix, err = common.ParseGCSPrefix(gcsOutputURI)
-		if err != nil {
-			return mcp.NewToolResultError(fmt.Sprintf("invalid gcs_bucket_uri: %v", err)), nil
-		}
+	gcsOutputURI, gcsBucketName, gcsObjectPrefix, err := resolveGeminiImageGCSDestination(request.GetArguments(), appConfig)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
 	}
 
 	span.SetAttributes(

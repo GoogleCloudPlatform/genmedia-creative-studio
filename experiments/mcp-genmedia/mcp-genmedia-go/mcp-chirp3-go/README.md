@@ -8,7 +8,7 @@ The following tools are exposed by this server:
 
 ### 1. `chirp_tts`
 
-*   **Description**: Synthesizes speech from text using Google Cloud TTS with Chirp3-HD voices. Returns audio data and optionally saves it locally.
+*   **Description**: Synthesizes speech from text using Google Cloud TTS with Chirp3-HD voices. Saves audio locally and/or to GCS (falling back to `GENMEDIA_BUCKET/chirp3_outputs/` if set) with an MCP `resource_link`, or returns inline base64 audio.
 *   **Handler**: `chirpTTSHandler`
 *   **Parameters**:
     *   `text` (string, required): The text to synthesize into speech.
@@ -17,7 +17,8 @@ The following tools are exposed by this server:
     *   `output_filename` (string, optional): Full base name for the output WAV file, e.g. `greeting.wav`. The extension is forced to `.wav`. Takes precedence over `output_filename_prefix` (which only supplies a prefix). See [Naming Outputs](../README.md#naming-outputs-output_filename).
     *   `output_filename_prefix` (string, optional): **Deprecated — prefer `output_filename`.** A prefix for the output WAV filename if saving locally. A timestamp and .wav extension will be appended. Still accepted for backward compatibility.
         *   Default: `"chirp_audio"`
-    *   `output_directory` (string, optional): If provided, specifies a local directory to save the generated audio file to. Filenames will be generated automatically using the prefix. If not provided, audio data is returned in the response.
+    *   `output_directory` (string, optional): If provided, specifies a local directory to save the generated audio file to. Filenames will be generated automatically using the prefix. If neither `output_directory` nor `gcs_bucket_uri` (or `GENMEDIA_BUCKET`) is set, audio data is returned in the response.
+    *   `gcs_bucket_uri` (string, optional): GCS URI prefix to store the synthesized audio (e.g., `your-bucket/audio/`). Falls back to `GENMEDIA_BUCKET/chirp3_outputs/` if set. Emits an MCP `resource_link` for the uploaded `gs://` URI.
     *   `pronunciations` (array of strings, optional): An array of custom pronunciations. Each item should be a string in the format 'phrase:phonetic_representation' (e.g., 'tomato:təˈmeɪtoʊ'). All items must use the same encoding specified by `pronunciation_encoding`.
     *   `pronunciation_encoding` (string, optional, enum: "ipa", "xsampa"): The phonetic encoding used for the `pronunciations` array.
         *   Default: `"ipa"`
@@ -39,6 +40,7 @@ The tool utilizes the following environment variables:
     *   Default: `"global"` (Note: if you inherit `"us-central1"` from a generic `.env` file, the server will automatically map it to `"us"` or `"global"` to prevent errors, as Chirp3-HD does not support `us-central1`).
     *   **Fallback**: `LOCATION` is also supported as a fallback for `GOOGLE_CLOUD_LOCATION`.
     *   **Override**: You can override this globally for this specific server by setting `CHIRP3_LOCATION`.
+*   `GENMEDIA_BUCKET` (string, optional): Default Google Cloud Storage bucket for synthesized audio outputs when `gcs_bucket_uri` is not provided (`gs://<GENMEDIA_BUCKET>/chirp3_outputs/`).
 *   `PORT` (string, for HTTP/SSE transport): The port for the server to listen on if using HTTP or SSE transport.
     *   Default for HTTP: `"8080"` (from `getEnv` call in `main` for HTTP).
     *   Default for SSE: `"8081"` (if `-p` flag is not used and transport is `sse`). The `-p` flag can override this.

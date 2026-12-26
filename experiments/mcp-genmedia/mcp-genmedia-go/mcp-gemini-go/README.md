@@ -25,10 +25,10 @@ Generates content (text and/or images) based on a multimodal prompt.
 - `store_interaction` (boolean, optional, Nano Banana 3): Persists the interaction server-side for 7 days and returns an `Interaction ID` for multi-turn editing.
 - `previous_interaction_id` (string, optional, Nano Banana 3): Chains a follow-up edit turn onto a prior stored interaction ID without resending image bytes.
 - `output_directory` (string, optional): Local directory to save any generated image(s) to. When neither `output_directory` nor `gcs_bucket_uri` is set, raster image(s) are returned in the response as base64 `image` content; editable `image/svg+xml` outputs from `task="svg_layering"` are omitted inline with a note (their companion preview PNG is still returned inline).
-- `gcs_bucket_uri` (string, optional): GCS URI prefix to store any generated images.
+- `gcs_bucket_uri` (string, optional): GCS URI prefix to store any generated images. Falls back to `GENMEDIA_BUCKET/gemini_outputs/` if set.
 - `output_filename` (string, optional): Base name for the output(s), e.g. `hero.png`. The extension is forced to the true output type (`.svg` and `.png` extensions are preserved cleanly for `task="svg_layering"`) and, when more than one image is generated, a `_1..n` suffix is inserted before the extension. Applied identically to local files and GCS objects. See [Naming Outputs](../README.md#naming-outputs-output_filename).
 
-When `gcs_bucket_uri` is set, `gemini_image_generation` appends one MCP `resource_link` content item per uploaded image (`uri` = the `gs://` URI, plus `name`, `mimeType`, and a 1-based `description`); the text summary is unchanged. This applies to image generation only — `gemini_audio_tts` does **not** emit resource links. See [Resource Links for GCS Outputs](../README.md#resource-links-for-gcs-outputs).
+When `gcs_bucket_uri` (or `GENMEDIA_BUCKET`) is set, `gemini_image_generation` and `gemini_audio_tts` append one MCP `resource_link` content item per uploaded artifact (`uri` = the `gs://` URI, plus `name`, `mimeType`, and `description`); the text summary is unchanged. See [Resource Links for GCS Outputs](../README.md#resource-links-for-gcs-outputs).
 
 ### `gemini_audio_tts`
 
@@ -58,6 +58,7 @@ The result text includes **prompt advisories** when the input uses a pattern tha
 - `language_code` (string, optional): 3.8 detects the language automatically. Older models default to `en-US`.
 - `audio_encoding` (string, optional): Defaults to `LINEAR16` (WAV).
 - `output_directory` (string, optional): Local directory to save the generated audio file to.
+- `gcs_bucket_uri` (string, optional): GCS URI prefix to store the synthesized audio (e.g. `your-bucket/audio/`). Falls back to `GENMEDIA_BUCKET/gemini_tts_outputs/` if set. Emits an MCP `resource_link` for the uploaded `gs://` URI.
 - `output_filename` (string, optional): Full base name for the output file, e.g. `greeting.wav`. The extension is forced to match `audio_encoding`. Takes precedence over `output_filename_prefix` (which only supplies a prefix). See [Naming Outputs](../README.md#naming-outputs-output_filename).
 - `output_filename_prefix` (string, optional): **Deprecated — prefer `output_filename`.** Still accepted for backward compatibility.
 

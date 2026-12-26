@@ -28,14 +28,7 @@
         },
         {
           "name": "LOCATION",
-          "description": "Cloud TTS region for Chirp 3 HD voices (falls back to 'global' if 'us-central1').",
-          "isRequired": false,
-          "format": "string",
-          "isSecret": false
-        },
-        {
-          "name": "GENMEDIA_BUCKET",
-          "description": "Optional GCS bucket URI (e.g., gs://my-bucket/outputs) for saving synthesized audio.",
+          "description": "Cloud TTS region for Chirp 3 HD voices (maps 'us-central1' to 'us'; falls back to 'global' if unsupported).",
           "isRequired": false,
           "format": "string",
           "isSecret": false

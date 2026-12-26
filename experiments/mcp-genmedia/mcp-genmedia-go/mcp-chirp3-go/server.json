@@ -1,36 +1,44 @@
 {
-  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-07-09/server.schema.json",
-  "name": "io.github.GoogleCloudPlatform/genmedia-creative-studio-mcp-chirp3-go",
-  "description": "An MCP server for Text-to-Speech (TTS) synthesis using Google Cloud TTS with Chirp3-HD voices.",
-  "status": "active",
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.GoogleCloudPlatform/genmedia-chirp3",
+  "title": "GenMedia Chirp 3 HD",
+  "description": "Text-to-speech synthesis with Google Cloud Chirp 3 HD voices.",
+  "websiteUrl": "https://googlecloudplatform.github.io/genmedia-creative-studio/experiments/mcp-genmedia/mcp-chirp3-go/",
   "repository": {
-    "url": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio.git",
-    "source": "github"
+    "url": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio",
+    "source": "github",
+    "subfolder": "experiments/mcp-genmedia/mcp-genmedia-go/mcp-chirp3-go"
   },
   "version": "3.27.1",
   "packages": [
     {
-      "registry_type": "go",
-      "registry_base_url": "https://pkg.go.dev",
-      "identifier": "github.com/GoogleCloudPlatform/genmedia-creative-studio/experiments/mcp-genmedia/mcp-genmedia-go/mcp-chirp3-go",
-      "version": "3.27.1",
+      "registryType": "oci",
+      "identifier": "ghcr.io/googlecloudplatform/genmedia-chirp3:3.27.1",
+      "runtimeHint": "docker",
       "transport": {
         "type": "stdio"
       },
-      "environment_variables": [
+      "environmentVariables": [
         {
+          "name": "GOOGLE_CLOUD_PROJECT",
           "description": "Your Google Cloud project ID.",
-          "is_required": true,
+          "isRequired": true,
           "format": "string",
-          "is_secret": false,
-          "name": "GOOGLE_CLOUD_PROJECT"
+          "isSecret": false
         },
         {
-          "description": "The Google Cloud region for the APIs (e.g., `us-central1`).",
-          "is_required": false,
+          "name": "LOCATION",
+          "description": "Cloud TTS region for Chirp 3 HD voices (maps 'us-central1' to 'us'; falls back to 'global' if unsupported).",
+          "isRequired": false,
           "format": "string",
-          "is_secret": false,
-          "name": "LOCATION"
+          "isSecret": false
+        },
+        {
+          "name": "GOOGLE_APPLICATION_CREDENTIALS",
+          "description": "Path inside the container to mounted Google Cloud ADC or service account JSON.",
+          "isRequired": false,
+          "format": "filepath",
+          "isSecret": false
         }
       ]
     }

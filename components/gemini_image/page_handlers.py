@@ -21,6 +21,7 @@ import mesop as me
 from common.analytics import analytics_logger, log_ui_click
 from common.storage import store_to_gcs
 from common.utils import create_display_url, https_url_to_gcs_uri
+from components.gemini_image.events import transition_nb_state
 from components.gemini_image.generation import generate_and_save
 from components.gemini_image.state_helpers import (
     clear_generated_outputs,
@@ -31,6 +32,8 @@ from components.gemini_image.state_helpers import (
 )
 from components.library.events import LibrarySelectionChangeEvent
 from config.gemini_image_models import (
+    DEFAULT_GEMINI_IMAGE_MODEL_NAME,
+    GEMINI_IMAGE_MODELS,
     NB3_MASK_EDIT_SIZES,
     NB3_SVG_LAYERING_SIZES,
     get_gemini_image_model_config,
@@ -426,10 +429,20 @@ def on_continue_click(e: me.ClickEvent):
         return
 
     model_cfg = get_gemini_image_model_config(state.selected_model)
+    has_multiple_results = len(state.generated_image_urls) > 1
+
+    # Always clear stale mask edit state and suggested transformations when continuing.
+    state.mask_base_image_gcs_uri = ""
+    state.mask_base_image_display_url = ""
+    reset_mask_strokes(state)
+    state.show_mask_editor_canvas = True
+    state.suggested_transformations = []
+
     if (
         model_cfg is not None
         and model_cfg.supports_interactions
         and state.active_interaction_id
+        and not has_multiple_results
     ):
         state.nb_mode = "generate"
         state.is_chained_followup = True
@@ -438,11 +451,10 @@ def on_continue_click(e: me.ClickEvent):
         state.uploaded_image_display_urls = []
     else:
         gcs_uri = https_url_to_gcs_uri(state.selected_image_url)
+        clear_interaction_chain(state)
         state.nb_mode = "generate"
         state.uploaded_image_gcs_uris = [gcs_uri]
         state.uploaded_image_display_urls = [create_display_url(gcs_uri)]
-        state.is_chained_followup = False
-        state.chained_preview_url = ""
 
     if not state.image_size:
         state.image_size = (
@@ -478,45 +490,64 @@ def close_info_dialog(e: me.ClickEvent):
     yield
 
 
+def _find_model_for_mode(mode_param: str) -> str | None:
+    """Return a model name capable of running ``mode_param``, preferring the NB3 default."""
+    default_cfg = get_gemini_image_model_config(DEFAULT_GEMINI_IMAGE_MODEL_NAME)
+    if (
+        default_cfg
+        and default_cfg.supports_interactions
+        and (mode_param != "mask_edit" or default_cfg.supports_mask_edit)
+    ):
+        return default_cfg.model_name
+    for cfg in GEMINI_IMAGE_MODELS:
+        if cfg.supports_interactions and (
+            mode_param != "mask_edit" or cfg.supports_mask_edit
+        ):
+            return cfg.model_name
+    return None
+
+
 def on_load(e: me.LoadEvent):
     """Handle initial page load query parameters (?mode=...&image_uri=...)."""
     state = me.state(PageState)
     mode_param = me.query_params.get("mode")
-    if mode_param in ("upscale", "svg_layering", "mask_edit"):
-        model_cfg = get_gemini_image_model_config(state.selected_model)
-        if model_cfg and model_cfg.supports_interactions:
-            if mode_param != "mask_edit" or model_cfg.supports_mask_edit:
-                state.nb_mode = mode_param
-                state.use_custom_dimensions = False
-                if (
-                    mode_param == "upscale"
-                    and state.image_size not in model_cfg.supported_upscale_sizes
-                ):
-                    state.image_size = "4K"
-                elif (
-                    mode_param == "svg_layering"
-                    and state.image_size not in NB3_SVG_LAYERING_SIZES
-                ):
-                    state.image_size = NB3_SVG_LAYERING_SIZES[0]
-                elif mode_param == "mask_edit":
-                    if state.image_size not in NB3_MASK_EDIT_SIZES:
-                        state.image_size = ""
-                    state.show_mask_editor_canvas = True
-
     image_uri = me.query_params.get("image_uri")
+
+    final_gcs_uri = ""
     if image_uri:
         final_gcs_uri = image_uri
         if image_uri.startswith("https://"):
             base_url = image_uri.split("?")[0]
             final_gcs_uri = https_url_to_gcs_uri(base_url)
 
-        if state.nb_mode == "mask_edit" and final_gcs_uri:
-            if not final_gcs_uri.split("?", 1)[0].lower().endswith(".svg"):
-                state.mask_base_image_gcs_uri = final_gcs_uri
-                state.mask_base_image_display_url = create_display_url(final_gcs_uri)
-                reset_mask_strokes(state)
-                state.show_mask_editor_canvas = True
-        elif final_gcs_uri and final_gcs_uri not in state.uploaded_image_gcs_uris:
-            state.uploaded_image_gcs_uris.append(final_gcs_uri)
-            state.uploaded_image_display_urls.append(create_display_url(final_gcs_uri))
+    if mode_param in ("upscale", "svg_layering", "mask_edit"):
+        model_cfg = get_gemini_image_model_config(state.selected_model)
+        needs_upgrade = (
+            model_cfg is None
+            or not model_cfg.supports_interactions
+            or (mode_param == "mask_edit" and not model_cfg.supports_mask_edit)
+        )
+        if needs_upgrade:
+            capable_model = _find_model_for_mode(mode_param)
+            if capable_model:
+                state.selected_model = capable_model
+                model_cfg = get_gemini_image_model_config(capable_model)
+        if (
+            model_cfg
+            and model_cfg.supports_interactions
+            and (mode_param != "mask_edit" or model_cfg.supports_mask_edit)
+        ):
+            transition_nb_state(
+                state,
+                next_mode=mode_param,
+                source_image_uri=final_gcs_uri or None,
+                clear_chain=True,
+            )
+    elif final_gcs_uri or mode_param == "generate":
+        transition_nb_state(
+            state,
+            next_mode="generate",
+            source_image_uri=final_gcs_uri or None,
+            clear_chain=True,
+        )
     yield

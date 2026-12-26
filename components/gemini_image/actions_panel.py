@@ -220,7 +220,12 @@ def image_presets_panel(
                     style=CHIP_STYLE,
                 )
 
-    if state.suggested_transformations:
+    if (
+        not is_upscale_mode
+        and not is_svg_mode
+        and not is_mask_edit_mode
+        and state.suggested_transformations
+    ):
         with me.box(
             style=me.Style(
                 display="flex",

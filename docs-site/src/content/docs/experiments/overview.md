@@ -8,7 +8,7 @@ The experimental folder contains stand-alone applications, demos, and features n
 
 * [Veo Variations](/genmedia-creative-studio/experiments/veo-variations) - Generates creative variations of a video concept and evaluates them technically using Nano Banana, Gemini, and Veo 3.1 Lite.
 * [Countdown Workflow](/genmedia-creative-studio/experiments/countdown-workflow) - An automated two-stage pipeline to create branded countdown videos.
-* [Creative GenMedia Workflow](/genmedia-creative-studio/experiments/creative-genmedia-workflow) - A workflow which takes various inputs to create prompts for Veo 3, plus a showcase of output videos.
+* [Creative GenMedia Workflow (Archived)](/genmedia-creative-studio/experiments/creative-genmedia-workflow) - Archived standalone workflow demo for generating prompts for Veo 3 with a showcase of output videos.
 * [Run, Veo, Run](/genmedia-creative-studio/experiments/run-veo-run) - A near-real time, multimodal video extension and generation experiment.
 
 ## Prompting Techniques

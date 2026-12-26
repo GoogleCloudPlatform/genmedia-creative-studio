@@ -157,7 +157,7 @@ export default defineConfig({
 								{ label: 'Veo Variations', slug: 'experiments/veo-variations' },
 								{ label: 'Run Veo Run', slug: 'experiments/run-veo-run' },
 								{ label: 'Countdown Workflow', slug: 'experiments/countdown-workflow' },
-								{ label: 'Creative GenMedia Workflow', slug: 'experiments/creative-genmedia-workflow' },
+								{ label: 'Creative GenMedia Workflow (Archived)', slug: 'experiments/creative-genmedia-workflow' },
 								{ label: 'Veo Genetic Prompt Optimizer', slug: 'experiments/veo-genetic-prompt-optimizer' },
 								{ label: 'Veo 3 Character Consistency', slug: 'experiments/veo3-character-consistency' },
 								{ label: 'Veo 3 Item Consistency', slug: 'experiments/veo3-item-consistency' },

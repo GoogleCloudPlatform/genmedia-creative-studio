@@ -103,7 +103,7 @@ The [`experiments/`](https://github.com/GoogleCloudPlatform/genmedia-creative-st
   ```bash
   curl -sL https://raw.githubusercontent.com/GoogleCloudPlatform/genmedia-creative-studio/main/experiments/mcp-genmedia/mcp-genmedia-go/install-online.sh | bash
   ```
-- **Video & Multimodal Pipelines:** [Veo Variations](/genmedia-creative-studio/experiments/veo-variations/), [Run Veo Run](/genmedia-creative-studio/experiments/run-veo-run/), [Countdown Workflow](/genmedia-creative-studio/experiments/countdown-workflow/), [Creative GenMedia Workflow](/genmedia-creative-studio/experiments/creative-genmedia-workflow/), [Storycraft](https://github.com/mblanc/storycraft)
+- **Video & Multimodal Pipelines:** [Veo Variations](/genmedia-creative-studio/experiments/veo-variations/), [Run Veo Run](/genmedia-creative-studio/experiments/run-veo-run/), [Countdown Workflow](/genmedia-creative-studio/experiments/countdown-workflow/), [Storycraft](https://github.com/mblanc/storycraft)
 - **Prompting & Consistency:** [Promptlandia](/genmedia-creative-studio/experiments/promptlandia/), [Veo Genetic Prompt Optimizer](/genmedia-creative-studio/experiments/veo-genetic-prompt-optimizer/), [Veo 3 Character Consistency](/genmedia-creative-studio/experiments/veo3-character-consistency/), [Veo 3 Item Consistency](/genmedia-creative-studio/experiments/veo3-item-consistency/)
 - **Image, Brand & Voice:** [Product Recontextualization](/genmedia-creative-studio/experiments/imagen_product_recontext/), [Virtual Try-On](/genmedia-creative-studio/experiments/vto/), [Brand Consistency](/genmedia-creative-studio/experiments/brand_consistency/)
 

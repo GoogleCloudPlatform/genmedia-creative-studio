@@ -7,10 +7,10 @@ on:
         description: "MCP server(s) under experiments/mcp-genmedia/mcp-genmedia-go/ to build/publish"
         required: true
         type: choice
-        default: "all-wave2"
+        default: "all-published"
         options:
-          - "all-wave2"
           - "all-published"
+          - "mcp-chirp3-go"
           - "mcp-nanobanana-go"
           - "mcp-omni-go"
           - "mcp-veo-go"
@@ -49,13 +49,10 @@ jobs:
         run: |
           set -euo pipefail
           case "$SERVER_DIR" in
-            all-wave2)
-              servers='["mcp-omni-go","mcp-veo-go","mcp-lyria-go","mcp-gemini-go","mcp-gemini-transcribe-go"]'
-              ;;
             all-published)
-              servers='["mcp-nanobanana-go","mcp-omni-go","mcp-veo-go","mcp-lyria-go","mcp-gemini-go","mcp-gemini-transcribe-go"]'
+              servers='["mcp-nanobanana-go","mcp-omni-go","mcp-veo-go","mcp-lyria-go","mcp-gemini-go","mcp-gemini-transcribe-go","mcp-chirp3-go"]'
               ;;
-            mcp-nanobanana-go|mcp-omni-go|mcp-veo-go|mcp-lyria-go|mcp-gemini-go|mcp-gemini-transcribe-go)
+            mcp-nanobanana-go|mcp-omni-go|mcp-veo-go|mcp-lyria-go|mcp-gemini-go|mcp-gemini-transcribe-go|mcp-chirp3-go)
               servers="[\"${SERVER_DIR}\"]"
               ;;
             *)

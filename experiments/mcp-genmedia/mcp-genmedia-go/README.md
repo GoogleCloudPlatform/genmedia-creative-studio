@@ -6,6 +6,31 @@ These servers enable MCP clients (such as AI agents or other applications) to le
 
 ## Getting Started: Installation
 
+### Official MCP Registry & Docker (OCI)
+
+Seven servers are published in the [Official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=GoogleCloudPlatform/genmedia) as public multi-arch (`linux/amd64`, `linux/arm64`) STDIO container images on GHCR — no Go toolchain or local binary downloads required:
+
+*   `io.github.GoogleCloudPlatform/genmedia-nanobanana` → `ghcr.io/googlecloudplatform/genmedia-nanobanana:latest`
+*   `io.github.GoogleCloudPlatform/genmedia-gemini-omni` → `ghcr.io/googlecloudplatform/genmedia-gemini-omni:latest`
+*   `io.github.GoogleCloudPlatform/genmedia-veo` → `ghcr.io/googlecloudplatform/genmedia-veo:latest`
+*   `io.github.GoogleCloudPlatform/genmedia-lyria` → `ghcr.io/googlecloudplatform/genmedia-lyria:latest`
+*   `io.github.GoogleCloudPlatform/genmedia-gemini` → `ghcr.io/googlecloudplatform/genmedia-gemini:latest`
+*   `io.github.GoogleCloudPlatform/genmedia-gemini-transcribe` → `ghcr.io/googlecloudplatform/genmedia-gemini-transcribe:latest`
+*   `io.github.GoogleCloudPlatform/genmedia-chirp3` → `ghcr.io/googlecloudplatform/genmedia-chirp3:latest`
+
+Quick STDIO smoke test (swap the image name for any server above):
+
+```bash
+echo '{"jsonrpc":"2.0","method":"tools/list","id":1}' | \
+  docker run -i --rm \
+    -e GOOGLE_CLOUD_PROJECT="$(gcloud config get project)" \
+    -e GOOGLE_APPLICATION_CREDENTIALS=/creds/adc.json \
+    -v "${HOME}/.config/gcloud/application_default_credentials.json:/creds/adc.json:ro" \
+    ghcr.io/googlecloudplatform/genmedia-nanobanana:latest | jq .
+```
+
+To persist outputs locally from a container, bind-mount a host folder to `/app/output` (`MCP_OUTPUT_ROOT` defaults to `/app/output` inside the image) or set `GENMEDIA_BUCKET` to upload outputs directly to Google Cloud Storage.
+
 ### Easy Installation (Pre-compiled Binaries)
 
 For the fastest setup without needing the Go toolchain installed, you can use our online installer script. This script automatically detects your operating system and architecture, downloads the latest pre-compiled binaries from GitHub Releases, and places them in your `~/.local/bin` directory.
@@ -157,7 +182,7 @@ This repository provides AI application samples for:
 *   **`mcp-chirp3-go`**:
     *   Offers Text-to-Speech (TTS) synthesis using Google Cloud TTS with Chirp3-HD voices.
     *   Tools: `chirp_tts` for synthesis (with custom pronunciation support) and `list_chirp_voices` for discovering available voices.
-    *   Audio can be returned as base64 data or saved to a local directory.
+    *   Audio can be saved to GCS (`gcs_bucket_uri` or `GENMEDIA_BUCKET/chirp3_outputs/` with MCP `resource_link`), saved to a local directory, or returned as inline base64 data.
 
 *   **`mcp-gemini-go`**:
     *   Provides a multimodal interface to Google's Gemini models.

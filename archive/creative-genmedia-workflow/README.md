@@ -1,6 +1,9 @@
-# GenMedia Creative Workflow demo
+# GenMedia Creative Workflow Demo (Archived)
 
-The primary purpose of this demo is to showcase a tangible, end-to-end workflow that uses GenAI to solve a real-world creative challenge. It's designed to move beyond simple, one-off AI generations and demonstrate how a series of interconnected AI tools can be orchestrated to produce high-quality, on-brand creative media.
+> **Archived on 2026-12-26 (per [#2301](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/issues/2301), tracked in [#2244](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/issues/2244)).**
+> This standalone Mesop demo has been moved from `experiments/creative-genmedia-workflow/` to `archive/creative-genmedia-workflow/` with owner confirmation (`@mandieq`). It is no longer maintained and **does not run as-is**: `requirements.txt` was renamed to `requirements.txt.archived` to keep automated dependency scanners silent while preserving reference history.
+
+The primary purpose of this demo was to showcase a tangible, end-to-end workflow that used GenAI to solve a real-world creative challenge. It was designed to move beyond simple, one-off AI generations and demonstrate how a series of interconnected AI tools can be orchestrated to produce high-quality, on-brand creative media.
 
 The demo does the following:
 - Takes initial inputs - product details, images, brand guidelines, and a simple brief - and transforms them into a concrete creative output: a detailed video prompt ready for generation with a tool like [Veo 3](https://cloud.google.com/vertex-ai/generative-ai/docs/models#veo-models).
@@ -27,7 +30,7 @@ google-genai             1.20.0
 Requires the following environment variables:
 ```
 export PROJECT_ID=YOUR_PROJECT_ID
-export LOCATION=YOUR_LOCATION
+export LOCATION=global
 export BUCKET=YOUR_BUCKET
 ```
 Requires the following structure in your Google Cloud Storage bucket, where `inputs` contains images and a brand guidelines document you will use as input to the workflow and `outputs` contains sample output videos:

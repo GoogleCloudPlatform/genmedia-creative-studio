@@ -1,8 +1,12 @@
 ---
-title: "GenMedia Creative Workflow demo"
+title: "GenMedia Creative Workflow (Archived)"
 ---
 
-The primary purpose of this demo is to showcase a tangible, end-to-end workflow that uses GenAI to solve a real-world creative challenge. It's designed to move beyond simple, one-off AI generations and demonstrate how a series of interconnected AI tools can be orchestrated to produce high-quality, on-brand creative media.
+:::caution[Archived Experiment]
+**Archived on 2026-12-26** (per [#2301](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/issues/2301), tracked in [#2244](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/issues/2244)). Creative GenMedia Workflow has been moved to [`archive/creative-genmedia-workflow/`](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/tree/main/archive/creative-genmedia-workflow). Its code is preserved for historical reference only and does not build or run as-is.
+:::
+
+The primary purpose of this demo was to showcase a tangible, end-to-end workflow that used GenAI to solve a real-world creative challenge. It was designed to move beyond simple, one-off AI generations and demonstrate how a series of interconnected AI tools can be orchestrated to produce high-quality, on-brand creative media.
 
 The demo does the following:
 - Takes initial inputs - product details, images, brand guidelines, and a simple brief - and transforms them into a concrete creative output: a detailed video prompt ready for generation with a tool like [Veo 3](https://cloud.google.com/vertex-ai/generative-ai/docs/models#veo-models).

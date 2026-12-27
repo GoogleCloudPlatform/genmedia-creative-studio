@@ -52,9 +52,9 @@ The normal flow is:
 3. **Merge the release PR** when you want to cut the release (the human gate).
    On merge, release-please creates the tag **`mcp-v<version>`** and a GitHub
    Release with the changelog notes.
-4. **goreleaser publishes the binaries.** The `mcp-v*` tag triggers
-   `.github/workflows/mcp-release.yml`, which strips the `mcp-` prefix and runs
-   goreleaser, injecting `-X main.version={{.Version}}` from the tag.
+4. **goreleaser publishes the binaries and MCP Registry publishes the OCI servers.** The `mcp-v*` tag triggers both:
+   - `.github/workflows/mcp-release.yml`, which strips the `mcp-` prefix and runs goreleaser, injecting `-X main.version={{.Version}}` from the tag.
+   - `.github/workflows/mcp-registry-publish.yml`, which verifies the tag matches `VERSION`, builds and pushes multi-arch (`linux/amd64`, `linux/arm64`) STDIO OCI images to `ghcr.io/googlecloudplatform/genmedia-*`, and publishes each server's `server.json` to the Official MCP Registry (`registry.modelcontextprotocol.io`) via GitHub OIDC (`--skip-existing`). Manual `workflow_dispatch` remains available for onboarding new servers in two steps (`push_oci=true, publish_registry=false` first to confirm public GHCR pullability, then `push_oci=false, publish_registry=true`).
 
 ### Tag format and the goreleaser handoff
 
@@ -122,3 +122,7 @@ Starting mcp-veo-go MCP Server (Version: 3.10.0, Transport: stdio)
   `release-please-config.json` and `.release-please-manifest.json` at the repo
   root (root is release-please's required location for these two files; they are
   configuration only and do not version the core app).
+* **Step (c)** — Official MCP Registry + GHCR OCI automation:
+  the same `mcp-v*` tag automatically builds and pushes multi-arch STDIO OCI
+  images (`ghcr.io/googlecloudplatform/genmedia-*`) and publishes all enrolled
+  `server.json` manifests to `registry.modelcontextprotocol.io` via GitHub OIDC.

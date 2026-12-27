@@ -30,11 +30,49 @@ See the [Agent Skills](./skills/README.md) directory for more information on how
 
 ## Installation
 
-**Install MCP Servers:** For detailed installation instructions, including an easy-to-use installer script, please refer to the [Go Implementations README](./mcp-genmedia-go/README.md).
+**Install MCP Servers:** Choose between **Official MCP Registry / Docker (OCI)** containers (zero local Go toolchain, multi-arch `linux/amd64` + `linux/arm64`) or **Pre-compiled Binaries**. For full build and manual setup details, see the [Go Implementations README](./mcp-genmedia-go/README.md).
 
-### Easy Installation (Pre-compiled Binaries)
+### Option 1: Official MCP Registry & Docker (OCI)
 
-For the fastest setup without needing the Go toolchain installed, you can use our online installer script. This script automatically detects your operating system and architecture, downloads the latest pre-compiled binaries from GitHub Releases, and places them in your `~/.local/bin` directory.
+Seven GenMedia MCP servers are published in the [Official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=GoogleCloudPlatform/genmedia) and backed by public multi-arch images on GitHub Container Registry (`ghcr.io`):
+
+| Official MCP Registry Name | Multi-Arch OCI Image (`linux/amd64`, `linux/arm64`) | Capability |
+| :--- | :--- | :--- |
+| `io.github.GoogleCloudPlatform/genmedia-nanobanana` | `ghcr.io/googlecloudplatform/genmedia-nanobanana:latest` | Nano Banana (Gemini Image) generation & editing |
+| `io.github.GoogleCloudPlatform/genmedia-gemini-omni` | `ghcr.io/googlecloudplatform/genmedia-gemini-omni:latest` | Gemini Omni video + audio generation |
+| `io.github.GoogleCloudPlatform/genmedia-veo` | `ghcr.io/googlecloudplatform/genmedia-veo:latest` | Veo video generation |
+| `io.github.GoogleCloudPlatform/genmedia-lyria` | `ghcr.io/googlecloudplatform/genmedia-lyria:latest` | Lyria music generation |
+| `io.github.GoogleCloudPlatform/genmedia-gemini` | `ghcr.io/googlecloudplatform/genmedia-gemini:latest` | All-in-one Gemini (Image, TTS, Omni, Transcribe) |
+| `io.github.GoogleCloudPlatform/genmedia-gemini-transcribe` | `ghcr.io/googlecloudplatform/genmedia-gemini-transcribe:latest` | Gemini 3.5 Transcribe speech-to-text |
+| `io.github.GoogleCloudPlatform/genmedia-chirp3` | `ghcr.io/googlecloudplatform/genmedia-chirp3:latest` | Chirp 3 HD text-to-speech |
+
+Example `mcp_config.json` entry using Docker STDIO with local Google Cloud ADC mounted read-only (set `GENMEDIA_BUCKET` so generated media is uploaded to GCS automatically with MCP `resource_link`s):
+
+```json
+{
+  "mcpServers": {
+    "genmedia-nanobanana": {
+      "command": "docker",
+      "args": [
+        "run", "-i", "--rm",
+        "-e", "GOOGLE_CLOUD_PROJECT",
+        "-e", "GENMEDIA_BUCKET",
+        "-e", "GOOGLE_APPLICATION_CREDENTIALS=/creds/adc.json",
+        "-v", "${HOME}/.config/gcloud/application_default_credentials.json:/creds/adc.json:ro",
+        "ghcr.io/googlecloudplatform/genmedia-nanobanana:latest"
+      ],
+      "env": {
+        "GOOGLE_CLOUD_PROJECT": "your-gcp-project-id",
+        "GENMEDIA_BUCKET": "gs://your-genmedia-bucket"
+      }
+    }
+  }
+}
+```
+
+### Option 2: Easy Installation (Pre-compiled Binaries)
+
+For native local binaries without needing Docker or the Go toolchain installed, you can use our online installer script. This script automatically detects your operating system and architecture, downloads the latest pre-compiled binaries from GitHub Releases, and places them in your `~/.local/bin` directory.
 
 Run the following command in your terminal:
 

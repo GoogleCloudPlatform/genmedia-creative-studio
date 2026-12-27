@@ -32,7 +32,45 @@ See the [Agent Skills](./skills/) directory for more information on how to link 
 
 ## Installation
 
-**Install MCP Servers:** For detailed installation instructions, including an easy-to-use installer script, please refer to the [Go Implementations README](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/tree/main/experiments/mcp-genmedia/mcp-genmedia-go).
+**Install MCP Servers:** Choose between **Official MCP Registry / Docker (OCI)** containers (no Go toolchain required, multi-arch `linux/amd64` + `linux/arm64`) or **Pre-compiled Binaries**. For source builds and manual Go workspace setup, refer to the [Go Implementations README](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/tree/main/experiments/mcp-genmedia/mcp-genmedia-go).
+
+### Official MCP Registry & Docker (OCI)
+
+Seven GenMedia MCP servers are listed in the [Official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=GoogleCloudPlatform/genmedia) and published as public multi-arch (`linux/amd64`, `linux/arm64`) STDIO container images on GitHub Container Registry (`ghcr.io`):
+
+| Official MCP Registry Name | GHCR OCI Image | Capability |
+| :--- | :--- | :--- |
+| `io.github.GoogleCloudPlatform/genmedia-nanobanana` | `ghcr.io/googlecloudplatform/genmedia-nanobanana:latest` | Nano Banana (Gemini Image) generation & editing |
+| `io.github.GoogleCloudPlatform/genmedia-gemini-omni` | `ghcr.io/googlecloudplatform/genmedia-gemini-omni:latest` | Gemini Omni video + audio generation |
+| `io.github.GoogleCloudPlatform/genmedia-veo` | `ghcr.io/googlecloudplatform/genmedia-veo:latest` | Veo video generation |
+| `io.github.GoogleCloudPlatform/genmedia-lyria` | `ghcr.io/googlecloudplatform/genmedia-lyria:latest` | Lyria music generation |
+| `io.github.GoogleCloudPlatform/genmedia-gemini` | `ghcr.io/googlecloudplatform/genmedia-gemini:latest` | All-in-one Gemini (Image, TTS, Omni, Transcribe) |
+| `io.github.GoogleCloudPlatform/genmedia-gemini-transcribe` | `ghcr.io/googlecloudplatform/genmedia-gemini-transcribe:latest` | Gemini 3.5 Transcribe speech-to-text |
+| `io.github.GoogleCloudPlatform/genmedia-chirp3` | `ghcr.io/googlecloudplatform/genmedia-chirp3:latest` | Chirp 3 HD text-to-speech |
+
+Example `mcp_config.json` configuration running a server over Docker STDIO with Application Default Credentials mounted read-only (setting `GENMEDIA_BUCKET` automatically uploads generated media to GCS and emits MCP `resource_link`s; pin a specific semver tag such as `:3.28.0` for reproducible deployments):
+
+```json
+{
+  "mcpServers": {
+    "genmedia-nanobanana": {
+      "command": "docker",
+      "args": [
+        "run", "-i", "--rm",
+        "-e", "GOOGLE_CLOUD_PROJECT",
+        "-e", "GENMEDIA_BUCKET",
+        "-e", "GOOGLE_APPLICATION_CREDENTIALS=/creds/adc.json",
+        "-v", "${HOME}/.config/gcloud/application_default_credentials.json:/creds/adc.json:ro",
+        "ghcr.io/googlecloudplatform/genmedia-nanobanana:latest"
+      ],
+      "env": {
+        "GOOGLE_CLOUD_PROJECT": "your-gcp-project-id",
+        "GENMEDIA_BUCKET": "gs://your-genmedia-bucket"
+      }
+    }
+  }
+}
+```
 
 ### Easy Installation (Pre-compiled Binaries)
 
@@ -128,7 +166,7 @@ first-class resource rather than parsing it out of the text summary.
     *appended*; the existing text content is byte-for-byte identical to before this
     feature.
 
-**In scope:** Gemini Image, Veo, Lyria, Nanobanana, and Gemini Omni. **Out of scope:** Gemini TTS, Chirp 3, and AVTool do not emit
+**In scope:** Gemini Image, Gemini TTS, Chirp 3 HD, Veo, Lyria, Nanobanana, and Gemini Omni. **Out of scope:** AVTool does not emit
 `resource_link` items.
 
 ## Authentication

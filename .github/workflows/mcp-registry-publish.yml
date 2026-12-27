@@ -1,6 +1,9 @@
 name: Publish MCP Servers to Official MCP Registry
 
 on:
+  push:
+    tags:
+      - "mcp-v*"
   workflow_dispatch:
     inputs:
       server_dir:
@@ -28,6 +31,10 @@ on:
         type: boolean
         default: true
 
+concurrency:
+  group: mcp-registry-publish-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
@@ -45,7 +52,7 @@ jobs:
       - name: Select target MCP servers
         id: select
         env:
-          SERVER_DIR: ${{ inputs.server_dir }}
+          SERVER_DIR: ${{ github.event_name == 'push' && 'all-published' || inputs.server_dir }}
         run: |
           set -euo pipefail
           case "$SERVER_DIR" in
@@ -65,7 +72,7 @@ jobs:
 
   build-and-push-oci:
     needs: resolve-matrix
-    if: github.repository == 'GoogleCloudPlatform/genmedia-creative-studio' && inputs.push_oci == true
+    if: github.repository == 'GoogleCloudPlatform/genmedia-creative-studio' && (github.event_name == 'push' || inputs.push_oci == true)
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -84,10 +91,19 @@ jobs:
         id: meta
         env:
           SERVER_DIR: ${{ matrix.server_dir }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           server_json="${MCP_ROOT}/${SERVER_DIR}/server.json"
           version="$(tr -d '[:space:]' < "${MCP_ROOT}/VERSION")"
+          if [ "$EVENT_NAME" = "push" ]; then
+            tag_version="${REF_NAME#mcp-v}"
+            if [ "$tag_version" != "$version" ]; then
+              echo "Tag ${REF_NAME} (${tag_version}) does not match VERSION (${version})" >&2
+              exit 1
+            fi
+          fi
           server_name="$(jq -er '.name' "$server_json")"
           oci_id="$(jq -er '.packages[] | select(.registryType == "oci") | .identifier' "$server_json" | head -n 1)"
           image_repo="${oci_id%:*}"
@@ -132,7 +148,7 @@ jobs:
 
   publish-to-registry:
     needs: [resolve-matrix, build-and-push-oci]
-    if: always() && github.repository == 'GoogleCloudPlatform/genmedia-creative-studio' && needs.resolve-matrix.result == 'success' && (needs.build-and-push-oci.result == 'success' || needs.build-and-push-oci.result == 'skipped') && inputs.publish_registry == true
+    if: always() && github.repository == 'GoogleCloudPlatform/genmedia-creative-studio' && needs.resolve-matrix.result == 'success' && (needs.build-and-push-oci.result == 'success' || needs.build-and-push-oci.result == 'skipped') && (github.event_name == 'push' || inputs.publish_registry == true)
     runs-on: ubuntu-latest
     permissions:
       contents: read

@@ -51,6 +51,13 @@ mkdir -p ~/.gemini/antigravity/skills
 cp -r /path/to/this/repo/experiments/mcp-genmedia/skills/* ~/.gemini/antigravity/skills/
 ```
 
+### For Rovo CLI
+
+If `~/.rovo` exists, the interactive [source installer](../mcp-genmedia-go/install.sh)
+offers to copy the bundled skills to [Rovo CLI's personal skills directory](https://community.atlassian.com/forums/discussion/3315222/introducing-rovo-cli-beta)
+(`~/.rovo/skills`). Existing entries are skipped. The `--all` flag skips this prompt
+and leaves Rovo skills unchanged. Configure the MCP servers separately.
+
 ## Creating New Skills
 
 These skills follow the [Agent Skills Open Standard](https://agentskills.io). Each skill is a directory containing a `SKILL.md` file with YAML frontmatter.

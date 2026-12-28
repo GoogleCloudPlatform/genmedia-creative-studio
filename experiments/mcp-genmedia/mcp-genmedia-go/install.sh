@@ -168,6 +168,7 @@ check_gcp_services() {
 # Function to setup Agent Skills.
 #
 setup_agent_skills() {
+  local non_interactive="${1:-0}"
   SKILLS_DIR="$(cd "$(dirname "$0")/../skills" && pwd)"
   if [ -d "$SKILLS_DIR" ]; then
     echo -e "\n${BLUE}Expert Agent Skills found at:${NC} $SKILLS_DIR"
@@ -204,6 +205,27 @@ setup_agent_skills() {
           mkdir -p "$HOME/.gemini/antigravity/skills"
           cp -R "$SKILLS_DIR"/* "$HOME/.gemini/antigravity/skills/"
           echo -e "${GREEN}Skills installed to Antigravity global directory${NC}"
+          ;;
+      esac
+    fi
+
+    # Rovo CLI discovers personal skills in ~/.rovo/skills.
+    if [[ "$non_interactive" -eq 0 && -d "$HOME/.rovo" ]]; then
+      local install_rovo dest="$HOME/.rovo/skills" skill target
+      read -r -p "Install these skills for Rovo CLI in $dest? (y/N): " install_rovo
+      case "$install_rovo" in
+        [yY]|[yY][eE][sS])
+          mkdir -p "$dest" || return 1
+          for skill in "$SKILLS_DIR"/*; do
+            [[ -f "$skill/SKILL.md" ]] || continue
+            target="$dest/${skill##*/}"
+            if [[ -e "$target" || -L "$target" ]]; then
+              echo "Skipping existing $target"
+              continue
+            fi
+            cp -R "$skill" "$target" || return 1
+            echo "Installed $target"
+          done
           ;;
       esac
     fi
@@ -244,7 +266,7 @@ install_all() {
   done
   echo -e "${GREEN}All MCP servers have been installed successfully.${NC}"
   echo -e "\n${YELLOW}Reminder: Ensure ${BLUE}\$HOME/go/bin${YELLOW} is in your PATH to run the installed servers.${NC}"
-  setup_agent_skills
+  setup_agent_skills "${1:-0}"
 }
 
 #
@@ -316,7 +338,7 @@ main() {
 
   # Non-interactive path: --all installs everything and exits.
   if [[ "$install_all_flag" -eq 1 ]]; then
-    install_all
+    install_all "$install_all_flag"
     return
   fi
 
@@ -330,13 +352,13 @@ main() {
     reply_lc=$(printf '%s' "$REPLY" | tr '[:upper:]' '[:lower:]')
     case "$reply_lc" in
       0|a|all)
-        install_all
+        install_all || return 1
         break
         ;;
     esac
     case $server in
       "Install All")
-        install_all
+        install_all || return 1
         break
         ;;
       "Exit")
@@ -345,7 +367,7 @@ main() {
         ;;
       *)
         if [ -n "$server" ]; then
-          install_one "$server"
+          install_one "$server" || return 1
         else
           echo -e "${RED}Invalid selection.${NC}"
         fi

@@ -107,7 +107,16 @@ for mode in binary docker; do
     > "$out" 2>/dev/null
 
   python3 - "$mode" "$out" <<'PY'
-import sys, tomllib
+import sys
+
+try:
+    import tomllib
+except ModuleNotFoundError:
+    try:
+        import tomli as tomllib
+    except ModuleNotFoundError:
+        print("Skipping TOML parse check: neither tomllib nor tomli is available.", file=sys.stderr)
+        sys.exit(0)
 
 mode, path = sys.argv[1], sys.argv[2]
 data = tomllib.load(open(path, "rb"))
@@ -154,11 +163,18 @@ pi_cli="${TMP_DIR}/pi.sh"
 bash "$GEN" --client pi --format cli --mode binary --project "demo-proj" --servers "chirp3" > "$pi_cli" 2>/dev/null
 grep -q "pi mcp add 'genmedia-chirp3' -- 'mcp-chirp3-go'" "$pi_cli"
 
-# 5. Error paths: avtool rejected in docker mode; unsupported --format cli; unknown client.
-if bash "$GEN" --client claude --mode docker --servers "avtool" >/dev/null 2>&1; then
-  echo "Expected avtool in docker mode to fail" >&2
-  exit 1
-fi
+# 5. Error paths: avtool rejected in docker mode with zero stdout; unsupported --format cli; unknown client.
+for bad_servers in "avtool" "nanobanana,avtool" "all-with-avtool"; do
+  err_stdout="${TMP_DIR}/err_${bad_servers//,/_}.out"
+  if bash "$GEN" --client claude --mode docker --servers "$bad_servers" > "$err_stdout" 2>/dev/null; then
+    echo "Expected --mode docker --servers '${bad_servers}' to fail" >&2
+    exit 1
+  fi
+  if [[ -s "$err_stdout" ]]; then
+    echo "Expected empty stdout when --mode docker --servers '${bad_servers}' fails" >&2
+    exit 1
+  fi
+done
 if bash "$GEN" --client opencode --format cli --servers "nanobanana" >/dev/null 2>&1; then
   echo "Expected opencode --format cli to fail" >&2
   exit 1
@@ -168,13 +184,18 @@ if bash "$GEN" --client nonexistent >/dev/null 2>&1; then
   exit 1
 fi
 
-# 6. Client aliases and deduplication work cleanly.
+# 6. Client aliases, genmedia-avtool alias, and deduplication work cleanly.
 alias_out="${TMP_DIR}/alias.json"
-bash "$GEN" --client agy --servers "omni,gemini-omni,transcribe" --project "demo-proj" > "$alias_out" 2>/dev/null
+bash "$GEN" --client agy --servers "omni,gemini-omni,transcribe,genmedia-avtool" --project "demo-proj" > "$alias_out" 2>/dev/null
 python3 - "$alias_out" <<'PY'
 import json, sys
 data = json.load(open(sys.argv[1], encoding="utf-8"))
-assert list(data["mcpServers"].keys()) == ["genmedia-gemini-omni", "genmedia-gemini-transcribe"]
+assert list(data["mcpServers"].keys()) == [
+    "genmedia-gemini-omni",
+    "genmedia-gemini-transcribe",
+    "genmedia-avtool",
+]
+assert data["mcpServers"]["genmedia-avtool"]["command"] == "mcp-avtool-go"
 PY
 
 echo "All configure-client.sh checks passed."

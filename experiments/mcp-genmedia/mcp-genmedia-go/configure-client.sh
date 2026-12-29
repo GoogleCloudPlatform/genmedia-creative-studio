@@ -166,7 +166,7 @@ normalize_server() {
     gemini|mcp-gemini-go|genmedia-gemini) printf 'gemini' ;;
     gemini-transcribe|transcribe|mcp-gemini-transcribe-go|genmedia-gemini-transcribe) printf 'gemini-transcribe' ;;
     chirp3|chirp3-hd|mcp-chirp3-go|genmedia-chirp3) printf 'chirp3' ;;
-    avtool|mcp-avtool-go) printf 'avtool' ;;
+    avtool|mcp-avtool-go|genmedia-avtool) printf 'avtool' ;;
     *) die "Unknown server '$1'. Run --list-servers to see supported servers." ;;
   esac
 }
@@ -701,6 +701,14 @@ parse_args() {
   done
 
   [[ ${#SELECTED_SERVERS[@]} -gt 0 ]] || die "No servers selected."
+
+  if [[ "$MODE" == "docker" ]]; then
+    for item in "${SELECTED_SERVERS[@]}"; do
+      if [[ -z "$(server_oci_image "$item")" ]]; then
+        die "Server '$item' is not published as a GHCR OCI image; use --mode binary or omit '$item'."
+      fi
+    done
+  fi
 
   # Helpful target notes on stderr only so stdout stays machine-parseable.
   if [[ "$FORMAT" == "config" ]]; then

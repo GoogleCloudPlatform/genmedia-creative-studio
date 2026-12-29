@@ -53,11 +53,12 @@ test ! -e "$dest/empty"
 
 # Propagate copy errors through both menu paths.
 echo new > ../skills/empty/SKILL.md
-printf '#!/bin/sh\nexit 1\n' > "$HOME/go/bin/cp"
+printf '#!/bin/sh\nmkdir -p "$3"\nprintf partial > "$3/SKILL.md"\nexit 1\n' > "$HOME/go/bin/cp"
 chmod +x "$HOME/go/bin/cp"
 for choice in 1 0 2; do
   if printf '%s\ny\n' "$choice" | bash install.sh; then
     echo "Expected a failed skill copy to fail installation" >&2
     exit 1
   fi
+  test ! -e "$dest/empty"
 done

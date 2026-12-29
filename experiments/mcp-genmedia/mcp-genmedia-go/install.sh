@@ -220,11 +220,18 @@ setup_agent_skills() {
             [[ -f "$skill/SKILL.md" ]] || continue
             target="$dest/${skill##*/}"
             if [[ -e "$target" || -L "$target" ]]; then
-              echo "Skipping existing $target"
+              echo -e "${YELLOW}Skipping existing $target${NC}"
               continue
             fi
-            cp -R "$skill" "$target" || return 1
-            echo "Installed $target"
+            if ! mkdir "$target"; then
+              echo "Could not create $target" >&2
+              return 1
+            fi
+            if ! cp -R "$skill/." "$target"; then
+              rm -rf "$target"
+              return 1
+            fi
+            echo -e "${GREEN}Installed $target${NC}"
           done
           ;;
       esac

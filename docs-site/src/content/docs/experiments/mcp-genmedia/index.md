@@ -2,7 +2,11 @@
 title: "MCP Servers for Google Cloud Genmedia APIs"
 ---
 
-This repository provides Model Context Protocol (MCP) servers that enable AI agents and applications to easily integrate and leverage the full breadth and depth of Google Cloud's powerful generative media APIs (Gemini Image, Gemini TTS, Gemini Transcribe, Gemini Omni, Veo, Chirp, Lyria) and advanced audio/video compositing capabilities (AVTool).
+This repository provides Model Context Protocol (MCP) servers that enable AI agents and applications to easily integrate and leverage the full breadth and depth of Google Cloud AI's generative media APIs (Nano Banana / Gemini Image, Gemini TTS, Gemini Transcribe, Gemini Omni, Veo, Chirp 3 HD, Lyria) and advanced audio/video compositing capabilities (AVTool).
+
+:::note[Path stability & Agent Tools elevation]
+GMCS Agent Tools (`agent-tools/` and these MCP servers) are now a first-class pillar of GenMedia Creative Studio alongside the web studio. Go module source code remains at `experiments/mcp-genmedia/mcp-genmedia-go/` and these documentation URLs stay live so existing `go install` commands, `curl | bash` scripts, Official MCP Registry entries, and bookmarks never break.
+:::
 
 Each server can be enabled and run separately, allowing flexibility for environments that don't require all capabilities.
 

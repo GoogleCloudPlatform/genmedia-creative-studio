@@ -1,13 +1,24 @@
-# GenMedia Creative Studio | Vertex AI
+# GenMedia Creative Studio | Google Cloud AI
 
 [![Python Tests CI](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/actions/workflows/python-tests.yml/badge.svg)](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/actions/workflows/python-tests.yml)
 [![MCP GenMedia Go CI](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/actions/workflows/mcp-genmedia-go.yml/badge.svg)](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/actions/workflows/mcp-genmedia-go.yml)
+[![Official MCP Registry](https://img.shields.io/badge/MCP_Registry-7_Servers-4285F4)](https://registry.modelcontextprotocol.io/v0/servers?search=GoogleCloudPlatform/genmedia)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Python 3.14+](https://img.shields.io/badge/python-3.14+-blue.svg)](pyproject.toml)
 
-GenMedia Creative Studio is an interactive web application built on [Mesop](https://mesop-dev.github.io/mesop/) and FastAPI for exploring, chaining, and deploying Google Cloud generative media models on Vertex AI — spanning video, image, music, speech, and multimodal creative workflows.
+**GenMedia Creative Studio** is a generative media studio for Google Cloud AI — uniting an **interactive web studio** (built on [Mesop](https://mesop-dev.github.io/mesop/) and FastAPI) and an **Agent Tools palette** (Official MCP Registry servers, Agent Skills, and Agent Plugins) across Gemini, Gemini Omni, Veo, Nano Banana 🍌, Lyria, Gemini TTS, and Chirp 3.
 
 > ###### _This is not an officially supported Google product. This project is not eligible for the [Google Open Source Software Vulnerability Rewards Program](https://bughunters.google.com/open-source-security). This project is intended for demonstration purposes only. It is not intended for use in a production environment._
+
+## Two Ways to Use the Studio
+
+| Pillar | What's Included | Fastest Start |
+| :--- | :--- | :--- |
+| **🤖 GMCS Agent Tools** ([`agent-tools/`](agent-tools/), [`experiments/mcp-genmedia/`](experiments/mcp-genmedia/)) | 7 Official MCP Registry servers (`ghcr.io/googlecloudplatform/genmedia-*`), 11 cross-harness Agent Skills ([`agentskills.io`](https://agentskills.io)), Claude Code Agent Plugin, & 9-harness config generator | `claude plugin marketplace add GoogleCloudPlatform/genmedia-creative-studio` or `npx skills add GoogleCloudPlatform/genmedia-creative-studio` |
+| **🎨 Creative Studio Web App** (root Mesop/FastAPI app) | Interactive browser studio for video, image, music, speech, multi-step creative workflows (Storyboarder, Shop the Look, VTO, Interior Design), shared Asset Library, & OSCAL compliance | `uv sync && uv run main.py` (or Terraform + IAP on Cloud Run / GKE) |
+
+> [!NOTE]
+> **Repository Layout Transition:** We are evolving this repository into a dual-pillar layout that gives **GMCS Agent Tools** and the **Creative Studio Web App** equal top-level footing. [`agent-tools/`](agent-tools/) is now at the repository root (with [`experiments/agent_tools/`](experiments/agent_tools/README.md) kept as a transition placeholder during our soak window), and Go MCP server source remains at [`experiments/mcp-genmedia/mcp-genmedia-go/`](experiments/mcp-genmedia/mcp-genmedia-go/) so Go module import paths and release URLs stay unbroken. After a soak period, we plan to organize the standalone web application under `./creative-studio-app/` — advance notice will be posted here and on the [Documentation Hub](https://googlecloudplatform.github.io/genmedia-creative-studio/) before any breaking path changes.
 
 ![GenMedia Creative Studio Home](https://github.com/user-attachments/assets/da5ad223-aa6e-413c-b36e-5d63e5d5b758)
 
@@ -15,21 +26,66 @@ GenMedia Creative Studio is an interactive web application built on [Mesop](http
 
 ## Table of Contents
 
-- [Overview](#overview)
-- [Quick Start](#quick-start)
+- [Two Ways to Use the Studio](#two-ways-to-use-the-studio)
+- [GMCS Agent Tools Quick Start](#gmcs-agent-tools-quick-start)
+- [Creative Studio Web App Overview](#creative-studio-web-app-overview)
+- [Web App Quick Start](#web-app-quick-start)
 - [Local Development & Smoke Testing](#local-development--smoke-testing)
 - [Deploying to Google Cloud](#deploying-to-google-cloud)
 - [Documentation Hub](#documentation-hub)
-- [Experiments & MCP Tools](#experiments--mcp-tools)
+- [Experiments & Archive](#experiments--archive)
 - [Contributing](#contributing)
 - [Licensing](#licensing)
 - [Disclaimer](#disclaimer)
 
-## Overview
+---
+
+## GMCS Agent Tools Quick Start
+
+Give AI coding agents and harnesses direct access to Google Cloud AI generative media APIs (**Nano Banana**, **Gemini Omni**, **Veo**, **Lyria**, **Gemini multimodal/TTS**, **Gemini Transcribe**, **Chirp 3 HD**, plus optional local **AVTool**). All tools authenticate via Google Cloud Application Default Credentials (`gcloud auth application-default login`) and `GOOGLE_CLOUD_PROJECT`.
+
+### 1. One-Command Agent Plugin (Claude Code & Agent Plugins v1.0.0)
+
+Install all **7 published Official MCP Registry servers** plus **6 bundled creative workflow skills** directly from GitHub — no clone required:
+
+```bash
+claude plugin marketplace add GoogleCloudPlatform/genmedia-creative-studio
+claude plugin install genmedia@genmedia-creative-studio
+```
+
+See [`agent-tools/plugins/genmedia/README.md`](agent-tools/plugins/genmedia/README.md) for SHA-256 verification and launcher details.
+
+### 2. Official MCP Registry Docker OCI Images & 9-Harness Config Generator
+
+All 7 core servers are published as multi-arch (`linux/amd64`, `linux/arm64`) STDIO containers on GHCR (`ghcr.io/googlecloudplatform/genmedia-*`) and listed in the [Official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=GoogleCloudPlatform/genmedia). Generate ready-to-paste JSON, TOML, YAML, or native CLI commands for **Claude Code, OpenAI Codex, Opencode, Pi, Rovo CLI, Hermes, DeepSeek Harness (`dsh`), Gemini CLI, and Antigravity**:
+
+```bash
+# Docker OCI mode (no Go toolchain needed)
+./experiments/mcp-genmedia/mcp-genmedia-go/configure-client.sh \
+  --client codex --mode docker --project "$(gcloud config get-value project)"
+
+# Or install pre-compiled Go release binaries (includes optional mcp-avtool-go)
+curl -sL https://raw.githubusercontent.com/GoogleCloudPlatform/genmedia-creative-studio/main/experiments/mcp-genmedia/mcp-genmedia-go/install-online.sh | bash
+```
+
+### 3. Cross-Harness Agent Skills (`npx skills add`)
+
+Install domain workflow skills (`genmedia-producer`, `genmedia-image-artist`, `genmedia-video-editor`, `genmedia-audio-engineer`, `genmedia-voice-director`, `story-generator`, and more) across any [`agentskills.io`](https://agentskills.io)-compatible harness:
+
+```bash
+npx skills add GoogleCloudPlatform/genmedia-creative-studio --list
+npx skills add GoogleCloudPlatform/genmedia-creative-studio --skill genmedia-producer --skill genmedia-image-artist
+```
+
+Explore full per-harness guides (Claude Code, Codex, Opencode, Pi, Rovo CLI, Hermes, DeepSeek, Gemini CLI, Antigravity) in the **[Agent Tools & MCP Documentation](https://googlecloudplatform.github.io/genmedia-creative-studio/experiments/agent-tools/)**.
+
+---
+
+## Creative Studio Web App Overview
 
 > **Browser Compatibility:** For the best experience, we recommend using Google Chrome. Some features may not work as expected on other browsers, such as Safari or Firefox.
 
-GenMedia Creative Studio showcases Google Cloud's generative media models — Gemini Omni, Veo, Gemini Image Generation (Nano Banana), Lyria, Gemini TTS, Chirp 3 HD, and Gemini Writers Workshop — alongside multi-step creative workflows and a shared media library. We're looking forward to seeing what you create!
+The interactive web studio showcases Google Cloud AI's generative media models — Gemini Omni, Veo, Gemini Image Generation (Nano Banana), Lyria, Gemini TTS, Chirp 3 HD, and Gemini Writers Workshop — alongside multi-step creative workflows and a shared media library. We're looking forward to seeing what you create!
 
 Current featureset:
 
@@ -46,9 +102,9 @@ Built using [Mesop](https://mesop-dev.github.io/mesop/), an open-source Python U
 
 ---
 
-## Quick Start
+## Web App Quick Start
 
-The core app requires **Python 3.14+** (installed automatically by [`uv`](https://github.com/astral-sh/uv)) and a Google Cloud project with Vertex AI enabled.
+The core web app requires **Python 3.14+** (installed automatically by [`uv`](https://github.com/astral-sh/uv)) and a Google Cloud project with Vertex AI enabled.
 
 ```bash
 # 1. Install uv (macOS/Linux) if you don't already have it:
@@ -98,13 +154,13 @@ Run this before merging any PR that modifies core-app runtime code (`pages/`, `m
 uv run pytest
 ```
 
-It is a fast pre-merge boot check, **not** a replacement for unit tests or Terraform/IAP deployment validation.
+For end-to-end live generation verification across the Go MCP servers, see [`agent-tools/smoke_generate_and_verify.sh`](agent-tools/smoke_generate_and_verify.sh).
 
 ---
 
 ## Deploying to Google Cloud
 
-Production deployments are provisioned with Terraform and secured behind Identity-Aware Proxy (IAP):
+Production deployments of the web studio are provisioned with Terraform and secured behind Identity-Aware Proxy (IAP):
 
 - **Cloud Run (Recommended):** Deploy either behind a Global External Application Load Balancer with a custom domain and managed SSL certificate, or directly using the Cloud Run `.run.app` URL with Cloud Run IAP. After initial Terraform provisioning, build and roll out application updates from the repository root with `./build.sh`. See the **[Cloud Run Deployment Guide](https://googlecloudplatform.github.io/genmedia-creative-studio/core/installation/deploy/)**.
 - **Google Kubernetes Engine (Self-Service GKE):** Deploy on GKE Autopilot/Standard with IAP and Workload Identity. See the **[GKE Deployment Guide](https://googlecloudplatform.github.io/genmedia-creative-studio/core/installation/gke/)**.
@@ -113,26 +169,18 @@ Production deployments are provisioned with Terraform and secured behind Identit
 
 ## Documentation Hub
 
-For architecture deep-dives, foundation model guides, workflow walkthroughs, and troubleshooting, visit the **[Documentation Hub](https://googlecloudplatform.github.io/genmedia-creative-studio/)**:
+Visit the **[Documentation Hub](https://googlecloudplatform.github.io/genmedia-creative-studio/)** for full guides across both Studio pillars:
 
-- **[Using the Studio](https://googlecloudplatform.github.io/genmedia-creative-studio/core/usage/)** & **[Architecture](https://googlecloudplatform.github.io/genmedia-creative-studio/core/architecture/)**
+- **[GMCS Agent Tools & Plugins](https://googlecloudplatform.github.io/genmedia-creative-studio/experiments/agent-tools/)** & **[MCP Servers & 9 Harnesses](https://googlecloudplatform.github.io/genmedia-creative-studio/experiments/mcp-genmedia/)**
+- **[Using the Web Studio](https://googlecloudplatform.github.io/genmedia-creative-studio/core/usage/)** & **[Architecture](https://googlecloudplatform.github.io/genmedia-creative-studio/core/architecture/)**
 - **[Responsible AI & Safety](https://googlecloudplatform.github.io/genmedia-creative-studio/core/responsible-ai/)** & **[Compliance & OSCAL](https://googlecloudplatform.github.io/genmedia-creative-studio/core/compliance/)**
-- **[FAQ](https://googlecloudplatform.github.io/genmedia-creative-studio/core/faq/)**
-- **[Changelog & Notices](https://googlecloudplatform.github.io/genmedia-creative-studio/core/changelog/)**
+- **[FAQ](https://googlecloudplatform.github.io/genmedia-creative-studio/core/faq/)** & **[Changelog & Notices](https://googlecloudplatform.github.io/genmedia-creative-studio/core/changelog/)**
 
 ---
 
-## Experiments & MCP Tools
+## Experiments & Archive
 
-The [`experiments/`](experiments/) directory houses standalone applications, multimodal pipelines, and **Model Context Protocol (MCP)** servers in Go (`veo`, `omni`, `nanobanana`, `gemini`, `imagen`, `lyria`, `chirp3`, `gemini-transcribe`, and `avtool`).
-
-Install pre-compiled MCP server binaries directly:
-
-```bash
-curl -sL https://raw.githubusercontent.com/GoogleCloudPlatform/genmedia-creative-studio/main/experiments/mcp-genmedia/mcp-genmedia-go/install-online.sh | bash
-```
-
-Explore all experiments, sample agents, and MCP server guides in the **[Experiments & MCP Documentation](https://googlecloudplatform.github.io/genmedia-creative-studio/experiments/overview/)**.
+Beyond the two primary Studio pillars, [`experiments/`](experiments/) houses standalone prototypes and multimodal pipelines (Promptlandia, Veo Variations, Run Veo Run, Virtual Try-On, Brand Consistency), while [`archive/`](archive/) retains soft-archived legacy demos. Explore the full catalog in the **[AI Workflows & Experiments Overview](https://googlecloudplatform.github.io/genmedia-creative-studio/experiments/overview/)**.
 
 ---
 

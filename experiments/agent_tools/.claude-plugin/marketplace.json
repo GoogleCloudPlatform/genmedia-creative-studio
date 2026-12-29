@@ -4,7 +4,7 @@
     "name": "ghchinoy",
     "url": "https://github.com/ghchinoy"
   },
-  "description": "Agent tooling for GoogleCloudPlatform/genmedia-creative-studio: genmedia MCP servers packaged as installable Agent Plugins.",
+  "description": "Agent tooling for GoogleCloudPlatform/genmedia-creative-studio: all 7 published Google Cloud AI GenMedia MCP servers and creative workflow Agent Skills packaged as an installable Agent Plugin.",
   "metadata": {
     "pluginRoot": "./plugins"
   },
@@ -12,9 +12,14 @@
     {
       "name": "genmedia",
       "source": "./plugins/genmedia",
-      "description": "Google Cloud genmedia MCP servers (currently Nanobanana image generation) bundled for one-command install with a download-on-launch binary launcher, plus workflow skills that call the genmedia tools.",
+      "description": "All 7 published Google Cloud AI GenMedia MCP servers (Nano Banana, Gemini Omni, Veo, Lyria, Gemini, Gemini Transcribe, Chirp 3 HD) bundled for one-command install with a SHA-256 verified launcher, plus 6 creative workflow skills.",
       "skills": [
-        "./plugins/genmedia/skills/genmedia-image"
+        "./plugins/genmedia/skills/genmedia-image",
+        "./plugins/genmedia/skills/genmedia-producer",
+        "./plugins/genmedia/skills/genmedia-image-artist",
+        "./plugins/genmedia/skills/genmedia-video-editor",
+        "./plugins/genmedia/skills/genmedia-audio-engineer",
+        "./plugins/genmedia/skills/genmedia-voice-director"
       ]
     }
   ]

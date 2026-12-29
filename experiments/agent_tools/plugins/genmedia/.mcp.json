@@ -5,7 +5,55 @@
       "command": "${CLAUDE_PLUGIN_ROOT}/bin/genmedia-launch",
       "args": ["mcp-nanobanana-go", "--transport", "stdio"],
       "env": {
-        "GENMEDIA_RELEASE_TAG": "v3.18.0"
+        "GENMEDIA_RELEASE_TAG": "v3.29.0"
+      }
+    },
+    "gemini-omni": {
+      "type": "stdio",
+      "command": "${CLAUDE_PLUGIN_ROOT}/bin/genmedia-launch",
+      "args": ["mcp-omni-go", "--transport", "stdio"],
+      "env": {
+        "GENMEDIA_RELEASE_TAG": "v3.29.0"
+      }
+    },
+    "veo": {
+      "type": "stdio",
+      "command": "${CLAUDE_PLUGIN_ROOT}/bin/genmedia-launch",
+      "args": ["mcp-veo-go", "--transport", "stdio"],
+      "env": {
+        "GENMEDIA_RELEASE_TAG": "v3.29.0"
+      }
+    },
+    "lyria": {
+      "type": "stdio",
+      "command": "${CLAUDE_PLUGIN_ROOT}/bin/genmedia-launch",
+      "args": ["mcp-lyria-go", "--transport", "stdio"],
+      "env": {
+        "GENMEDIA_RELEASE_TAG": "v3.29.0"
+      }
+    },
+    "gemini": {
+      "type": "stdio",
+      "command": "${CLAUDE_PLUGIN_ROOT}/bin/genmedia-launch",
+      "args": ["mcp-gemini-go", "--transport", "stdio"],
+      "env": {
+        "GENMEDIA_RELEASE_TAG": "v3.29.0"
+      }
+    },
+    "gemini-transcribe": {
+      "type": "stdio",
+      "command": "${CLAUDE_PLUGIN_ROOT}/bin/genmedia-launch",
+      "args": ["mcp-gemini-transcribe-go", "--transport", "stdio"],
+      "env": {
+        "GENMEDIA_RELEASE_TAG": "v3.29.0"
+      }
+    },
+    "chirp3": {
+      "type": "stdio",
+      "command": "${CLAUDE_PLUGIN_ROOT}/bin/genmedia-launch",
+      "args": ["mcp-chirp3-go", "--transport", "stdio"],
+      "env": {
+        "GENMEDIA_RELEASE_TAG": "v3.29.0"
       }
     }
   }

@@ -1,14 +1,45 @@
 # agent_tools
 
-This directory is the intended future home for a consolidated set of agent
-tooling for the `genmedia-creative-studio` project — MCP Servers (existing,
-under `../mcp-genmedia/`), Agent Skills, and Agent Plugins. It starts small:
-its first artifact is a cross-server smoke test for the media-generation MCP
-servers.
+Consolidated agent-facing tooling for `GoogleCloudPlatform/genmedia-creative-studio`
+— combining the installable **`genmedia` Agent Plugin**, cross-harness
+**Agent Skills** (`npx skills add`), and the cross-server **generate-and-verify
+smoke suite** alongside the existing Go MCP servers in
+[`../mcp-genmedia/`](../mcp-genmedia/).
 
 > **Scope note:** This directory does **not** move or replace the existing
-> `../mcp-genmedia/` servers. It only adds new agent-facing tooling alongside
-> them. The broader migration is future work.
+> `../mcp-genmedia/` Go server source code. It packages those releases into an
+> Agent Plugins v1.0.0 bundle and provides cross-server verification tooling.
+
+## `plugins/genmedia` — Installable Agent Plugin (`v3.29.0`)
+
+One-command installation of all **7 published Official MCP Registry servers**
+(`nanobanana`, `gemini-omni`, `veo`, `lyria`, `gemini`, `gemini-transcribe`,
+`chirp3`) plus **6 bundled creative workflow Agent Skills** (`genmedia-image`,
+`genmedia-producer`, `genmedia-image-artist`, `genmedia-video-editor`,
+`genmedia-audio-engineer`, `genmedia-voice-director`).
+
+### Install in Claude Code
+
+```bash
+claude plugin marketplace add /path/to/genmedia-creative-studio/experiments/agent_tools
+claude plugin install genmedia@vaics-agent-tools
+claude mcp list
+```
+
+### Install skills across any harness (`npx skills add`)
+
+```bash
+# Discover and install skills directly from GitHub
+npx skills add GoogleCloudPlatform/genmedia-creative-studio --list
+npx skills add GoogleCloudPlatform/genmedia-creative-studio --skill genmedia-producer
+
+# Or list the skills bundled in this plugin marketplace from a local checkout
+npx skills add ./experiments/agent_tools --list
+```
+
+See [`plugins/genmedia/README.md`](plugins/genmedia/README.md) for full details
+on SHA-256 verification, credentials, and Agent Plugins v1.0.0 containment, or
+run `./plugins/genmedia/test-plugin.sh` to validate the plugin locally.
 
 ## `smoke_generate_and_verify.sh`
 
@@ -31,7 +62,7 @@ only does a `go build` + `tools/list` liveness check and never produces media.
 | `mcp-nanobanana-go` | `nanobanana_image_generation` | |
 | `mcp-veo-go` | `veo_t2v` | Video generation; can take minutes. Called with an explicit `model` (`veo-3.1-fast-generate-001`) — with no model the server falls back to `veo-2.0-generate-001`, which rejects the default `generate_audio=true`. Veo writes to GCS, so **GCS mode is recommended** for this server. |
 | `mcp-lyria-go` | `lyria_generate_music` | |
-| `mcp-chirp3-go` | `chirp_tts` | Local output only (no GCS output param). |
+| `mcp-chirp3-go` | `chirp_tts` | Supports local output and GCS upload (`gcs_bucket_uri` / `GENMEDIA_BUCKET`). |
 | `mcp-omni-go` | `omni_video_generation` | Video generation; can take minutes. |
 | `mcp-avtool-go` | `ffmpeg_convert_audio_wav_to_mp3` | avtool transforms existing media, so this call is **chained off** the chirp output (converts chirp's `.wav` to `.mp3`). `SKIP`ped with a clear reason if `ffmpeg` is not installed or no chirp `.wav` is available. |
 

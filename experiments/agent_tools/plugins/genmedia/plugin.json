@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "genmedia",
-  "version": "3.18.0",
-  "description": "Google Cloud genmedia MCP servers bundled as launchable MCP servers. Currently wires the Nanobanana image-generation server; the remaining genmedia servers will be added.",
+  "version": "3.29.0",
+  "description": "Google Cloud AI GenMedia MCP servers (Nano Banana, Gemini Omni, Veo, Lyria, Gemini multimodal/TTS, Gemini Transcribe, and Chirp 3 HD) plus workflow Agent Skills bundled for one-command installation.",
   "author": {
     "name": "ghchinoy",
     "url": "https://github.com/ghchinoy"
@@ -10,5 +10,17 @@
   "homepage": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/tree/main/experiments/agent_tools/plugins/genmedia",
   "repository": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio",
   "license": "Apache-2.0",
-  "keywords": ["genmedia", "mcp", "nanobanana", "image-generation", "gemini", "vertex-ai"]
+  "keywords": [
+    "genmedia",
+    "mcp",
+    "google-cloud-ai",
+    "nanobanana",
+    "gemini-omni",
+    "veo",
+    "lyria",
+    "gemini",
+    "transcribe",
+    "chirp3",
+    "agent-skills"
+  ]
 }

@@ -49,17 +49,24 @@ die() { log "ERROR: $*"; exit 1; }
 # --- Pinned release --------------------------------------------------------
 # The release tag whose SHA-256s are pinned below. Bumping the pinned release
 # means updating BOTH this tag and the PINNED_SHA256_* values together.
-PINNED_TAG="v3.18.0"
+PINNED_TAG="v3.29.0"
 
 # Expected SHA-256 of each per-platform tarball for PINNED_TAG. Sourced from the
 # release's genmedia-mcp-servers_<version>_checksums.txt and embedded here so a
 # moved/re-tagged release (not just a corrupted download) is rejected.
-PINNED_SHA256_darwin_amd64="b9cb5a15d36468c9c6286bdaa66120f675f4f08b6be485f81ceb3ec4fcbb4b8b"
-PINNED_SHA256_darwin_arm64="738341f24f0887cdcfb9f696e8e50eeb3e20247cec809aff1988f528d13e4582"
-PINNED_SHA256_linux_amd64="ee50975330e67936fe63ee0d88a5982233fdaff6ee83dd65ec2d8b296a443b14"
-PINNED_SHA256_linux_arm64="9ae511298fbf28f578f75ee59ff6c94fb9fb9a4dbec5e26916ed80fc3b4003f7"
-PINNED_SHA256_windows_amd64="226b0fffef826e5fd9478dcdf138ba2a029b29b87da6b16179f0d2d355143fdc"
-PINNED_SHA256_windows_arm64="0027490699868059a5e9712298b7f60058fe769886457d255b80507b4957fdbb"
+# Read dynamically via eval by platform below.
+# shellcheck disable=SC2034
+PINNED_SHA256_darwin_amd64="a6c8a3e6ba8e52381feaef363a60ac7878a0be83fb3d16af5634f6ba845f4eb8"
+# shellcheck disable=SC2034
+PINNED_SHA256_darwin_arm64="5423323758c6f917f947600750f4392cc68c9ea1a03a93612f542c5b1775d0a9"
+# shellcheck disable=SC2034
+PINNED_SHA256_linux_amd64="916ab5a9979644bcccb20638eb2cbf2289ca370d8f673116939a24a986c7918b"
+# shellcheck disable=SC2034
+PINNED_SHA256_linux_arm64="a586398f725989c8c0ddbd1dd3b42eec8e047f6bc60841d569d5c5a61fb9e7b2"
+# shellcheck disable=SC2034
+PINNED_SHA256_windows_amd64="3144a8f987b6d5095f82746194410677abd993594dcf7b3d4ea161bdfcb9de87"
+# shellcheck disable=SC2034
+PINNED_SHA256_windows_arm64="c2c9a6bc701ff709de2a8cfaa31baa6b03dc48cfd1d73a4265b97817f3ca3d70"
 
 RELEASE_BASE="https://github.com/GoogleCloudPlatform/genmedia-creative-studio/releases/download"
 

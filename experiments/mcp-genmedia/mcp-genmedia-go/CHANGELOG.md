@@ -20,6 +20,16 @@
 *   **Feature:** Add `gemini-nano-banana-2.1` (Nano Banana 2.1) as a supported Gemini image model and make it the default for both `nanobanana_image_generation` (`mcp-nanobanana-go`) and `gemini_image_generation` (`mcp-gemini-go`). The model supports 15 aspect ratios (including `9:21`) and `1K`/`2K`/`4K` sizes. Because Nano Banana 2.1 rejects the `seed` parameter (the API errors if it is set), any caller-supplied `seed` is now dropped for this model instead of being forwarded.
 *   **Fix:** `install-online.sh` and `install.sh` now ad-hoc codesign (and clear the quarantine attribute on) macOS binaries after install. Previously, downloaded and locally-built darwin binaries could be silently killed by Gatekeeper (`SIGKILL`, exit 137) on launch with no error output, causing MCP clients to report failed/unresponsive server starts.
 
+## [3.30.0](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/compare/mcp-v3.29.0...mcp-v3.30.0) (2026-12-29)
+
+
+### Features
+
+* **agent-tools:** promote agent-tools to top-level with root plugin marketplace and soak stub ([#2332](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/issues/2332)) ([31bfbb5](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/31bfbb516a1c4826a42144a7ce1509cf83fa1281))
+* **mcp:** add multi-harness MCP config and CLI generator (configure-client.sh) ([#2326](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/issues/2326)) ([011009d](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/011009d467b4bb880830508fe8b1428000b12803))
+* **mcp:** offer Rovo CLI skills in the source installer ([#2324](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/issues/2324)) ([646291a](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/646291a28562fb94cb20f0652bd2f31d78ec4d47))
+* **mcp:** unify data-driven Agent Skills installer across install.sh and install-online.sh ([87f9a1c](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/87f9a1c707a01896bc899416daf54700eae7bf57))
+
 ## [3.29.0](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/compare/mcp-v3.28.0...mcp-v3.29.0) (2026-12-29)
 
 

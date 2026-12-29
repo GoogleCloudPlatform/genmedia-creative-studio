@@ -9,7 +9,7 @@
     "source": "github",
     "subfolder": "experiments/mcp-genmedia/mcp-genmedia-go/mcp-chirp3-go"
   },
-  "version": "3.29.0",
+  "version": "3.30.0",
   "packages": [
     {
       "registryType": "oci",

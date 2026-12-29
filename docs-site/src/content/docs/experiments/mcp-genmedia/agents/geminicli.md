@@ -18,7 +18,7 @@ To configure these servers for gemini cli, you can either add these to your ~/.g
 
 ## Authentication
 
-The GenMedia MCP servers call Vertex AI from the MCP server process. Gemini CLI's own Gemini API key or login does not authenticate these Vertex AI calls.
+The GenMedia MCP servers call Google Cloud AI APIs from the MCP server process. Gemini CLI's own Gemini API key or login does not authenticate these Google Cloud AI calls.
 
 Before starting Gemini CLI, configure Google Cloud Application Default Credentials (ADC) and a Google Cloud project ID:
 
@@ -28,6 +28,24 @@ export GOOGLE_CLOUD_PROJECT="$(gcloud config get-value project)"
 ```
 
 For service accounts, set `GOOGLE_APPLICATION_CREDENTIALS` to the key file path instead. Use `GOOGLE_CLOUD_PROJECT` in the MCP server environment; `PROJECT_ID` is still accepted as a legacy fallback.
+
+## Quickstart with `configure-client.sh` (Binary or Docker OCI)
+
+Generate a ready-to-paste `settings.json` fragment (including `toolExecutionTimeout: 240000` and per-server timeouts for Veo and Gemini Omni) in either local binary or Official MCP Registry Docker OCI (`ghcr.io/googlecloudplatform/genmedia-*`) mode:
+
+```bash
+# Official MCP Registry Docker OCI mode (no Go toolchain needed)
+./experiments/mcp-genmedia/mcp-genmedia-go/configure-client.sh \
+  --client gemini --mode docker \
+  --project YOUR_GOOGLE_CLOUD_PROJECT_ID \
+  --bucket gs://YOUR_GENMEDIA_BUCKET
+
+# Or local binary mode (all 7 published servers, or --servers all-with-avtool)
+./experiments/mcp-genmedia/mcp-genmedia-go/configure-client.sh \
+  --client gemini --mode binary \
+  --project YOUR_GOOGLE_CLOUD_PROJECT_ID \
+  --bucket gs://YOUR_GENMEDIA_BUCKET
+```
 
 ## .gemini/settings.json: Global Tool Timeout
 
@@ -108,7 +126,16 @@ A `sample_settings.json` is provided for your convenience.
       "command": "mcp-gemini-go",
       "env": {
         "GOOGLE_CLOUD_PROJECT": "YOUR_GOOGLE_CLOUD_PROJECT_ID",
+        "GENMEDIA_BUCKET": "YOUR_GOOGLE_CLOUD_STORAGE_BUCKET",
         "MCP_REQUEST_MAX_TOTAL_TIMEOUT": "120000",
+        "MCP_SERVER_REQUEST_TIMEOUT": "55000"
+      }
+    },
+    "gemini-transcribe": {
+      "command": "mcp-gemini-transcribe-go",
+      "env": {
+        "GOOGLE_CLOUD_PROJECT": "YOUR_GOOGLE_CLOUD_PROJECT_ID",
+        "GENMEDIA_BUCKET": "YOUR_GOOGLE_CLOUD_STORAGE_BUCKET",
         "MCP_SERVER_REQUEST_TIMEOUT": "55000"
       }
     }

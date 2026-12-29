@@ -23,6 +23,8 @@
 #    instructions on how to add it if it is missing.
 # 4. Presents an interactive menu to install a specific server or all of them.
 # 5. Compiles and installs the selected server(s) using 'go install'.
+# 6. Optionally installs bundled Agent Skills for detected agentskills.io clients
+#    or explicit --skills-dir target(s).
 
 # Colors
 RED='\033[0;31m'
@@ -30,6 +32,9 @@ GREEN='\033[0;32m'
 YELLOW='\033[0;33m'
 BLUE='\033[0;34m'
 NC='\033[0m' # No Color
+
+# Populated by CLI option parsing.
+EXPLICIT_SKILLS_DIRS=()
 
 #
 # Function to find all MCP servers.
@@ -61,6 +66,7 @@ check_go_installation() {
 # ($HOME/go/bin). If it does not, it prints a warning and instructions on how
 # to add it to the user's shell configuration file.
 check_path() {
+  local non_interactive="${1:-0}"
   if [[ ! ":$PATH:" == *":$HOME/go/bin:"* ]]; then
     echo -e "${YELLOW}WARNING: Your PATH does not include the Go binary directory ($HOME/go/bin).${NC}"
     echo "The MCP server binaries will be installed there."
@@ -69,7 +75,9 @@ check_path() {
     echo -e "  ${BLUE}export PATH=\"\$PATH:$HOME/go/bin\"${NC}"
     echo ""
     echo "You will need to restart your shell or run 'source <your_config_file>' for the change to take effect."
-    read -p "Press Enter to continue, or Ctrl+C to exit and configure your PATH."
+    if [[ "$non_interactive" -eq 0 ]]; then
+      read -r -p "Press Enter to continue, or Ctrl+C to exit and configure your PATH."
+    fi
   fi
 }
 
@@ -102,7 +110,7 @@ codesign_go_binary() {
 # Function to check and optionally enable required Google Cloud APIs.
 #
 check_gcp_services() {
-  local non_interactive="$1"
+  local non_interactive="${1:-0}"
   local required_apis=(
     "aiplatform.googleapis.com"
     "texttospeech.googleapis.com"
@@ -147,7 +155,8 @@ check_gcp_services() {
     return
   fi
 
-  read -p "Would you like to enable these Google Cloud APIs now? (y/N): " enable_reply
+  local enable_reply=""
+  read -r -p "Would you like to enable these Google Cloud APIs now? (y/N): " enable_reply
   case "$enable_reply" in
     [yY]|[yY][eE][sS])
       if gcloud services enable "${missing_apis[@]}" --project="${GOOGLE_CLOUD_PROJECT}"; then
@@ -165,78 +174,105 @@ check_gcp_services() {
 }
 
 #
-# Function to setup Agent Skills.
+# Declarative table of agentskills.io-compatible clients:
+#   "Display Name|Detect Directory|Target Skills Directory"
+# Kept strictly in sync with install-online.sh.
+#
+skill_client_specs() {
+  printf '%s\n' \
+    "Gemini CLI|${HOME}/.gemini|${HOME}/.gemini/skills" \
+    "Antigravity|${HOME}/.gemini/antigravity|${HOME}/.gemini/antigravity/skills" \
+    "Claude Code|${HOME}/.claude|${HOME}/.claude/skills" \
+    "OpenAI Codex|${HOME}/.codex|${HOME}/.codex/skills" \
+    "Opencode|${HOME}/.config/opencode|${HOME}/.config/opencode/skills" \
+    "Hermes|${HOME}/.hermes|${HOME}/.hermes/skills" \
+    "Pi Agent|${HOME}/.pi|${HOME}/.pi/agent/skills" \
+    "DeepSeek Harness (dsh)|${HOME}/.dsh|${HOME}/.dsh/skills" \
+    "Rovo CLI|${HOME}/.rovo|${HOME}/.rovo/skills" \
+    "Rovo Dev CLI|${HOME}/.rovodev|${HOME}/.rovodev/skills" \
+    "Shared Agent Skills (~/.agents)|${HOME}/.agents|${HOME}/.agents/skills"
+}
+
+#
+# Hardened copy helper for Agent Skills.
+# Copies only directories containing SKILL.md, skips existing entries (including
+# dangling symlinks), and cleans up partial target directories if cp -R fails.
+#
+install_skills_to_dir() {
+  local src_dir="$1" dest="$2" skill target
+  mkdir -p "$dest" || return 1
+  for skill in "$src_dir"/*; do
+    [[ -d "$skill" && -f "$skill/SKILL.md" ]] || continue
+    target="$dest/${skill##*/}"
+    if [[ -e "$target" || -L "$target" ]]; then
+      echo -e "${YELLOW}Skipping existing $target${NC}"
+      continue
+    fi
+    if ! mkdir "$target"; then
+      echo "Could not create $target" >&2
+      return 1
+    fi
+    if ! cp -R "$skill/." "$target"; then
+      rm -rf "$target"
+      return 1
+    fi
+    echo -e "${GREEN}Installed $target${NC}"
+  done
+}
+
+#
+# Function to setup Agent Skills across detected clients or explicit --skills-dir targets.
 #
 setup_agent_skills() {
   local non_interactive="${1:-0}"
-  SKILLS_DIR="$(cd "$(dirname "$0")/../skills" && pwd)"
-  if [ -d "$SKILLS_DIR" ]; then
-    echo -e "\n${BLUE}Expert Agent Skills found at:${NC} $SKILLS_DIR"
-    
-    # Check if gemini CLI is installed for remote installation tip
-    if command -v gemini &> /dev/null; then
-      echo -e "${YELLOW}Tip: You can also install these skills remotely via Gemini CLI:${NC}"
-      echo -e "  ${BLUE}gemini skills install https://github.com/GoogleCloudPlatform/genmedia-creative-studio.git --path experiments/mcp-genmedia/skills${NC}\n"
+  local skills_dir
+  skills_dir="$(cd "$(dirname "$0")/../skills" 2>/dev/null && pwd || true)"
+  if [[ -z "$skills_dir" || ! -d "$skills_dir" ]]; then
+    if [[ "${#EXPLICIT_SKILLS_DIRS[@]}" -gt 0 ]]; then
+      echo -e "${RED}ERROR: Bundled skills directory not found relative to $0.${NC}" >&2
+      return 1
     fi
-
-    # Gemini CLI
-    if [ -d "$HOME/.gemini" ]; then
-      read -p "Would you like to link these skills to Gemini CLI locally? (y/N): " link_gemini
-      case "$link_gemini" in
-        [yY]|[yY][eE][sS])
-          mkdir -p "$HOME/.gemini/skills"
-          # Link all skill directories
-          for skill in "$SKILLS_DIR"/*/; do
-            if [ -d "$skill" ] && [ -f "${skill}SKILL.md" ]; then
-              skill_name=$(basename "$skill")
-              ln -sfn "$skill" "$HOME/.gemini/skills/$skill_name"
-              echo -e "${GREEN}Linked $skill_name to Gemini CLI${NC}"
-            fi
-          done
-          ;;
-      esac
-    fi
-
-    # Antigravity
-    if [ -d "$HOME/.gemini/antigravity" ]; then
-      read -p "Would you like to install these skills for Antigravity? (y/N): " install_agy
-      case "$install_agy" in
-        [yY]|[yY][eE][sS])
-          mkdir -p "$HOME/.gemini/antigravity/skills"
-          cp -R "$SKILLS_DIR"/* "$HOME/.gemini/antigravity/skills/"
-          echo -e "${GREEN}Skills installed to Antigravity global directory${NC}"
-          ;;
-      esac
-    fi
-
-    # Rovo CLI discovers personal skills in ~/.rovo/skills.
-    if [[ "$non_interactive" -eq 0 && -d "$HOME/.rovo" ]]; then
-      local install_rovo dest="$HOME/.rovo/skills" skill target
-      read -r -p "Install these skills for Rovo CLI in $dest? (y/N): " install_rovo
-      case "$install_rovo" in
-        [yY]|[yY][eE][sS])
-          mkdir -p "$dest" || return 1
-          for skill in "$SKILLS_DIR"/*; do
-            [[ -f "$skill/SKILL.md" ]] || continue
-            target="$dest/${skill##*/}"
-            if [[ -e "$target" || -L "$target" ]]; then
-              echo -e "${YELLOW}Skipping existing $target${NC}"
-              continue
-            fi
-            if ! mkdir "$target"; then
-              echo "Could not create $target" >&2
-              return 1
-            fi
-            if ! cp -R "$skill/." "$target"; then
-              rm -rf "$target"
-              return 1
-            fi
-            echo -e "${GREEN}Installed $target${NC}"
-          done
-          ;;
-      esac
-    fi
+    return 0
   fi
+
+  echo -e "\n${BLUE}Expert Agent Skills found at:${NC} $skills_dir"
+
+  # Check if gemini CLI is installed for remote installation tip
+  if command -v gemini &> /dev/null; then
+    echo -e "${YELLOW}Tip: You can also install these skills remotely via Gemini CLI:${NC}"
+    echo -e "  ${BLUE}gemini skills install https://github.com/GoogleCloudPlatform/genmedia-creative-studio.git --path experiments/mcp-genmedia/skills${NC}\n"
+  fi
+
+  # Explicit --skills-dir targets are always honored (including in --all / --non-interactive mode).
+  local custom_dest
+  for custom_dest in "${EXPLICIT_SKILLS_DIRS[@]+"${EXPLICIT_SKILLS_DIRS[@]}"}"; do
+    echo -e "${BLUE}Installing Agent Skills to ${custom_dest}...${NC}"
+    install_skills_to_dir "$skills_dir" "$custom_dest" || return 1
+  done
+
+  if [[ "$non_interactive" -eq 1 ]]; then
+    return 0
+  fi
+
+  local clients=()
+  local line
+  while IFS= read -r line; do
+    clients+=("$line")
+  done < <(skill_client_specs)
+
+  local entry client_name detect_dir dest_dir reply
+  for entry in "${clients[@]}"; do
+    IFS='|' read -r client_name detect_dir dest_dir <<< "$entry"
+    if [[ -d "$detect_dir" ]]; then
+      reply=""
+      read -r -p "Install these skills for ${client_name} in ${dest_dir}? (y/N): " reply
+      case "$reply" in
+        [yY]|[yY][eE][sS])
+          install_skills_to_dir "$skills_dir" "$dest_dir" || return 1
+          ;;
+      esac
+    fi
+  done
 }
 
 #
@@ -244,13 +280,17 @@ setup_agent_skills() {
 #
 usage() {
   cat <<EOF
-Usage: ./install.sh [OPTION]
+Usage: ./install.sh [OPTIONS]
 
 Interactively install or upgrade the Go MCP servers in this project.
 
 Options:
-  -a, --all    Install all MCP servers non-interactively (no menu).
-  -h, --help   Show this help message and exit.
+  -a, --all                Install all MCP servers non-interactively (no menu
+                           or interactive skill/API prompts).
+  --non-interactive        Skip interactive prompts (for skills, PATH, and APIs).
+  --skills-dir <PATH>      Install bundled Agent Skills directly into <PATH>
+                           (may be specified multiple times; works with --all).
+  -h, --help               Show this help message and exit.
 
 With no option, an interactive menu is shown. At the menu prompt you can
 enter a server's number, or enter '0', 'a', or 'all' to install everything.
@@ -261,6 +301,7 @@ EOF
 # Function to install all discovered MCP servers.
 #
 install_all() {
+  local non_interactive="${1:-0}"
   echo -e "${BLUE}Installing all MCP servers...${NC}"
   for d in $(find_mcp_servers); do
     echo "Installing $d..."
@@ -273,7 +314,7 @@ install_all() {
   done
   echo -e "${GREEN}All MCP servers have been installed successfully.${NC}"
   echo -e "\n${YELLOW}Reminder: Ensure ${BLUE}\$HOME/go/bin${YELLOW} is in your PATH to run the installed servers.${NC}"
-  setup_agent_skills "${1:-0}"
+  setup_agent_skills "$non_interactive"
 }
 
 #
@@ -281,13 +322,14 @@ install_all() {
 #
 install_one() {
   local server="$1"
+  local non_interactive="${2:-0}"
   echo -e "${BLUE}Installing $server...${NC}"
   # Run go mod tidy to prevent checksum mismatch errors
   if (cd "$server" && go mod tidy && go install); then
     codesign_go_binary "$server"
     echo -e "${GREEN}$server has been installed successfully.${NC}"
     echo -e "\n${YELLOW}Reminder: Ensure ${BLUE}\$HOME/go/bin${YELLOW} is in your PATH to run the installed server.${NC}"
-    setup_agent_skills
+    setup_agent_skills "$non_interactive"
   else
     echo -e "${RED}ERROR: Failed to install $server. Please check the output above for details.${NC}"
     exit 1
@@ -303,10 +345,34 @@ main() {
 
   # Parse command-line options.
   local install_all_flag=0
+  local non_interactive=0
+  EXPLICIT_SKILLS_DIRS=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
       -a|--all)
         install_all_flag=1
+        non_interactive=1
+        shift
+        ;;
+      --non-interactive)
+        non_interactive=1
+        shift
+        ;;
+      --skills-dir)
+        if [[ $# -lt 2 || -z "$2" ]]; then
+          echo -e "${RED}ERROR: --skills-dir requires a non-empty path.${NC}" >&2
+          exit 1
+        fi
+        EXPLICIT_SKILLS_DIRS+=("$2")
+        shift 2
+        ;;
+      --skills-dir=*)
+        local dir_val="${1#*=}"
+        if [[ -z "$dir_val" ]]; then
+          echo -e "${RED}ERROR: --skills-dir requires a non-empty path.${NC}" >&2
+          exit 1
+        fi
+        EXPLICIT_SKILLS_DIRS+=("$dir_val")
         shift
         ;;
       -h|--help)
@@ -314,8 +380,8 @@ main() {
         exit 0
         ;;
       *)
-        echo -e "${RED}Unknown option: $1${NC}"
-        usage
+        echo -e "${RED}Unknown option: $1${NC}" >&2
+        usage >&2
         exit 1
         ;;
     esac
@@ -340,12 +406,12 @@ main() {
   fi
 
   check_go_installation
-  check_path
-  check_gcp_services "$install_all_flag"
+  check_path "$non_interactive"
+  check_gcp_services "$non_interactive"
 
   # Non-interactive path: --all installs everything and exits.
   if [[ "$install_all_flag" -eq 1 ]]; then
-    install_all "$install_all_flag"
+    install_all "$non_interactive"
     return
   fi
 
@@ -359,13 +425,13 @@ main() {
     reply_lc=$(printf '%s' "$REPLY" | tr '[:upper:]' '[:lower:]')
     case "$reply_lc" in
       0|a|all)
-        install_all || return 1
+        install_all "$non_interactive" || return 1
         break
         ;;
     esac
     case $server in
       "Install All")
-        install_all || return 1
+        install_all "$non_interactive" || return 1
         break
         ;;
       "Exit")
@@ -374,7 +440,7 @@ main() {
         ;;
       *)
         if [ -n "$server" ]; then
-          install_one "$server" || return 1
+          install_one "$server" "$non_interactive" || return 1
         else
           echo -e "${RED}Invalid selection.${NC}"
         fi
@@ -384,4 +450,6 @@ main() {
   done
 }
 
-main "$@"
+if [[ "${BASH_SOURCE[0]:-}" == "$0" || -z "${BASH_SOURCE[0]:-}" ]]; then
+  main "$@"
+fi

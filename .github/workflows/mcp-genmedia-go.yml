@@ -57,6 +57,12 @@ jobs:
         fi
         ffmpeg -version | head -n 1
 
+    - name: Test installer and client-config scripts
+      run: |
+        bash -n install.sh install-online.sh configure-client.sh test-install-skills.sh test-configure-client.sh
+        bash test-install-skills.sh
+        bash test-configure-client.sh
+
     - name: Test, Build, Lint and Verify
       env:
         GOOGLE_CLOUD_PROJECT: test-project-id

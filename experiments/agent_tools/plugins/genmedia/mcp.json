@@ -6,7 +6,67 @@
       "command": "./bin/genmedia-launch",
       "args": ["mcp-nanobanana-go", "--transport", "stdio"],
       "env": {
-        "GENMEDIA_RELEASE_TAG": "v3.18.0",
+        "GENMEDIA_RELEASE_TAG": "v3.29.0",
+        "GENMEDIA_CACHE": "${PLUGIN_DATA}/bin"
+      },
+      "cwd": "${PLUGIN_ROOT}"
+    },
+    "gemini-omni": {
+      "type": "stdio",
+      "command": "./bin/genmedia-launch",
+      "args": ["mcp-omni-go", "--transport", "stdio"],
+      "env": {
+        "GENMEDIA_RELEASE_TAG": "v3.29.0",
+        "GENMEDIA_CACHE": "${PLUGIN_DATA}/bin"
+      },
+      "cwd": "${PLUGIN_ROOT}"
+    },
+    "veo": {
+      "type": "stdio",
+      "command": "./bin/genmedia-launch",
+      "args": ["mcp-veo-go", "--transport", "stdio"],
+      "env": {
+        "GENMEDIA_RELEASE_TAG": "v3.29.0",
+        "GENMEDIA_CACHE": "${PLUGIN_DATA}/bin"
+      },
+      "cwd": "${PLUGIN_ROOT}"
+    },
+    "lyria": {
+      "type": "stdio",
+      "command": "./bin/genmedia-launch",
+      "args": ["mcp-lyria-go", "--transport", "stdio"],
+      "env": {
+        "GENMEDIA_RELEASE_TAG": "v3.29.0",
+        "GENMEDIA_CACHE": "${PLUGIN_DATA}/bin"
+      },
+      "cwd": "${PLUGIN_ROOT}"
+    },
+    "gemini": {
+      "type": "stdio",
+      "command": "./bin/genmedia-launch",
+      "args": ["mcp-gemini-go", "--transport", "stdio"],
+      "env": {
+        "GENMEDIA_RELEASE_TAG": "v3.29.0",
+        "GENMEDIA_CACHE": "${PLUGIN_DATA}/bin"
+      },
+      "cwd": "${PLUGIN_ROOT}"
+    },
+    "gemini-transcribe": {
+      "type": "stdio",
+      "command": "./bin/genmedia-launch",
+      "args": ["mcp-gemini-transcribe-go", "--transport", "stdio"],
+      "env": {
+        "GENMEDIA_RELEASE_TAG": "v3.29.0",
+        "GENMEDIA_CACHE": "${PLUGIN_DATA}/bin"
+      },
+      "cwd": "${PLUGIN_ROOT}"
+    },
+    "chirp3": {
+      "type": "stdio",
+      "command": "./bin/genmedia-launch",
+      "args": ["mcp-chirp3-go", "--transport", "stdio"],
+      "env": {
+        "GENMEDIA_RELEASE_TAG": "v3.29.0",
         "GENMEDIA_CACHE": "${PLUGIN_DATA}/bin"
       },
       "cwd": "${PLUGIN_ROOT}"

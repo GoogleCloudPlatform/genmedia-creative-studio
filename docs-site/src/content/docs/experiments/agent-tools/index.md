@@ -1,54 +1,98 @@
 ---
 title: "Agent Tools for Genmedia"
-description: "The home for agent-facing tooling — MCP Servers and Agent Skills, and, over time, Agent Plugins — for Google Cloud's generative media APIs."
+description: "Agent-facing tooling for Google Cloud AI generative media — the installable GenMedia Agent Plugin, cross-harness Agent Skills, Official MCP Registry servers, and the generate-and-verify smoke suite."
 ---
 
 **Agent Tools for Genmedia** is the entry point for the agent-facing tooling that
-lets AI agents and applications drive Google Cloud's generative media APIs (Gemini
-Image, Gemini TTS, Veo, Chirp, Lyria, and audio/video compositing with AVTool).
+lets AI agents and coding harnesses drive Google Cloud AI's generative media APIs
+(Nano Banana, Gemini Omni, Veo, Lyria, Gemini multimodal/TTS, Gemini Transcribe,
+Chirp 3 HD, and audio/video compositing with AVTool).
 
 It corresponds to the [`experiments/agent_tools/`](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/tree/main/experiments/agent_tools)
-directory in the repository, which is the intended home for a consolidated set of
-genmedia agent tooling: the existing **MCP Servers** and **Agent Skills**, and — over
-time — **Agent Plugins**, gathered together in one place.
+directory in the repository, which ships:
 
-:::note[Scope today]
-Right now this directory holds **one** artifact: a cross-server smoke test for the
-media-generation MCP servers (described below). It does **not** move or replace the
-existing [MCP Servers for Genmedia](/genmedia-creative-studio/experiments/mcp-genmedia/) —
-those stay where they are and continue to be the way you run the servers. Bringing
-Agent Skills and Agent Plugins into this directory is future work, and the exact
-approach is still being decided; nothing here should be read as a committed migration
-plan or timeline.
-:::
+1. **The `genmedia` Agent Plugin (`plugins/genmedia/`)** — an [Agent Plugins v1.0.0](https://agent-plugins.org)
+   package wiring all 7 published Official MCP Registry servers and 6 creative
+   workflow Agent Skills for one-command installation.
+2. **Cross-harness Agent Skills (`npx skills add`)** — verified compatibility with
+   the Open Agent Skills CLI across Claude Code, Codex, OpenCode, Hermes, Pi,
+   Rovo CLI, Gemini CLI, Antigravity, and DeepSeek Harness.
+3. **The generate-and-verify smoke suite (`smoke_generate_and_verify.sh`)** —
+   end-to-end verification that each MCP server produces a real, non-empty media
+   artifact.
 
-## MCP Servers for Genmedia
+## Installable Agent Plugin (`v3.29.0`)
 
-The Model Context Protocol (MCP) servers are the shipped, production way to give an
-agent access to Google Cloud genmedia. Each server can be run independently, and
-they cover image, video, speech, music, and audio/video compositing.
+The `genmedia` plugin bundles all **7 published Official MCP Registry servers**
+(`nanobanana`, `gemini-omni`, `veo`, `lyria`, `gemini`, `gemini-transcribe`,
+`chirp3`) via a dual SHA-256-verified download-on-launch bridge
+(`bin/genmedia-launch`), alongside **6 self-contained creative workflow skills**
+(`genmedia-image`, `genmedia-producer`, `genmedia-image-artist`,
+`genmedia-video-editor`, `genmedia-audio-engineer`, `genmedia-voice-director`).
+
+### Claude Code (one-command install)
+
+```bash
+# From a checkout of this repo, add experiments/agent_tools as a marketplace:
+claude plugin marketplace add /path/to/genmedia-creative-studio/experiments/agent_tools
+claude plugin install genmedia@vaics-agent-tools
+
+# Confirm all 7 servers connect (first run downloads & verifies v3.29.0):
+claude mcp list
+```
+
+Ensure `GOOGLE_CLOUD_PROJECT` and Google Cloud Application Default Credentials
+(ADC) are configured in your environment (`gcloud auth application-default login`).
+Optionally set `GENMEDIA_BUCKET=gs://your-bucket` for GCS output mode.
+
+For full manifest, containment, and launcher details, see the
+[`plugins/genmedia/README.md`](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/blob/main/experiments/agent_tools/plugins/genmedia/README.md).
+
+## Cross-harness Agent Skills (`npx skills add`)
+
+All GenMedia Agent Skills follow the [agentskills.io](https://agentskills.io)
+standard and can be discovered and installed across harnesses with `npx skills`:
+
+```bash
+# List all discoverable skills directly from GitHub
+npx skills add GoogleCloudPlatform/genmedia-creative-studio --list
+
+# Install specific skills (for example, Producer and Image Artist)
+npx skills add GoogleCloudPlatform/genmedia-creative-studio \
+  --skill genmedia-producer \
+  --skill genmedia-image-artist
+
+# Or inspect the skills bundled in the Agent Plugin marketplace from a local clone
+npx skills add ./experiments/agent_tools --list
+```
+
+See [Agent Skills](/genmedia-creative-studio/experiments/mcp-genmedia/skills/)
+for the full skill catalog and harness-specific installation options.
+
+## MCP Servers for Genmedia (Binary & Docker OCI)
+
+The underlying Go MCP servers stay in [`experiments/mcp-genmedia/`](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/tree/main/experiments/mcp-genmedia)
+and are published both as GitHub Release binaries and as multi-arch Docker OCI
+images on GHCR (`ghcr.io/googlecloudplatform/genmedia-*`) listed in the
+[Official MCP Registry](https://registry.modelcontextprotocol.io).
+
+For harnesses that don't yet consume Agent Plugins natively, use
+`configure-client.sh` to generate ready-to-paste config or CLI commands for 9
+harnesses in binary or Docker OCI mode:
+
+```bash
+./experiments/mcp-genmedia/mcp-genmedia-go/configure-client.sh \
+  --client codex --mode docker --project "$GOOGLE_CLOUD_PROJECT"
+```
 
 ➡️ **See the [MCP Servers for Genmedia](/genmedia-creative-studio/experiments/mcp-genmedia/)
-overview** for the full list of servers, installation, configuration, and
-per-server documentation.
-
-## Agent Skills and Agent Plugins
-
-The repository already ships a set of genmedia **Agent Skills** — markdown expertise
-that teaches an agent how to use the MCP tools for complex workflows (for example
-`genmedia-producer`, `genmedia-video-editor`, and `genmedia-audio-engineer`). These
-are documented today under the MCP GenMedia section; see
-[Agent Skills](/genmedia-creative-studio/experiments/mcp-genmedia/skills/).
-
-Consolidating these skills — and packaging genmedia tooling as **Agent Plugins** —
-into `experiments/agent_tools/` is a direction under exploration, not a decided plan
-or a shipped layout. This page will grow to point at them as that work lands.
+overview** and [Sample Agents](/genmedia-creative-studio/experiments/mcp-genmedia/agents/)
+for per-harness and per-server documentation.
 
 ## The generate-and-verify smoke test
 
-The first artifact to live in `experiments/agent_tools/` is
-`smoke_generate_and_verify.sh`: a consolidated **generate-and-verify** smoke test
-across the `mcp-genmedia-go` servers. For each server it fires one realistic
+`smoke_generate_and_verify.sh` is a consolidated **generate-and-verify** smoke
+test across the `mcp-genmedia-go` servers. For each server it fires one realistic
 media-generation `tools/call` (via the external
 [`mcptools`](https://github.com/f/mcptools) CLI) and then **verifies that a real
 media artifact was produced** — a non-empty local file, or a GCS object that
@@ -65,7 +109,7 @@ does a `go build` + `tools/list` liveness check and never produces media.
 | `mcp-nanobanana-go` | `nanobanana_image_generation` | |
 | `mcp-veo-go` | `veo_t2v` | Video generation; can take minutes. Veo writes to GCS, so GCS mode is recommended for this server. |
 | `mcp-lyria-go` | `lyria_generate_music` | |
-| `mcp-chirp3-go` | `chirp_tts` | Local output only (no GCS output parameter). |
+| `mcp-chirp3-go` | `chirp_tts` | Supports local output and GCS upload (`gcs_bucket_uri` / `GENMEDIA_BUCKET`). |
 | `mcp-omni-go` | `omni_video_generation` | Video generation; can take minutes. |
 | `mcp-avtool-go` | `ffmpeg_convert_audio_wav_to_mp3` | Chained off the chirp output (converts chirp's `.wav` to `.mp3`); `SKIP`ped if `ffmpeg` is unavailable or no chirp `.wav` was produced. |
 

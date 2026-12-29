@@ -2,41 +2,66 @@
 title: "MCP Servers for Genmedia x Claude Code"
 ---
 
-Use the MCP Servers for Genmedia with [Claude Code](https://docs.claude.com/en/docs/claude-code/overview). To install the server binaries, see [Installation](../index.md).
+Use the Google Cloud AI GenMedia MCP servers with [Claude Code](https://docs.claude.com/en/docs/claude-code/overview) via the one-command Agent Plugin, Official MCP Registry Docker OCI images (`ghcr.io/googlecloudplatform/genmedia-*`), or local Go binaries ([Installation](../index.md)).
 
 ## Agent Plugin (recommended)
 
-Claude Code can install the genmedia servers as an Agent Plugin from this repo, with no manual config. The plugin currently wires only the `nanobanana` image-generation server; the remaining servers will be added later.
+Claude Code can install all **7 published GenMedia MCP servers** (`nanobanana`, `gemini-omni`, `veo`, `lyria`, `gemini`, `gemini-transcribe`, `chirp3`) and **6 bundled workflow Agent Skills** in one command, with no manual config:
 
 ```bash
-# From a checkout of this repo, add the plugins directory as a marketplace:
+# From a checkout of this repo, add experiments/agent_tools as a marketplace:
 claude plugin marketplace add /path/to/genmedia-creative-studio/experiments/agent_tools
 claude plugin install genmedia@vaics-agent-tools
-# Confirm the server connects (first run downloads the pinned release):
-claude mcp list        # -> plugin:genmedia:nanobanana ... Connected
+
+# Confirm all 7 servers connect (first run downloads & SHA-256 verifies the pinned release):
+claude mcp list        # -> plugin:genmedia:nanobanana, plugin:genmedia:veo, ...
 ```
 
-For the download-on-launch launcher, credentials, and current scope, see the [plugin README](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/blob/main/experiments/agent_tools/plugins/genmedia/README.md).
+For the download-on-launch launcher, credentials, and bundled skills, see the [plugin README](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/blob/main/experiments/agent_tools/plugins/genmedia/README.md).
 
-The plugin needs `GOOGLE_CLOUD_PROJECT` and ADC available (see [Authentication](#authentication)).
+## Quickstart with `configure-client.sh` (Binary or Docker OCI)
+
+Generate a project `.mcp.json` or native `claude mcp add` commands for any subset of servers:
+
+```bash
+# Generate .mcp.json using Official MCP Registry Docker OCI images
+./experiments/mcp-genmedia/mcp-genmedia-go/configure-client.sh \
+  --client claude --mode docker \
+  --project YOUR_GOOGLE_CLOUD_PROJECT_ID \
+  --bucket gs://YOUR_GENMEDIA_BUCKET > .mcp.json
+
+# Or emit native `claude mcp add` CLI commands (binary or docker mode)
+./experiments/mcp-genmedia/mcp-genmedia-go/configure-client.sh \
+  --client claude --format cli --mode binary \
+  --project YOUR_GOOGLE_CLOUD_PROJECT_ID \
+  --bucket gs://YOUR_GENMEDIA_BUCKET
+```
 
 ## Manual MCP configuration
 
-To use the other servers today, add them manually. Both methods below follow the [Claude Code MCP docs](https://docs.claude.com/en/docs/claude-code/mcp).
+Both methods below follow the [Claude Code MCP docs](https://docs.claude.com/en/docs/claude-code/mcp).
 
-Use the CLI:
+### CLI (`claude mcp add`)
 
 ```bash
-claude mcp add --env GOOGLE_CLOUD_PROJECT=YOUR_GOOGLE_CLOUD_PROJECT_ID --env GENMEDIA_BUCKET=gs://YOUR_GENMEDIA_BUCKET veo -- mcp-veo-go
-claude mcp add --env GOOGLE_CLOUD_PROJECT=YOUR_GOOGLE_CLOUD_PROJECT_ID --env GENMEDIA_BUCKET=gs://YOUR_GENMEDIA_BUCKET nanobanana -- mcp-nanobanana-go
+# Local binary mode
+claude mcp add --env GOOGLE_CLOUD_PROJECT=YOUR_GOOGLE_CLOUD_PROJECT_ID --env GENMEDIA_BUCKET=gs://YOUR_GENMEDIA_BUCKET genmedia-veo -- mcp-veo-go
+claude mcp add --env GOOGLE_CLOUD_PROJECT=YOUR_GOOGLE_CLOUD_PROJECT_ID --env GENMEDIA_BUCKET=gs://YOUR_GENMEDIA_BUCKET genmedia-nanobanana -- mcp-nanobanana-go
+
+# Docker OCI mode (Official MCP Registry)
+claude mcp add --env GOOGLE_CLOUD_PROJECT=YOUR_GOOGLE_CLOUD_PROJECT_ID --env GENMEDIA_BUCKET=gs://YOUR_GENMEDIA_BUCKET genmedia-nanobanana -- \
+  docker run -i --rm -e GOOGLE_CLOUD_PROJECT -e GENMEDIA_BUCKET \
+  -e GOOGLE_APPLICATION_CREDENTIALS=/creds/adc.json \
+  -v "$HOME/.config/gcloud/application_default_credentials.json:/creds/adc.json:ro" \
+  ghcr.io/googlecloudplatform/genmedia-nanobanana:latest
 ```
 
-Or add a project-scope `.mcp.json` at the repo root:
+### Project `.mcp.json`
 
 ```json
 {
   "mcpServers": {
-    "veo": {
+    "genmedia-veo": {
       "command": "mcp-veo-go",
       "args": [],
       "env": {
@@ -45,7 +70,7 @@ Or add a project-scope `.mcp.json` at the repo root:
         "MCP_SERVER_REQUEST_TIMEOUT": "60000"
       }
     },
-    "nanobanana": {
+    "genmedia-nanobanana": {
       "command": "mcp-nanobanana-go",
       "args": [],
       "env": {
@@ -57,15 +82,15 @@ Or add a project-scope `.mcp.json` at the repo root:
 }
 ```
 
-Run `claude mcp list` to show the servers with a connection status. Add the remaining servers (`gemini`, `chirp3`, `lyria`, `avtool`, `omni`) the same way.
+Run `claude mcp list` to verify connection status. Add the remaining servers (`gemini-omni`, `lyria`, `gemini`, `gemini-transcribe`, `chirp3`, and optional `avtool` in binary mode) the same way.
 
 ## Authentication
 
-The genmedia MCP servers call Vertex AI from the server process, so each needs Google Cloud Application Default Credentials (ADC) and a project ID in its environment:
+The GenMedia MCP servers call Google Cloud AI APIs from the server process, so each needs Google Cloud Application Default Credentials (ADC) and a project ID in its environment:
 
 ```bash
 gcloud auth application-default login
 export GOOGLE_CLOUD_PROJECT="$(gcloud config get-value project)"
 ```
 
-For service accounts, set `GOOGLE_APPLICATION_CREDENTIALS` to the key file path. `GENMEDIA_BUCKET` (a `gs://` URI) is optional and sets the default GCS output destination. Long-running models like Veo need a raised per-tool timeout.
+For service accounts, set `GOOGLE_APPLICATION_CREDENTIALS` to the key file path. `GENMEDIA_BUCKET` (a `gs://` URI) is optional and sets the default GCS output destination. Long-running models like Veo and Gemini Omni need a raised per-tool timeout.

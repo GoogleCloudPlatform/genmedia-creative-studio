@@ -1,74 +1,101 @@
 ---
 name: install-mcp-genmedia
-description: Installs Google's GenMedia MCP servers (Lyria, NanoBanana, Veo, Gemini Omni, Chirp, AVTool) via curl from pre-compiled release binaries and registers them in mcp_config.json. Use when the required media synthesis tools are missing or inactive.
+description: Installs Google Cloud AI GenMedia MCP servers (Nano Banana, Gemini Omni, Veo, Lyria, Gemini, Gemini Transcribe, Chirp 3 HD, AVTool) via pre-compiled release binaries or Official MCP Registry Docker OCI images, and generates client config for 9 agent harnesses. Use when required media synthesis tools are missing or inactive.
 license: Apache-2.0
 ---
 
-# Install GenMedia MCP Servers (Pre-compiled Binaries)
+# Install GenMedia MCP Servers (Binaries or Official MCP Registry OCI)
 
-This skill provides direct, clone-free instructions to download, install, and register the Google GenMedia Model Context Protocol (MCP) servers using official release binaries.
+This skill provides clone-free instructions to install and configure the Google Cloud AI GenMedia Model Context Protocol (MCP) servers using either **pre-compiled Go release binaries** or **Official MCP Registry Docker OCI images** (`ghcr.io/googlecloudplatform/genmedia-*`).
 
 ## When to Invoke this Skill
-*   Required media synthesis tools (`lyria_generate_music`, `nanobanana_image_generation`, or `ffmpeg_*`) are not present in your active tool list.
-*   You want a fast, pre-compiled setup without installing the Go runtime or cloning the source repository.
+
+* Required media synthesis tools (`nanobanana_image_generation`, `omni_video_generation`, `veo_t2v`, `lyria_generate_music`, `gemini_audio_tts`, `chirp_tts`, `transcribe_audio`, or `ffmpeg_*`) are not present in your active tool list.
+* You want a fast, clone-free setup without installing the Go toolchain.
 
 ---
 
-## Installation Procedure
+## Option A: Pre-compiled Release Binaries (Recommended for Local + AVTool)
 
-### 1. Run the Online Installer
-This command fetches the official install script, which automatically detects your OS and architecture, downloads the latest pre-compiled binaries from the GitHub Releases page, and extracts them into your `~/.local/bin/` folder.
+Fetch and run the official installer, which detects your OS/architecture, downloads the latest release binaries from GitHub Releases, and extracts them into `~/.local/bin/`:
 
 ```bash
 curl -sL https://raw.githubusercontent.com/GoogleCloudPlatform/genmedia-creative-studio/main/experiments/mcp-genmedia/mcp-genmedia-go/install-online.sh | bash
 ```
 
-*Note: Ensure that `~/.local/bin` is in your system's executable search `PATH`.*
+*Note: Ensure `~/.local/bin` is on your `PATH`.*
+
+## Option B: Official MCP Registry Docker OCI Images (No Binary Install)
+
+All 7 core Google Cloud AI GenMedia MCP servers are published as multi-arch (`linux/amd64`, `linux/arm64`) OCI containers on GHCR and listed in the [Official MCP Registry](https://registry.modelcontextprotocol.io):
+
+* `ghcr.io/googlecloudplatform/genmedia-nanobanana:latest`
+* `ghcr.io/googlecloudplatform/genmedia-gemini-omni:latest`
+* `ghcr.io/googlecloudplatform/genmedia-veo:latest`
+* `ghcr.io/googlecloudplatform/genmedia-lyria:latest`
+* `ghcr.io/googlecloudplatform/genmedia-gemini:latest`
+* `ghcr.io/googlecloudplatform/genmedia-gemini-transcribe:latest`
+* `ghcr.io/googlecloudplatform/genmedia-chirp3:latest`
+
+*(For `mcp-avtool-go`, use Option A with a local `ffmpeg` installation.)*
 
 ---
 
 ## Configuration & Registration
 
-### 1. Update your MCP Configuration
-Add the installed binaries to your platform's global MCP configuration file (typically `~/.gemini/antigravity-cli/mcp_config.json` or your IDE's settings).
+### 1. Generate Config or CLI Commands with `configure-client.sh`
 
-Configure the environment to include your Google Cloud Project ID and Region:
+Use the zero-dependency `configure-client.sh` generator to emit ready-to-paste JSON, TOML, YAML, or native CLI add commands for any of the 9 supported harnesses (`claude`, `codex`, `opencode`, `hermes`, `dsh`, `pi`, `rovo`, `gemini`, `antigravity`):
+
+```bash
+# Run directly from a checkout or fetch on the fly:
+curl -fsSL https://raw.githubusercontent.com/GoogleCloudPlatform/genmedia-creative-studio/main/experiments/mcp-genmedia/mcp-genmedia-go/configure-client.sh \
+  | bash -s -- --client antigravity --mode binary --bin-dir "$HOME/.local/bin" --project YOUR_GCP_PROJECT
+
+# Or generate Official MCP Registry Docker OCI config for any harness:
+curl -fsSL https://raw.githubusercontent.com/GoogleCloudPlatform/genmedia-creative-studio/main/experiments/mcp-genmedia/mcp-genmedia-go/configure-client.sh \
+  | bash -s -- --client claude --mode docker --project YOUR_GCP_PROJECT
+```
+
+Or add the binaries manually to your client's MCP config (for example `~/.gemini/antigravity-cli/mcp_config.json` or `.mcp.json`). Use `GOOGLE_CLOUD_PROJECT` (and omit `LOCATION` unless overriding each server's recommended default region/global endpoint):
 
 ```json
 {
   "mcpServers": {
-    "lyria": {
-      "command": "/Users/YOUR_USER/.local/bin/mcp-lyria-go",
-      "env": {
-        "PROJECT_ID": "YOUR_GCP_PROJECT",
-        "LOCATION": "us-central1"
-      }
-    },
-    "nanobanana": {
+    "genmedia-nanobanana": {
       "command": "/Users/YOUR_USER/.local/bin/mcp-nanobanana-go",
       "env": {
-        "PROJECT_ID": "YOUR_GCP_PROJECT",
-        "LOCATION": "us-central1"
+        "GOOGLE_CLOUD_PROJECT": "YOUR_GCP_PROJECT"
       }
     },
-    "avtool": {
+    "genmedia-lyria": {
+      "command": "/Users/YOUR_USER/.local/bin/mcp-lyria-go",
+      "env": {
+        "GOOGLE_CLOUD_PROJECT": "YOUR_GCP_PROJECT"
+      }
+    },
+    "genmedia-avtool": {
       "command": "/Users/YOUR_USER/.local/bin/mcp-avtool-go"
     }
   }
 }
 ```
 
-### 2. Antigravity CLI (agy) Plugin Sync
-If you are running the **Antigravity CLI (agy)** client and want to sync all the expert skills (such as `genmedia-producer`, `genmedia-audio-engineer`, etc.) and their integrated MCP servers that are configured under your main Gemini config, you must import the plugins into Antigravity:
+Ensure Google Cloud Application Default Credentials (ADC) are active (`gcloud auth application-default login`), or set `GOOGLE_APPLICATION_CREDENTIALS` for a service account. Optionally set `GENMEDIA_BUCKET=gs://your-bucket` for GCS output mode.
+
+### 2. Antigravity CLI (`agy`) Plugin Sync
+
+If you are running the **Antigravity CLI (`agy`)** and want to sync expert skills and MCP servers configured under your Gemini config:
 
 ```bash
 antigravity plugin import gemini
 ```
 
-This will automatically scan, register, and stage all your active Gemini plugins and MCP servers under your Antigravity configuration folder (`~/.gemini/config/`).
-
 ### 3. Reload and Verify the Session
-To register and activate the new tool definitions in your active agent's context, you must reload your active session:
-*   In **Gemini CLI**, run: `/skills reload`
-*   In **Antigravity (agy)**, exit your current chat session and restart the client (e.g., using `antigravity --continue` or starting a new turn) so the tool schemas are re-negotiated and locked.
 
+Reload your client so the newly registered tool definitions activate:
+
+* **Gemini CLI:** run `/skills reload` or restart the session.
+* **Claude Code:** run `claude mcp list` to verify connection status.
+* **OpenAI Codex:** run `codex mcp list`.
+* **Antigravity (`agy`):** exit and restart the session (`antigravity --continue` or a new session).

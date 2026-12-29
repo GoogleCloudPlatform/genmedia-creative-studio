@@ -1,0 +1,26 @@
+{
+  "name": "genmedia-creative-studio",
+  "owner": {
+    "name": "GoogleCloudPlatform",
+    "url": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio"
+  },
+  "description": "Google Cloud AI GenMedia Agent Tools: all 7 published Official MCP Registry servers and creative workflow Agent Skills.",
+  "metadata": {
+    "pluginRoot": "./agent-tools/plugins"
+  },
+  "plugins": [
+    {
+      "name": "genmedia",
+      "source": "./agent-tools/plugins/genmedia",
+      "description": "All 7 published Google Cloud AI GenMedia MCP servers (Nano Banana, Gemini Omni, Veo, Lyria, Gemini, Gemini Transcribe, Chirp 3 HD) bundled for one-command install with a SHA-256 verified launcher, plus 6 creative workflow skills.",
+      "skills": [
+        "./agent-tools/plugins/genmedia/skills/genmedia-image",
+        "./agent-tools/plugins/genmedia/skills/genmedia-producer",
+        "./agent-tools/plugins/genmedia/skills/genmedia-image-artist",
+        "./agent-tools/plugins/genmedia/skills/genmedia-video-editor",
+        "./agent-tools/plugins/genmedia/skills/genmedia-audio-engineer",
+        "./agent-tools/plugins/genmedia/skills/genmedia-voice-director"
+      ]
+    }
+  ]
+}

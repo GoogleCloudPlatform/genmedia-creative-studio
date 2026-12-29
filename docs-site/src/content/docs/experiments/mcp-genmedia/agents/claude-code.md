@@ -9,15 +9,19 @@ Use the Google Cloud AI GenMedia MCP servers with [Claude Code](https://docs.cla
 Claude Code can install all **7 published GenMedia MCP servers** (`nanobanana`, `gemini-omni`, `veo`, `lyria`, `gemini`, `gemini-transcribe`, `chirp3`) and **6 bundled workflow Agent Skills** in one command, with no manual config:
 
 ```bash
-# From a checkout of this repo, add experiments/agent_tools as a marketplace:
-claude plugin marketplace add /path/to/genmedia-creative-studio/experiments/agent_tools
+# Clone-free install directly from GitHub via the root marketplace:
+claude plugin marketplace add GoogleCloudPlatform/genmedia-creative-studio
+claude plugin install genmedia@genmedia-creative-studio
+
+# Or from a local checkout:
+claude plugin marketplace add /path/to/genmedia-creative-studio/agent-tools
 claude plugin install genmedia@vaics-agent-tools
 
 # Confirm all 7 servers connect (first run downloads & SHA-256 verifies the pinned release):
 claude mcp list        # -> plugin:genmedia:nanobanana, plugin:genmedia:veo, ...
 ```
 
-For the download-on-launch launcher, credentials, and bundled skills, see the [plugin README](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/blob/main/experiments/agent_tools/plugins/genmedia/README.md).
+For the download-on-launch launcher, credentials, and bundled skills, see the [plugin README](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/blob/main/agent-tools/plugins/genmedia/README.md).
 
 ## Quickstart with `configure-client.sh` (Binary or Docker OCI)
 

@@ -23,7 +23,7 @@ is wired in both `mcp.json` and `.mcp.json`:
 > **Note on `mcp-avtool-go`:** `avtool` is intentionally not wired by default in
 > this plugin because it requires a local `ffmpeg` installation at runtime. If you
 > have `ffmpeg` installed, you can add it manually via
-> [`configure-client.sh`](../../../mcp-genmedia/mcp-genmedia-go/configure-client.sh)
+> [`configure-client.sh`](../../../experiments/mcp-genmedia/mcp-genmedia-go/configure-client.sh)
 > (`--mode binary --servers all-with-avtool`).
 
 ## What's here
@@ -113,8 +113,12 @@ Supply runtime configuration through **your own environment**:
 ### Claude Code (1-command plugin install)
 
 ```bash
-# From a checkout of this repo, add experiments/agent_tools as a marketplace:
-claude plugin marketplace add /path/to/genmedia-creative-studio/experiments/agent_tools
+# Clone-free install directly from GitHub via the root marketplace:
+claude plugin marketplace add GoogleCloudPlatform/genmedia-creative-studio
+claude plugin install genmedia@genmedia-creative-studio
+
+# Or from a local checkout of this repo:
+claude plugin marketplace add /path/to/genmedia-creative-studio/agent-tools
 claude plugin install genmedia@vaics-agent-tools
 
 # Confirm all 7 servers connect (first run downloads and verifies v3.29.0):
@@ -135,14 +139,14 @@ npx skills add GoogleCloudPlatform/genmedia-creative-studio --list
 npx skills add GoogleCloudPlatform/genmedia-creative-studio --skill genmedia-producer --skill genmedia-image-artist
 
 # Or target this plugin's marketplace manifest directly from a local checkout
-npx skills add ./experiments/agent_tools --list
+npx skills add ./agent-tools --list
 ```
 
 ### Other MCP harnesses (binary or Docker OCI)
 
 For harnesses that don't yet consume Agent Plugins natively — or if you prefer
 running the Official MCP Registry Docker OCI images (`ghcr.io/googlecloudplatform/genmedia-*`) —
-use [`configure-client.sh`](../../../mcp-genmedia/mcp-genmedia-go/configure-client.sh)
+use [`configure-client.sh`](../../../experiments/mcp-genmedia/mcp-genmedia-go/configure-client.sh)
 to generate ready-to-paste config or CLI commands for 9 harnesses:
 
 ```bash

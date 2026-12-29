@@ -7,7 +7,7 @@
     "name": "ghchinoy",
     "url": "https://github.com/ghchinoy"
   },
-  "homepage": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/tree/main/experiments/agent_tools/plugins/genmedia",
+  "homepage": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio/tree/main/agent-tools/plugins/genmedia",
   "repository": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio",
   "license": "Apache-2.0",
   "keywords": [

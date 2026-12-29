@@ -386,7 +386,7 @@ Subsequent runs use the cache. linux/darwin only.
 download bridge — `StdioConfig.Command` resolves it directly.
 
 > `bin/genmedia-launch` is a **copy** kept in sync with its canonical source at
-> `experiments/agent_tools/plugins/genmedia/bin/genmedia-launch`; its header
+> `agent-tools/plugins/genmedia/bin/genmedia-launch`; its header
 > records the source commit and the pinned SHA-256s.
 
 ## Version pins
@@ -416,9 +416,9 @@ through GitHub pull-request review. Keep a change scoped to one tier's `main.go`
 - **ADK genmedia series** — [`../adk-genmedia-series/`](../adk-genmedia-series/): the same journey in Python/ADK;
   a parallel sibling program (declarative agent graphs vs. Genkit's Dev-UI /
   traced deployable flows).
-- **`agent_tools` genmedia plugin** — [`../../../agent_tools/`](../../../agent_tools/):
+- **`agent-tools` genmedia plugin** — [`../../../../agent-tools/`](../../../../agent-tools/):
   the packaged plugin/skills distribution surface and the canonical home of the
   `genmedia-launch` launcher this series reuses.
 
 [genmedia]: ../../mcp-genmedia-go/
-[launcher]: ../../../agent_tools/plugins/genmedia/bin/genmedia-launch
+[launcher]: ../../../../agent-tools/plugins/genmedia/bin/genmedia-launch

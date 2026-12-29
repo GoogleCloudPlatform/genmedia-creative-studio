@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.GoogleCloudPlatform/genmedia-veo",
   "title": "GenMedia Veo",
-  "description": "Generate videos from text, images, and references using Veo models on Vertex AI.",
+  "description": "Generate videos from text, images, and references using Google Cloud AI Veo 3 & 3.1 models.",
   "websiteUrl": "https://googlecloudplatform.github.io/genmedia-creative-studio/experiments/mcp-genmedia/mcp-veo-go/",
   "repository": {
     "url": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio",
@@ -13,7 +13,7 @@
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/googlecloudplatform/genmedia-veo:3.27.1",
+      "identifier": "ghcr.io/googlecloudplatform/genmedia-veo:3.28.0",
       "runtimeHint": "docker",
       "transport": {
         "type": "stdio"
@@ -28,7 +28,7 @@
         },
         {
           "name": "LOCATION",
-          "description": "Vertex AI region for Veo APIs (defaults to 'us-central1').",
+          "description": "Google Cloud AI region for Veo APIs (defaults to 'us-central1').",
           "isRequired": false,
           "format": "string",
           "isSecret": false

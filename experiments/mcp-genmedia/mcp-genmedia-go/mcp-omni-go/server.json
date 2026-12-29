@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.GoogleCloudPlatform/genmedia-gemini-omni",
   "title": "GenMedia Gemini Omni",
-  "description": "Generate and edit videos with audio using Gemini Omni via Vertex AI Interactions API.",
+  "description": "Generate and edit video with audio from text, images, or video using Google Cloud AI Gemini Omni.",
   "websiteUrl": "https://googlecloudplatform.github.io/genmedia-creative-studio/experiments/mcp-genmedia/mcp-omni-go/",
   "repository": {
     "url": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio",
@@ -13,7 +13,7 @@
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/googlecloudplatform/genmedia-gemini-omni:3.27.1",
+      "identifier": "ghcr.io/googlecloudplatform/genmedia-gemini-omni:3.28.0",
       "runtimeHint": "docker",
       "transport": {
         "type": "stdio"
@@ -28,7 +28,7 @@
         },
         {
           "name": "LOCATION",
-          "description": "Vertex AI location (defaults to 'global' for Gemini Omni).",
+          "description": "Google Cloud AI location (defaults to 'global' for Gemini Omni).",
           "isRequired": false,
           "format": "string",
           "isSecret": false

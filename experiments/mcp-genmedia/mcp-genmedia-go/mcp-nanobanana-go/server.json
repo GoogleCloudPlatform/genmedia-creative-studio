@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.GoogleCloudPlatform/genmedia-nanobanana",
   "title": "GenMedia Nano Banana",
-  "description": "Generate and edit images with Google's Nano Banana (Gemini Image) models on Vertex AI.",
+  "description": "Generate and edit images, masks, cutouts, SVGs & 8K upscales with Google Cloud AI Nano Banana.",
   "websiteUrl": "https://googlecloudplatform.github.io/genmedia-creative-studio/experiments/mcp-genmedia/mcp-nanobanana-go/",
   "repository": {
     "url": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio",
@@ -13,7 +13,7 @@
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/googlecloudplatform/genmedia-nanobanana:3.27.1",
+      "identifier": "ghcr.io/googlecloudplatform/genmedia-nanobanana:3.28.0",
       "runtimeHint": "docker",
       "transport": {
         "type": "stdio"
@@ -28,7 +28,7 @@
         },
         {
           "name": "LOCATION",
-          "description": "Vertex AI location (defaults to 'global' for Nano Banana models).",
+          "description": "Google Cloud AI location (defaults to 'global' for Nano Banana models).",
           "isRequired": false,
           "format": "string",
           "isSecret": false

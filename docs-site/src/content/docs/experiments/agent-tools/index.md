@@ -11,6 +11,10 @@ Chirp 3 HD, and audio/video compositing with AVTool).
 It corresponds to the top-level [`agent-tools/`](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/tree/main/agent-tools)
 directory in the repository (promoted from `experiments/agent_tools/`), which ships:
 
+:::note[Repository layout transition]
+`agent-tools/` has been promoted to a top-level repository directory alongside the web studio, with `experiments/agent_tools/` kept as a transition placeholder during our soak window. Existing docs URLs (`/experiments/agent-tools/` and `/experiments/mcp-genmedia/`) and Go MCP module paths (`experiments/mcp-genmedia/mcp-genmedia-go/`) remain stable so bookmarks, `go install`, and install scripts continue working seamlessly.
+:::
+
 1. **The `genmedia` Agent Plugin (`plugins/genmedia/`)** — an [Agent Plugins v1.0.0](https://agent-plugins.org)
    package wiring all 7 published Official MCP Registry servers and 6 creative
    workflow Agent Skills for one-command installation.

@@ -95,7 +95,41 @@ export default defineConfig({
 			})],
 			sidebar: [
 				{
-					label: 'Core Application',
+					label: 'GMCS Agent Tools',
+					items: [
+						{ label: 'Agent Tools & Plugin', slug: 'experiments/agent-tools' },
+						{
+							label: 'MCP GenMedia',
+							items: [
+								{ label: 'Overview', slug: 'experiments/mcp-genmedia' },
+								{ label: 'Host on Cloud Run', slug: 'experiments/mcp-genmedia/host-on-cloud-run' },
+								{
+									label: 'Servers',
+									items: [
+										{ label: 'mcp-veo-go', slug: 'experiments/mcp-genmedia/mcp-veo-go' },
+										{ label: 'mcp-lyria-go', slug: 'experiments/mcp-genmedia/mcp-lyria-go' },
+										{ label: 'mcp-chirp3-go', slug: 'experiments/mcp-genmedia/mcp-chirp3-go' },
+										{ label: 'mcp-nanobanana-go', slug: 'experiments/mcp-genmedia/mcp-nanobanana-go' },
+										{ label: 'mcp-gemini-go', slug: 'experiments/mcp-genmedia/mcp-gemini-go' },
+										{ label: 'mcp-gemini-transcribe-go', slug: 'experiments/mcp-genmedia/mcp-gemini-transcribe-go' },
+										{ label: 'mcp-omni-go', slug: 'experiments/mcp-genmedia/mcp-omni-go' },
+										{ label: 'mcp-avtool-go', slug: 'experiments/mcp-genmedia/mcp-avtool-go' },
+									]
+								},
+								{
+									label: 'Skills',
+									items: [{ autogenerate: { directory: 'experiments/mcp-genmedia/skills' } }]
+								},
+								{
+									label: 'Sample Agents & Harnesses',
+									items: [{ autogenerate: { directory: 'experiments/mcp-genmedia/agents' } }]
+								}
+							]
+						}
+					],
+				},
+				{
+					label: 'Core Web Studio',
 					items: [
 						{ label: 'Introduction', slug: 'core' },
 						{ label: 'Using the Studio', slug: 'core/usage' },
@@ -151,6 +185,7 @@ export default defineConfig({
 					label: 'AI Workflows & Demos',
 					items: [
 						{ label: 'Overview', slug: 'experiments/overview' },
+						{ label: 'Promptlandia', slug: 'experiments/promptlandia' },
 						{
 							label: 'Video Generation',
 							items: [
@@ -175,41 +210,6 @@ export default defineConfig({
 							label: 'Audio & Voice',
 							items: [
 								{ label: 'Babel (Archived)', slug: 'experiments/babel' },
-							]
-						}
-					]
-				},
-				{
-					label: 'Developer Tools',
-					items: [
-						{ label: 'Promptlandia', slug: 'experiments/promptlandia' },
-						{ label: 'Agent Tools for Genmedia', slug: 'experiments/agent-tools' },
-						{
-							label: 'MCP GenMedia',
-							items: [
-								{ label: 'Overview', slug: 'experiments/mcp-genmedia' },
-								{ label: 'Host on Cloud Run', slug: 'experiments/mcp-genmedia/host-on-cloud-run' },
-								{
-									label: 'Servers',
-									items: [
-										{ label: 'mcp-veo-go', slug: 'experiments/mcp-genmedia/mcp-veo-go' },
-										{ label: 'mcp-lyria-go', slug: 'experiments/mcp-genmedia/mcp-lyria-go' },
-										{ label: 'mcp-chirp3-go', slug: 'experiments/mcp-genmedia/mcp-chirp3-go' },
-										{ label: 'mcp-nanobanana-go', slug: 'experiments/mcp-genmedia/mcp-nanobanana-go' },
-										{ label: 'mcp-gemini-go', slug: 'experiments/mcp-genmedia/mcp-gemini-go' },
-										{ label: 'mcp-gemini-transcribe-go', slug: 'experiments/mcp-genmedia/mcp-gemini-transcribe-go' },
-										{ label: 'mcp-omni-go', slug: 'experiments/mcp-genmedia/mcp-omni-go' },
-										{ label: 'mcp-avtool-go', slug: 'experiments/mcp-genmedia/mcp-avtool-go' },
-									]
-								},
-								{
-									label: 'Skills',
-									items: [{ autogenerate: { directory: 'experiments/mcp-genmedia/skills' } }]
-								},
-								{
-									label: 'Sample Agents',
-									items: [{ autogenerate: { directory: 'experiments/mcp-genmedia/agents' } }]
-								}
 							]
 						}
 					]

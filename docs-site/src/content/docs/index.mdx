@@ -1,44 +1,44 @@
 ---
 title: GenMedia Creative Studio
-description: A central hub for the core creative studio application and its AI-driven experiments.
+description: A generative media studio for Google Cloud AI — uniting an interactive web studio and an Agent Tools palette (MCP servers, Agent Skills, and Agent Plugins).
 template: splash
 hero:
-  tagline: A unified platform for building AI-driven creative workflows using Google Cloud and Gemini.
+  tagline: A generative media studio for Google Cloud AI — uniting an interactive web experience and an Agent Tools palette (MCP servers, Agent Skills, and Agent Plugins).
   image:
     file: ../../assets/hero.webp
   actions:
-    - text: Core Application
+    - text: Agent Tools & MCP
+      link: ./experiments/agent-tools/
+      icon: right-arrow
+    - text: Creative Studio Web App
       link: ./core/
       icon: right-arrow
-    - text: Browse Experiments
-      link: ./experiments/promptlandia/
-      icon: external
-      variant: minimal
+      variant: secondary
 ---
 
 import { Card, CardGrid } from '@astrojs/starlight/components';
 
-## Discover the Studio
+## Two Ways to Use the Studio
 
 <CardGrid stagger>
-	<Card title="Core Application" icon="rocket">
-		Dive into the **GenMedia Creative Studio**, the main web application that orchestrates image, video, and audio generation via Google Cloud models like Gemini Image (Nano Banana) and Veo.
-		
-		[**View Core Docs &rarr;**](./core/)
+	<Card title="GMCS Agent Tools & Plugin" icon="puzzle">
+		Install all **7 published Official MCP Registry servers** and **6 creative workflow Agent Skills** in one command via the `genmedia` Agent Plugin, or discover all 11 skills with `npx skills add`.
+
+		[**Explore Agent Tools &rarr;**](./experiments/agent-tools/)
 	</Card>
-	<Card title="Promptlandia" icon="magnifier">
-		An interactive experiment for refining and analyzing prompts using Gemini, complete with an evaluator and a trimmer.
-		
-		[**Explore Promptlandia &rarr;**](./experiments/promptlandia/)
+	<Card title="Creative Studio Web App" icon="rocket">
+		Run the interactive **GenMedia Creative Studio** web application to explore and chain Gemini Omni, Veo, Nano Banana 🍌, Lyria, Gemini TTS, and Chirp 3 workflows with a shared Asset Library.
+
+		[**View Web Studio Docs &rarr;**](./core/)
 	</Card>
-	<Card title="MCP Servers for GenMedia" icon="puzzle">
-		Tools leveraging the Model Context Protocol (MCP) to seamlessly interact with media generation models.
-		
-		[**Explore MCP GenMedia &rarr;**](./experiments/mcp-genmedia/)
+	<Card title="MCP Servers & 9 Agent Harnesses" icon="laptop">
+		Run multi-arch GHCR Docker OCI containers (`ghcr.io/googlecloudplatform/genmedia-*`) or local binaries across Claude Code, Codex, Opencode, Pi, Rovo CLI, Hermes, DeepSeek (`dsh`), Gemini CLI, and Antigravity.
+
+		[**Explore MCP & Harnesses &rarr;**](./experiments/mcp-genmedia/)
 	</Card>
-	<Card title="Veo Variations" icon="video">
-		An experiment showcasing advanced video generation workflows using Veo 3, demonstrating variations and prompt tweaking.
-		
-		[**Explore Veo Variations &rarr;**](./experiments/veo-variations/)
+	<Card title="AI Workflows & Demos" icon="open-book">
+		Browse standalone creative prototypes and multimodal experiments — including Promptlandia, Veo Variations, Run Veo Run, Virtual Try-On, and Brand Consistency.
+
+		[**Browse Experiments &rarr;**](./experiments/overview/)
 	</Card>
 </CardGrid>

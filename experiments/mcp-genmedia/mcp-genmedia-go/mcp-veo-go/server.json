@@ -9,7 +9,7 @@
     "source": "github",
     "subfolder": "experiments/mcp-genmedia/mcp-genmedia-go/mcp-veo-go"
   },
-  "version": "3.28.0",
+  "version": "3.29.0",
   "packages": [
     {
       "registryType": "oci",

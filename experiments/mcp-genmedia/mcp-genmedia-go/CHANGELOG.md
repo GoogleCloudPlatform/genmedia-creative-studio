@@ -20,6 +20,18 @@
 *   **Feature:** Add `gemini-nano-banana-2.1` (Nano Banana 2.1) as a supported Gemini image model and make it the default for both `nanobanana_image_generation` (`mcp-nanobanana-go`) and `gemini_image_generation` (`mcp-gemini-go`). The model supports 15 aspect ratios (including `9:21`) and `1K`/`2K`/`4K` sizes. Because Nano Banana 2.1 rejects the `seed` parameter (the API errors if it is set), any caller-supplied `seed` is now dropped for this model instead of being forwarded.
 *   **Fix:** `install-online.sh` and `install.sh` now ad-hoc codesign (and clear the quarantine attribute on) macOS binaries after install. Previously, downloaded and locally-built darwin binaries could be silently killed by Gatekeeper (`SIGKILL`, exit 137) on launch with no error output, causing MCP clients to report failed/unresponsive server starts.
 
+## [3.29.0](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/compare/mcp-v3.28.0...mcp-v3.29.0) (2026-12-29)
+
+
+### Features
+
+* **mcp:** auto-publish to Official MCP Registry on mcp-v* tags and document OCI installs ([#2322](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/issues/2322)) ([a8eda98](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/a8eda98b7e289c024850114ee6adaa0db05c5faa))
+
+
+### Bug Fixes
+
+* **mcp:** update Official MCP Registry descriptions to Google Cloud AI ([#2325](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/issues/2325)) ([12fbce8](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/commit/12fbce881fa49b31fdce188e283b72f5b4eca546))
+
 ## [3.28.0](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/compare/mcp-v3.27.1...mcp-v3.28.0) (2026-12-26)
 
 

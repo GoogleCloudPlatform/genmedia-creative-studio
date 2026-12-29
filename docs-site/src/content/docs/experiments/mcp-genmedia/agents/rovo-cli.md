@@ -96,15 +96,18 @@ Add the remaining servers (`gemini-omni`, `lyria`, `gemini`, `gemini-transcribe`
 
 ## Agent Skills
 
-Rovo Dev CLI discovers `SKILL.md` skills from `~/.rovodev/skills` (global) and `.rovodev/skills` (workspace). You can install GenMedia skills using the Open Agent Skills CLI or copy them directly:
+- **Rovo CLI (beta):** Discovers personal skills from [`~/.rovo/skills`](https://community.atlassian.com/forums/discussion/3315222/introducing-rovo-cli-beta). If `~/.rovo` exists, the interactive [source installer](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/blob/main/experiments/mcp-genmedia/mcp-genmedia-go/install.sh) offers to copy all bundled GenMedia skills into `~/.rovo/skills` automatically (skipping existing entries; `--all` skips the prompt).
+- **Rovo Dev CLI (`acli rovodev`):** Discovers `SKILL.md` skills from `~/.rovodev/skills` (global) and `.rovodev/skills` (workspace).
+
+You can also install GenMedia skills via `npx skills` or copy them directly from a local clone:
 
 ```bash
 # Via npx skills
 npx skills add GoogleCloudPlatform/genmedia-creative-studio --list
 
-# Or copy from a local clone
-mkdir -p ~/.rovodev/skills
-cp -r experiments/mcp-genmedia/skills/genmedia-* ~/.rovodev/skills/
+# Or copy manually into ~/.rovo/skills (Rovo CLI) or ~/.rovodev/skills (Rovo Dev CLI)
+mkdir -p ~/.rovo/skills
+cp -r experiments/mcp-genmedia/skills/genmedia-* experiments/mcp-genmedia/skills/story-generator ~/.rovo/skills/
 ```
 
 ## Authentication

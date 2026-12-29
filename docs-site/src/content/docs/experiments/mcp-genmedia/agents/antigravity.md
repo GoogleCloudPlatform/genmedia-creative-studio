@@ -67,14 +67,14 @@ npx skills add GoogleCloudPlatform/genmedia-creative-studio --skill genmedia-pro
 
 ```bash
 mkdir -p .agents/skills
-cp -r experiments/mcp-genmedia/skills/genmedia-* .agents/skills/
+cp -r experiments/mcp-genmedia/skills/genmedia-* experiments/mcp-genmedia/skills/story-generator .agents/skills/
 ```
 
 ### Global Installation (local clone)
 
 ```bash
 mkdir -p ~/.gemini/antigravity/skills
-cp -r experiments/mcp-genmedia/skills/genmedia-* ~/.gemini/antigravity/skills/
+cp -r experiments/mcp-genmedia/skills/genmedia-* experiments/mcp-genmedia/skills/story-generator ~/.gemini/antigravity/skills/
 ```
 
 ### Available Skills

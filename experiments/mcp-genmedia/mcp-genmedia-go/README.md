@@ -163,7 +163,25 @@ This will result in a more conversational interaction, making the servers easier
 
 ## Client Configurations
 
-The MCP servers can be used with various clients and hosts. A sample MCP configuration JSON can be found at [genmedia-config.json](../sample-agents/mcp-inspector/genmedia-config.json).
+Generate ready-to-paste configuration (JSON, TOML, or YAML) or native CLI add commands for **Claude Code, OpenAI Codex, Opencode, Hermes, DeepSeek Harness (`dsh`), Pi, Rovo CLI, Gemini CLI, and Antigravity** — in either local binary or Docker OCI mode — using `configure-client.sh`:
+
+```bash
+# List all supported harnesses and their config file paths
+./configure-client.sh --list-clients
+
+# Print Docker OCI config for Claude Code or Rovo CLI
+./configure-client.sh --client claude --mode docker --project "$GOOGLE_CLOUD_PROJECT" --bucket "$GENMEDIA_BUCKET"
+./configure-client.sh --client rovo --mode docker --project "$GOOGLE_CLOUD_PROJECT"
+
+# Print native CLI add commands for Codex or Claude Code
+./configure-client.sh --client codex --format cli --servers nanobanana,veo,lyria --project "$GOOGLE_CLOUD_PROJECT"
+
+# Print Opencode JSON, Hermes YAML, or DeepSeek Harness (dsh) Cordis patch YAML
+./configure-client.sh --client opencode --project "$GOOGLE_CLOUD_PROJECT"
+./configure-client.sh --client dsh --project "$GOOGLE_CLOUD_PROJECT"
+```
+
+A sample MCP configuration JSON can also be found at [genmedia-config.json](../sample-agents/mcp-inspector/genmedia-config.json).
 
 This repository provides AI application samples for:
 

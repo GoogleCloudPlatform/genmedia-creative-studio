@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.GoogleCloudPlatform/genmedia-gemini-transcribe",
   "title": "GenMedia Gemini Transcribe",
-  "description": "Synchronous speech-to-text transcription using Gemini Transcribe models on Vertex AI.",
+  "description": "Speech-to-text with diarization & timestamps using Google Cloud AI Gemini 3.5 Transcribe.",
   "websiteUrl": "https://googlecloudplatform.github.io/genmedia-creative-studio/experiments/mcp-genmedia/mcp-gemini-transcribe-go/",
   "repository": {
     "url": "https://github.com/GoogleCloudPlatform/genmedia-creative-studio",
@@ -13,7 +13,7 @@
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/googlecloudplatform/genmedia-gemini-transcribe:3.27.1",
+      "identifier": "ghcr.io/googlecloudplatform/genmedia-gemini-transcribe:3.28.0",
       "runtimeHint": "docker",
       "transport": {
         "type": "stdio"
@@ -28,7 +28,7 @@
         },
         {
           "name": "LOCATION",
-          "description": "Vertex AI location (Gemini Transcribe is served in 'global'; defaults to 'global').",
+          "description": "Google Cloud AI location (Gemini Transcribe is served in 'global'; defaults to 'global').",
           "isRequired": false,
           "format": "string",
           "isSecret": false

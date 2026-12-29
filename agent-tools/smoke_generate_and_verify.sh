@@ -44,7 +44,7 @@ set -uo pipefail
 
 # --- Resolve paths ---------------------------------------------------------
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SERVERS_DIR="$(cd "${SCRIPT_DIR}/../mcp-genmedia/mcp-genmedia-go" && pwd)"
+SERVERS_DIR="$(cd "${SCRIPT_DIR}/../experiments/mcp-genmedia/mcp-genmedia-go" && pwd)"
 OUTPUT_DIR="${SCRIPT_DIR}/smoke_output"
 
 # Per-call wall-clock budget (seconds). Video models (veo/omni) can take a

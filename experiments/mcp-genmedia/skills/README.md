@@ -32,11 +32,11 @@ npx skills add GoogleCloudPlatform/genmedia-creative-studio \
 
 ### Claude Code Agent Plugin (Servers + Skills Together)
 
-For Claude Code, install the bundled **`genmedia` Agent Plugin** (`experiments/agent_tools/plugins/genmedia`) to get all 7 published Official MCP Registry servers plus 6 creative workflow skills in one step:
+For Claude Code, install the bundled **`genmedia` Agent Plugin** (`agent-tools/plugins/genmedia`) to get all 7 published Official MCP Registry servers plus 6 creative workflow skills in one step:
 
 ```bash
-claude plugin marketplace add /path/to/genmedia-creative-studio/experiments/agent_tools
-claude plugin install genmedia@vaics-agent-tools
+claude plugin marketplace add GoogleCloudPlatform/genmedia-creative-studio
+claude plugin install genmedia@genmedia-creative-studio
 ```
 
 ### For Gemini CLI (Remote)

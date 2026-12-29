@@ -40,5 +40,7 @@
 ## Veo Variations, Collection Manager, Agent Tools & Mesop-to-Lit Skill
 /experiments/veo-variations/ @ghchinoy
 /experiments/genmedia-collection-manager/ @ghchinoy
+/.claude-plugin/ @ghchinoy
+/agent-tools/ @ghchinoy
 /experiments/agent_tools/ @ghchinoy
 /experiments/mesop-to-lit-skill/ @ghchinoy

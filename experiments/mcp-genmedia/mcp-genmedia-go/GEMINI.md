@@ -265,7 +265,7 @@ Always run `GOWORK=off go mod tidy` (not `go work sync`) before committing depen
 
 ### **Pre-Release Live Smoke & Eval Suites**
 Before cutting a release via the standing `release-please` PR:
-*   **Consolidated Live Smoke Test:** Run `./experiments/agent_tools/smoke_generate_and_verify.sh` (with `GOOGLE_CLOUD_PROJECT` set) to execute real `tools/call` generations across the MCP servers and verify non-empty output artifacts.
+*   **Consolidated Live Smoke Test:** Run `./agent-tools/smoke_generate_and_verify.sh` (with `GOOGLE_CLOUD_PROJECT` set) to execute real `tools/call` generations across the MCP servers and verify non-empty output artifacts.
 *   **Gemini TTS Live Eval Harness:** Run `experiments/mcp-genmedia/evals/gemini-tts/run_eval.py` when modifying `gemini_audio_tts` or voice-director guidance.
 
 ### **Version Sync**

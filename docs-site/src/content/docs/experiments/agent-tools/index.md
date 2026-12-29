@@ -8,8 +8,8 @@ lets AI agents and coding harnesses drive Google Cloud AI's generative media API
 (Nano Banana, Gemini Omni, Veo, Lyria, Gemini multimodal/TTS, Gemini Transcribe,
 Chirp 3 HD, and audio/video compositing with AVTool).
 
-It corresponds to the [`experiments/agent_tools/`](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/tree/main/experiments/agent_tools)
-directory in the repository, which ships:
+It corresponds to the top-level [`agent-tools/`](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/tree/main/agent-tools)
+directory in the repository (promoted from `experiments/agent_tools/`), which ships:
 
 1. **The `genmedia` Agent Plugin (`plugins/genmedia/`)** — an [Agent Plugins v1.0.0](https://agent-plugins.org)
    package wiring all 7 published Official MCP Registry servers and 6 creative
@@ -33,8 +33,12 @@ The `genmedia` plugin bundles all **7 published Official MCP Registry servers**
 ### Claude Code (one-command install)
 
 ```bash
-# From a checkout of this repo, add experiments/agent_tools as a marketplace:
-claude plugin marketplace add /path/to/genmedia-creative-studio/experiments/agent_tools
+# Clone-free install directly from GitHub via the root marketplace:
+claude plugin marketplace add GoogleCloudPlatform/genmedia-creative-studio
+claude plugin install genmedia@genmedia-creative-studio
+
+# Or from a local checkout:
+claude plugin marketplace add /path/to/genmedia-creative-studio/agent-tools
 claude plugin install genmedia@vaics-agent-tools
 
 # Confirm all 7 servers connect (first run downloads & verifies v3.29.0):
@@ -46,7 +50,7 @@ Ensure `GOOGLE_CLOUD_PROJECT` and Google Cloud Application Default Credentials
 Optionally set `GENMEDIA_BUCKET=gs://your-bucket` for GCS output mode.
 
 For full manifest, containment, and launcher details, see the
-[`plugins/genmedia/README.md`](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/blob/main/experiments/agent_tools/plugins/genmedia/README.md).
+[`plugins/genmedia/README.md`](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/blob/main/agent-tools/plugins/genmedia/README.md).
 
 ## Cross-harness Agent Skills (`npx skills add`)
 
@@ -63,7 +67,7 @@ npx skills add GoogleCloudPlatform/genmedia-creative-studio \
   --skill genmedia-image-artist
 
 # Or inspect the skills bundled in the Agent Plugin marketplace from a local clone
-npx skills add ./experiments/agent_tools --list
+npx skills add ./agent-tools --list
 ```
 
 See [Agent Skills](/genmedia-creative-studio/experiments/mcp-genmedia/skills/)
@@ -157,5 +161,5 @@ local file), which matters because some servers, notably `mcp-veo-go`, return a
 media is real.
 
 For the complete, authoritative details, see the
-[`experiments/agent_tools/README.md`](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/blob/main/experiments/agent_tools/README.md)
+[`agent-tools/README.md`](https://github.com/GoogleCloudPlatform/genmedia-creative-studio/blob/main/agent-tools/README.md)
 in the repository.

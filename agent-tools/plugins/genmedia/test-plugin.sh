@@ -23,6 +23,7 @@ set -euo pipefail
 
 PLUGIN_DIR="$(cd "$(dirname "$0")" && pwd)"
 AGENT_TOOLS_DIR="$(cd "${PLUGIN_DIR}/../.." && pwd)"
+REPO_ROOT="$(cd "${AGENT_TOOLS_DIR}/.." && pwd)"
 
 sh -n "${PLUGIN_DIR}/bin/genmedia-launch"
 if command -v shellcheck >/dev/null 2>&1; then
@@ -34,19 +35,22 @@ if [ ! -x "${PLUGIN_DIR}/bin/genmedia-launch" ]; then
   exit 1
 fi
 
-PYTHONDONTWRITEBYTECODE=1 python3 - "$PLUGIN_DIR" "$AGENT_TOOLS_DIR" <<'PY'
+PYTHONDONTWRITEBYTECODE=1 python3 - "$PLUGIN_DIR" "$AGENT_TOOLS_DIR" "$REPO_ROOT" <<'PY'
 import json
 import os
 import re
 import sys
 
-plugin_dir, agent_tools_dir = sys.argv[1], sys.argv[2]
+plugin_dir, agent_tools_dir, repo_root = sys.argv[1], sys.argv[2], sys.argv[3]
 
 plugin_json = json.load(open(os.path.join(plugin_dir, "plugin.json"), encoding="utf-8"))
 mcp_json = json.load(open(os.path.join(plugin_dir, "mcp.json"), encoding="utf-8"))
 claude_mcp_json = json.load(open(os.path.join(plugin_dir, ".mcp.json"), encoding="utf-8"))
 marketplace = json.load(
     open(os.path.join(agent_tools_dir, ".claude-plugin", "marketplace.json"), encoding="utf-8")
+)
+root_marketplace = json.load(
+    open(os.path.join(repo_root, ".claude-plugin", "marketplace.json"), encoding="utf-8")
 )
 
 # 1. Agent Plugins v1.0.0 schema identifiers and closed top-level keys.
@@ -116,6 +120,15 @@ plugin_entries = [p for p in marketplace["plugins"] if p["name"] == "genmedia"]
 assert len(plugin_entries) == 1
 listed_skills = sorted(os.path.basename(p) for p in plugin_entries[0]["skills"])
 assert listed_skills == disk_skills, f"marketplace skills {listed_skills} != disk {disk_skills}"
+
+# Root .claude-plugin/marketplace.json must also resolve cleanly from repo root.
+root_entries = [p for p in root_marketplace["plugins"] if p["name"] == "genmedia"]
+assert len(root_entries) == 1
+assert os.path.realpath(os.path.join(repo_root, root_entries[0]["source"])) == os.path.realpath(plugin_dir)
+root_listed_skills = sorted(os.path.basename(p) for p in root_entries[0]["skills"])
+assert root_listed_skills == disk_skills, f"root marketplace skills {root_listed_skills} != disk {disk_skills}"
+for root_rel in root_entries[0]["skills"]:
+    assert os.path.isfile(os.path.join(repo_root, root_rel, "SKILL.md")), f"Missing root skill {root_rel}"
 
 for rel_path in plugin_entries[0]["skills"]:
     skill_md = os.path.join(agent_tools_dir, rel_path, "SKILL.md")

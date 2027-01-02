@@ -526,11 +526,12 @@ emit_cli_commands() {
     build_server_spec "$srv"
     case "$CLIENT" in
       claude)
-        printf 'claude mcp add'
+        # --env is variadic in `claude mcp add`, so the server name must come first.
+        printf 'claude mcp add %s' "$(shell_quote "genmedia-${srv}")"
         for ((e_idx = 0; e_idx < ${#SPEC_ENV_KEYS[@]}; e_idx++)); do
           printf ' --env %s' "$(shell_quote "${SPEC_ENV_KEYS[$e_idx]}=${SPEC_ENV_VALS[$e_idx]}")"
         done
-        printf ' %s -- %s' "$(shell_quote "genmedia-${srv}")" "$(shell_quote "$SPEC_CMD")"
+        printf ' -- %s' "$(shell_quote "$SPEC_CMD")"
         for ((a_idx = 0; a_idx < ${#SPEC_ARGS[@]}; a_idx++)); do
           printf ' %s' "$(shell_quote "${SPEC_ARGS[$a_idx]}")"
         done

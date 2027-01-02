@@ -49,11 +49,11 @@ Both methods below follow the [Claude Code MCP docs](https://docs.claude.com/en/
 
 ```bash
 # Local binary mode
-claude mcp add --env GOOGLE_CLOUD_PROJECT=YOUR_GOOGLE_CLOUD_PROJECT_ID --env GENMEDIA_BUCKET=gs://YOUR_GENMEDIA_BUCKET genmedia-veo -- mcp-veo-go
-claude mcp add --env GOOGLE_CLOUD_PROJECT=YOUR_GOOGLE_CLOUD_PROJECT_ID --env GENMEDIA_BUCKET=gs://YOUR_GENMEDIA_BUCKET genmedia-nanobanana -- mcp-nanobanana-go
+claude mcp add genmedia-veo --env GOOGLE_CLOUD_PROJECT=YOUR_GOOGLE_CLOUD_PROJECT_ID --env GENMEDIA_BUCKET=gs://YOUR_GENMEDIA_BUCKET -- mcp-veo-go
+claude mcp add genmedia-nanobanana --env GOOGLE_CLOUD_PROJECT=YOUR_GOOGLE_CLOUD_PROJECT_ID --env GENMEDIA_BUCKET=gs://YOUR_GENMEDIA_BUCKET -- mcp-nanobanana-go
 
 # Docker OCI mode (Official MCP Registry)
-claude mcp add --env GOOGLE_CLOUD_PROJECT=YOUR_GOOGLE_CLOUD_PROJECT_ID --env GENMEDIA_BUCKET=gs://YOUR_GENMEDIA_BUCKET genmedia-nanobanana -- \
+claude mcp add genmedia-nanobanana --env GOOGLE_CLOUD_PROJECT=YOUR_GOOGLE_CLOUD_PROJECT_ID --env GENMEDIA_BUCKET=gs://YOUR_GENMEDIA_BUCKET -- \
   docker run -i --rm -e GOOGLE_CLOUD_PROJECT -e GENMEDIA_BUCKET \
   -e GOOGLE_APPLICATION_CREDENTIALS=/creds/adc.json \
   -v "$HOME/.config/gcloud/application_default_credentials.json:/creds/adc.json:ro" \

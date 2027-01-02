@@ -152,8 +152,16 @@ grep -q 'ghcr.io/googlecloudplatform/genmedia-veo:latest' "$dsh_out"
 # 4. Native CLI command output (--format cli).
 claude_cli="${TMP_DIR}/claude.sh"
 bash "$GEN" --client claude --format cli --mode binary --bin-dir "/opt/genmedia bin" --project "demo-proj" --servers "nanobanana,avtool" > "$claude_cli" 2>/dev/null
-grep -q "claude mcp add --env 'GOOGLE_CLOUD_PROJECT=demo-proj' 'genmedia-nanobanana' -- '/opt/genmedia bin/mcp-nanobanana-go'" "$claude_cli"
+claude_docker_cli="${TMP_DIR}/claude_docker.sh"
+bash "$GEN" --client claude --format cli --mode docker --project "demo-proj" --bucket "gs://demo-bucket" --servers "nanobanana" > "$claude_docker_cli" 2>/dev/null
+# `claude mcp add --env` is variadic: a server name placed after it is parsed as another KEY=value.
+if grep -hv "^claude mcp add 'genmedia-" "$claude_cli" "$claude_docker_cli" >&2; then
+  echo "Expected the server name before --env in 'claude mcp add' commands" >&2
+  exit 1
+fi
+grep -q "claude mcp add 'genmedia-nanobanana' --env 'GOOGLE_CLOUD_PROJECT=demo-proj' -- '/opt/genmedia bin/mcp-nanobanana-go'" "$claude_cli"
 grep -q "claude mcp add 'genmedia-avtool' -- '/opt/genmedia bin/mcp-avtool-go'" "$claude_cli"
+grep -q "claude mcp add 'genmedia-nanobanana' --env 'GOOGLE_CLOUD_PROJECT=demo-proj' --env 'GENMEDIA_BUCKET=gs://demo-bucket' -- 'docker' 'run' '-i' '--rm'" "$claude_docker_cli"
 
 codex_cli="${TMP_DIR}/codex.sh"
 bash "$GEN" --client codex --format cli --mode docker --project "demo-proj" --servers "lyria" > "$codex_cli" 2>/dev/null
